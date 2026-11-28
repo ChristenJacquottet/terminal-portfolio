@@ -1,0 +1,58 @@
+"""Capture the opening desk's filtered HDR reflections from the live Three renderer.
+
+Run a dev server, install Python Playwright and its Chromium, then run
+    python scripts/bake-desk-reflections.py http://localhost:5173
+"""
+import argparse
+import base64
+import gzip
+import struct
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("origin")
+parser.add_argument("--chromium", help="Use an existing Chromium executable")
+args = parser.parse_args()
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=args.chromium)
+    page = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    page.add_init_script("""window.__THREE_DEVTOOLS__ = new EventTarget();
+      __THREE_DEVTOOLS__.addEventListener('observe', ({detail: renderer}) => {
+        if (!renderer.isWebGLRenderer) return;
+        const targets = new WeakMap();
+        const setTarget = renderer.setRenderTarget.bind(renderer);
+        renderer.setRenderTarget = (rt, ...args) => {
+          if (rt) targets.set(rt.texture, rt);
+          return setTarget(rt, ...args);
+        };
+        const render = renderer.render.bind(renderer);
+        renderer.render = (scene, camera) => {
+          if (camera.isPerspectiveCamera && !renderer.getRenderTarget()) {
+            const target = targets.get(scene.environment);
+            if (target) window.readProbe = () => {
+              const {width, height} = target;
+              const data = new Uint16Array(width * height * 4);
+              renderer.readRenderTargetPixels(target, 0, 0, width, height, data);
+              const bytes = new Uint8Array(data.buffer);
+              let raw = '';
+              for (let i=0; i<bytes.length; i+=8192) raw += String.fromCharCode(...bytes.subarray(i,i+8192));
+              return [width, height, btoa(raw)];
+            };
+          }
+          return render(scene, camera);
+        };
+      });""")
+    page.goto(args.origin.rstrip("/") + "/?bake-room#exit")
+    page.get_by_label("Explore cabin").wait_for(timeout=90000)
+    width, height, encoded = page.evaluate("window.readProbe()")
+    browser.close()
+
+pixels = base64.b64decode(encoded)
+if not any(pixels) or len(pixels) != width * height * 8:
+    raise ValueError("Renderer did not return a half-float RGBA environment")
+output = Path(__file__).resolve().parents[1] / "public/textures/desk-dusk.bin"
+output.write_bytes(gzip.compress(struct.pack("<II", width, height) + pixels, mtime=0))
+print(f"{output.name}: {width} x {height}, {output.stat().st_size:,} bytes")

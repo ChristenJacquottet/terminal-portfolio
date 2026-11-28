@@ -17,9 +17,12 @@
 import {
   AddEquation,
   CustomBlending,
+  CubeUVReflectionMapping,
+  DataTexture,
   DepthTexture,
   HalfFloatType,
   LinearFilter,
+  LinearSRGBColorSpace,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -29,6 +32,7 @@ import {
   OrthographicCamera,
   PlaneGeometry,
   RedFormat,
+  RGBAFormat,
   ShaderMaterial,
   SrcAlphaFactor,
   UnsignedByteType,
@@ -337,6 +341,24 @@ export function settleMaterials(scene: Scene) {
 /** Can this renderer draw into half-float targets (needed for the HDR scene and the bloom key)? */
 export function postSupported(renderer: WebGLRenderer) {
   return renderer.capabilities.isWebGL2 !== false && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
+}
+
+/** The default desk capture is already filtered into Three's cube-UV roughness levels. */
+export async function loadDeskReflections() {
+  const response = await fetch("/textures/desk-dusk.bin");
+  if (!response.ok || !response.body) throw new Error("Missing desk reflection map");
+  const data = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const header = new DataView(data);
+  const width = header.getUint32(0, true), height = header.getUint32(4, true);
+  if (width !== 336 || height !== 256 || data.byteLength !== 8 + width * height * 8) {
+    throw new Error("Invalid desk reflection map");
+  }
+  const texture = new DataTexture(new Uint16Array(data, 8), width, height, RGBAFormat, HalfFloatType);
+  texture.mapping = CubeUVReflectionMapping;
+  texture.colorSpace = LinearSRGBColorSpace;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 export function createPost(renderer: WebGLRenderer, scene: Scene): Post {

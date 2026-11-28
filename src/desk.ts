@@ -69,7 +69,7 @@ import { ROOM_TEXTURES, buildRoom, loadRoom, type Time } from "./room";
 import { pulses } from "./alive";
 import { features } from "./features";
 import type { DeskApi, PvmScreen } from "./features/types";
-import { createRoomProbe, postSupported, settleMaterials } from "./post";
+import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } from "./post";
 
 /** The tube's shape (4:3). In the monitor the terminal keeps the window's text size, see `fitTube`. */
 const SCREEN_W = 800;
@@ -158,13 +158,6 @@ function parseGltfCached(url: string, lowPriority: boolean): Promise<GLTF | null
       return null;
     }
   });
-}
-
-/** Starts downloading the desk's files at low priority (network only; parsing waits for idle). */
-export function preloadDeskFiles() {
-  void fetchBinaryCached(MODEL.url, true);
-  void fetchBinaryCached(BENCH_URL, true);
-  for (const url of ROOM_TEXTURES) void fetchImageCached(url, true);
 }
 
 let warmJob: Promise<void> | null = null;
@@ -637,6 +630,8 @@ export async function createDesk(opts: {
   // Desktop: the environment is the room itself, captured once it's built and lit (see
   // `captureRoom` below). Phones keep the cheap path: a generic studio environment, no post.
   const roomReflections = !isPhone && postSupported(renderer);
+  const baking = import.meta.env.DEV && new URLSearchParams(location.search).has("bake-room");
+  const duskJob = roomReflections && !editing && !baking ? loadDeskReflections().catch(() => null) : null;
   if (!roomReflections) {
     const pmrem = new PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -690,8 +685,7 @@ export async function createDesk(opts: {
     return gltf;
   };
   Cache.enabled = true;
-  if (imageFlights.size) await Promise.all([...imageFlights.values()]);
-  const roomAssets = loadRoom();
+  const roomAssets = imageFlights.size ? Promise.all([...imageFlights.values()]).then(loadRoom) : loadRoom();
   // Leave room in the progress bar for scene assembly and GPU preparation.
   const loaded = await loadModel((f) => opts.onProgress(f * 0.17, "loading Apple II"));
   const { root, screen, tube } = loaded ?? standIn();
@@ -707,12 +701,16 @@ export async function createDesk(opts: {
   const labLight = new PointLight("#ffd19c", 1.65, 4.2, 1.45);
   labLight.position.set(room.desk.maxX + 0.36, 0.62, room.wallZ + 1.05);
   scene.add(labLight);
-  // Dust in the sunbeam (desktop only), and the room's own environment: one capture per time of
-  // day, swapped as the light turns (see `captureRoom`). Until the first capture it's black, at
-  // the capture's size, so the shaders compile once.
-  const probe = roomReflections ? createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64) : null;
-  const envs: Record<Time, WebGLRenderTarget | null> = { dusk: probe?.blank() ?? null, night: null };
-  if (envs.dusk) scene.environment = envs.dusk.texture;
+  // Desktop starts with the filtered dusk bake. Build a live probe only for a
+  // different lighting state, an edited room or an unavailable bake.
+  let probe: ReturnType<typeof createRoomProbe> | undefined;
+  const liveProbe = () => probe ??= createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64);
+  const bakedDusk = await duskJob;
+  const envs: Record<Time, WebGLRenderTarget | null> = {
+    dusk: roomReflections && !bakedDusk ? liveProbe().blank() : null, night: null,
+  };
+  const duskTexture = () => envs.dusk?.texture ?? bakedDusk;
+  if (roomReflections) scene.environment = duskTexture();
   /** Dusk (the default: warm, everything reads) or the middle of the night (the window toggles it). */
   let time: Time = "dusk";
   let darken: (() => void) | null = null;
@@ -732,10 +730,10 @@ export async function createDesk(opts: {
     fill.groundColor.copy(groundDusk).lerp(groundNight, k);
     // The captured room is its own bounce light (so the flat fill can drop); the swap happens half
     // way, when the sky dips.
-    fill.intensity = probe ? lerp(0.12, 0.2, k) : lerp(0.21, 0.2, k);
-    const env = (k >= 0.5 ? envs.night : envs.dusk) ?? envs.dusk ?? envs.night;
-    if (env && scene.environment !== env.texture) scene.environment = env.texture;
-    scene.environmentIntensity = probe ? lerp(0.75, 1.0, k) : lerp(0.11, 0.08, k);
+    fill.intensity = roomReflections ? lerp(0.12, 0.2, k) : lerp(0.21, 0.2, k);
+    const env = (k >= 0.5 ? envs.night?.texture : null) ?? duskTexture();
+    if (env) scene.environment = env;
+    scene.environmentIntensity = roomReflections ? lerp(0.75, 1.0, k) : lerp(0.11, 0.08, k);
     renderer.toneMappingExposure = lerp(0.94, 0.88, k);
     labLight.color.copy(labDusk).lerp(labNight, k);
     labLight.intensity = lerp(1.65, 0.62, k);
@@ -749,11 +747,11 @@ export async function createDesk(opts: {
   const stale: Record<Time, boolean> = { dusk: true, night: true };
   const lightKey = () => `${lamp.intensity.toFixed(2)}|${spill.intensity.toFixed(2)}`;
   const captureRoom = (which: Time, passes = 2) => {
-    if (!probe || darken) return;
+    if (!roomReflections || darken) return;
     const was = timeK;
     applyTime(which === "night" ? 1 : 0);
     for (let i = 0; i < passes; i++) {
-      envs[which] = probe.capture(envs[which]);
+      envs[which] = liveProbe().capture(envs[which]);
       scene.environment = envs[which]!.texture;
     }
     stale[which] = false;
@@ -782,7 +780,7 @@ export async function createDesk(opts: {
     const from = timeK;
     const to = next === "night" ? 1 : 0;
     return animate(1100, (t) => applyTime(lerp(from, to, ease(t)))).then(() => {
-      if (time === next && (stale[next] || !envs[next])) captureRoom(next);
+      if (time === next && stale[next]) captureRoom(next);
     });
   };
   setTime(time);
@@ -824,7 +822,8 @@ export async function createDesk(opts: {
   const right = new Vector3().crossVectors(screen.up, screen.normal);
   screenObject.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, screen.up, screen.normal));
   screenObject.scale.setScalar(scale);
-  scene.add(screenObject);
+  const terminalScene = new Scene();
+  terminalScene.add(screenObject);
   const worldW = SCREEN_W * scale;
   const worldH = SCREEN_H * scale;
 
@@ -1027,11 +1026,6 @@ export async function createDesk(opts: {
       look.toYaw += angle;
     });
     const moving = controls?.enabled ? controls.update() : updateLook();
-    // Moving things move their shadows; light-only changes (the time of day, the lamp's flicker, a
-    // flash, steam) and the camera don't, so the shadow maps are redrawn only when a caster or a
-    // shadow-casting light really moved (including the last step of an animation).
-    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
-    if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     if (outside?.active) outside.draw();
     else if (!host.hidden) {
@@ -1041,7 +1035,7 @@ export async function createDesk(opts: {
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
       if (exploring && !transitioning && !seated && canWalkOnSupply()) quarters.visible(camera);
       renderer.render(scene, camera);
-      css.render(scene, camera);
+      css.render(terminalScene, camera);
       const server = props.get("server");
       if (server && opts.sound) {
         camera.worldToLocal(server.getWorldPosition(fanPosition));
@@ -1067,7 +1061,6 @@ export async function createDesk(opts: {
   let nextSig = new Float64Array(4096);
   let shadowLen = -1;
   function shadowsMoved() {
-    scene.updateMatrixWorld();
     let n = 0;
     const put = (v: number) => {
       if (n === nextSig.length) {
@@ -1114,6 +1107,14 @@ export async function createDesk(opts: {
     shadowLen = n;
     return changed;
   }
+
+  // Three has already updated world transforms at this point, and has yet
+  // to draw shadows. Orbiting outside never needs a walk through cabin props.
+  scene.onBeforeRender = () => {
+    if (renderer.getRenderTarget()) return;
+    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
+  };
 
   // A light that's off (the lamp switched off, the blackout) lights nothing, so its shadow map
   // isn't redrawn while it's off; it's redrawn the moment it comes back on if anything moved
@@ -1363,24 +1364,37 @@ export async function createDesk(opts: {
     const W = 400;
     const H = 300;
     const rt = new WebGLRenderTarget(W, H);
-    const strength = glass.uniforms.uStrength.value as number;
-    glass.uniforms.uStrength.value = 0;
+    // Only the Apple II's shell can cover the tube at this camera pose. A
+    // silhouette pass avoids shading the entire room before the GPU readback.
+    const silhouette = new Scene();
+    silhouette.background = new Color(0);
+    const frameMaterial = new MeshBasicMaterial({ color: 0, toneMapped: false });
+    const tubeMaterial = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    root.updateWorldMatrix(true, true);
+    root.traverseVisible(o => {
+      if (!(o instanceof Mesh)) return;
+      const face = new Mesh(o.geometry, o === tube ? tubeMaterial : frameMaterial);
+      face.matrixAutoUpdate = false;
+      face.matrix.copy(o.matrixWorld);
+      silhouette.add(face);
+    });
     camera.setViewOffset(vw, vh, rect.x, rect.y, rect.w, rect.h);
     renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
+    renderer.render(silhouette, camera);
     const px = new Uint8Array(W * H * 4);
     renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
     renderer.setRenderTarget(null);
     camera.clearViewOffset();
     rt.dispose();
-    glass.uniforms.uStrength.value = strength;
+    frameMaterial.dispose();
+    tubeMaterial.dispose();
     const c = document.createElement("canvas");
     c.width = W;
     c.height = H;
     const g = c.getContext("2d")!;
     const img = g.createImageData(W, H);
     for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) img.data[(y * W + x) * 4 + 3] = px[((H - 1 - y) * W + x) * 4 + 3] < 128 ? 255 : 0;
+      for (let x = 0; x < W; x++) img.data[(y * W + x) * 4 + 3] = px[((H - 1 - y) * W + x) * 4] >= 128 ? 255 : 0;
     }
     g.putImageData(img, 0, 0);
     maskCache = { key, url: c.toDataURL() };
@@ -1708,7 +1722,7 @@ export async function createDesk(opts: {
   }
 
   // for poking at it from devtools; `draw()` is one full frame (scene, post, terminal), `api()` the DeskApi
-  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(scene, camera); }, api: () => deskApi, captureRoom } });
+  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(terminalScene, camera); }, api: () => deskApi, captureRoom } });
   let deskApi: DeskApi | null = null;
   const touch = createInteractions({
     desk: () => deskApi,
@@ -2071,7 +2085,10 @@ export async function createDesk(opts: {
     opts.onProgress(0.97, "lighting room");
     await nextFrame();
     renderer.shadowMap.needsUpdate = true;
-    captureRoom(time, 1); // one reflection pass before first paint
+    if (bakedDusk && time === "dusk") {
+      capturedKey = lightKey();
+      stale.dusk = false;
+    } else captureRoom(time, 1);
     while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!);
     opts.onProgress(1, "ready");
   });

@@ -112,11 +112,12 @@ function scheduleDeskPrefetch() {
     () => {
       if (desk) return;
       void loadDesk()
-        .then(({ prefetchDesk }) =>
-          prefetchDesk((f) => {
+        .then(({ prefetchDesk }) => {
+          if (desk) return;
+          return prefetchDesk((f) => {
             if (!desk) fraction = Math.max(fraction, f * 0.45);
-          }),
-        )
+          });
+        })
         .catch(() => {});
     },
     { timeout: 2400 },
@@ -126,8 +127,6 @@ function scheduleDeskPrefetch() {
 async function boot(initialLaunch = true) {
   const promptLine = $("prompt-line");
   promptLine.hidden = true;
-  // Start the desk's downloads while the banner draws, so slow connections are done sooner.
-  if (initialLaunch && shouldPrefetchDesk()) void loadDesk().then((m) => m.preloadDeskFiles()).catch(() => {});
   const skip = () => (term.skip = true);
   window.addEventListener("pointerdown", skip, { once: true });
   window.addEventListener("keydown", skip, { once: true });

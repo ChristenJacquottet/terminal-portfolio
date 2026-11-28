@@ -93,3 +93,19 @@ node scripts/build-polar-exterior.mjs
 ```
 
 [Source credits and modeling choices](relay-23-references.md#materials-and-objects-now-aboard) · [Matched views and measurements](visual-history.md#materials-at-arms-length)
+
+## Opening the desk
+
+The desktop opening uses the room’s own dusk reflection map. Previously each visitor rendered six views of the fully furnished room and filtered the result before seeing the desk. The default scene now loads those filtered values directly. Changing the lamp or switching to night watch still captures the actual room. The layout editor and a missing or damaged bake also use the live capture. Phones retain their existing studio lighting.
+
+To refresh the bake after changing the default desk layout or lighting, start the development server, then run `python scripts/bake-desk-reflections.py http://localhost:5173` from a Python environment with Playwright and Chromium installed. The script records the 64 px probe’s complete cube-UV roughness levels into a gzip-compressed half-float texture.
+
+The full-screen terminal defers the 3D module until the prompt is usable or a visitor enters `exit`. In the room, the CSS renderer tracks the single terminal screen. Three.js checks the cabin’s moving shadow casters after its normal transform update. The transition mask renders the computer’s silhouette at 400 × 300.
+
+| Production build on localhost | Art refit at `4fabf97` | Opening optimization |
+| --- | ---: | ---: |
+| Cold `exit` to desk controls | 7.86 s | 5.03 s |
+| Same test with Chromium 4× CPU slowdown | 9.66 s | 6.56 s |
+| Estimated live texture storage at the desk | 366.4 MiB | 322.9 MiB |
+
+Timings are medians of three fresh browser launches per revision and CPU setting, measured at 1440 × 900, DPR 1.5, with normal camera motion and an RTX 4090. The regular desk flight is included. The storage estimate uses the visual-history route at 1152 × 720, DPR 1. The oak colour retains its 2K detail, while the normal and roughness use the existing 1K and 512 px maps. The change reduced cold desktop transfer by about 245 KiB on the same local static server. The phone screen mask and the desktop mask each matched their previous pixels exactly. The measured timings exclude Vercel authentication, network latency and laptop-specific GPU limits.
