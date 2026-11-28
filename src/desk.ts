@@ -828,7 +828,7 @@ export async function createDesk(opts: {
   const worldH = SCREEN_H * scale;
 
   // A near plane of 5 cm (the close-up is ~30 cm away) keeps depth precision for the flat props.
-  const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request);
+  const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request, () => !darken);
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;

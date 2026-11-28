@@ -94,6 +94,19 @@ node scripts/build-polar-exterior.mjs
 
 [Source credits and modeling choices](relay-23-references.md#materials-and-objects-now-aboard) · [Matched views and measurements](visual-history.md#materials-at-arms-length)
 
+## At the sink and the seed trays
+
+The galley has a formed stainless washbowl, a chained cork and a repaired enamel splashback. In the nursery, the crew has cut two plants from the upper tray and marked the time. A short rubber sleeve joins the return pipe, and a sight tube lets the person on watch check the reservoir.
+
+From the repository root, rebuild the fitted geometry with Blender and the installed project dependencies. The nursery script uses the small source maps in `art/nursery` and exports the two plants as reusable meshes.
+
+```sh
+blender -b --python-exit-code 1 -P scripts/build-nursery.py
+blender -b --python-exit-code 1 -P scripts/build-cabin-metalwork.py -- galley
+```
+
+[Matched views and rendering costs](visual-history.md#the-galley-and-nursery) · [Period plan and future room layout](relay-23-references.md#a-floor-plan-for-a-later-rebuild)
+
 ## Opening the desk
 
 The desktop opening uses the room’s own dusk reflection map. Previously each visitor rendered six views of the fully furnished room and filtered the result before seeing the desk. The default scene now loads those filtered values directly. Changing the lamp or switching to night watch still captures the actual room. The layout editor and a missing or damaged bake also use the live capture. Phones retain their existing studio lighting.

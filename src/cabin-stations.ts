@@ -46,7 +46,7 @@ export const stations: Record<Station, View> = {
 };
 export type CabinStation = Station;
 
-export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas: Texture | null, request: () => void) {
+export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas: Texture | null, request: () => void, hasPower: () => boolean) {
   const base = new Vector3(0, floorY, wallZ);
   const group = new Group();
   group.position.copy(base);
@@ -67,7 +67,7 @@ export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas
     if (cached) return cached;
     const job = import("./quarters")
       .then(async ({ buildBay }) => {
-        group.add(await buildBay(k, atlas));
+        group.add(await buildBay(k, atlas, hasPower));
         retryAfter.delete(k);
         request();
       })

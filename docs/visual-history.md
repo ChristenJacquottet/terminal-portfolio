@@ -162,3 +162,26 @@ The desk requests no new art. The service pack includes both cargo models and al
 Transfer uses browser Resource Timing, including response headers. Draw calls and triangles come from the settled frame. Storage sums recognized live WebGL texture allocations, including mip levels and cube faces. It includes the resident cabin during the orbit and excludes driver overhead. Physical phone GPU memory and frame pacing remain unmeasured.
 
 Desktop keyboard and emulated touch walking, station selection, visible docket picking, the hatch wheel, orbit and return to the prior cabin pose were exercised. A separate run seated and ejected a cassette, walked into the aft wall, switched the strip off and restored power. At night the guarded aisle lights now drop to battery power. A separate desktop and touch test cut power in the wheelhouse, walked toward the bench by those lights, and restored power by selecting the physical rocker. [Rebuild the assets](relay-23.md#materials-at-arms-length)
+
+## The galley and nursery
+
+The top row in each pair shows the station shortcut. The lower row moves to standing eye height in the aisle, close enough to see how the fixture meets the worktop or how a stalk meets the growing medium. Both sides use the same camera pose and dusk lighting.
+
+![Galley before and after, with a second pair looking down into the bowl](progression/11-galley.jpg)
+
+![Grow rack before and after, with a second pair showing cut stalks and the two crops](progression/11-garden.jpg)
+
+![Galley and grow rack at the same phone viewport before and after](progression/11-phone.jpg)
+
+| Settled frame | Previous draft `3560bfd` | Galley and nursery refit |
+| --- | ---: | ---: |
+| Opening desk, draws / triangles | 441 / 314,003 | 441 / 314,003 |
+| Galley, draws / triangles | 35 / 54,774 | 41 / 76,402 |
+| Grow rack, draws / triangles | 30 / 39,818 | 35 / 59,738 |
+| Phone grow rack, draws / triangles | 26 / 21,008 | 31 / 39,396 |
+
+The two models load when their bays come into view. Compared with the previous draft, the route through all five stations transferred about 250 KiB more and used about 1.7 MiB more tracked texture storage on each viewport. The opening desk requested neither model. The galley’s wide view also sees the nursery and pays for both. The crop uses one instanced draw per species. Numbers come from cold local production builds at 1152 × 720 and 390 × 844, DPR 1.
+
+A separate 2.5-second continuous look-around in each bay used desktop Chromium at 1440 × 900, DPR 1.5, on an RTX 4090. Median frame intervals in the galley were 17.8 ms before and after. In the nursery they were 17.9 ms before and 17.8 ms after. These samples cover the desktop GPU. Physical laptop and phone frame rates remain unmeasured.
+
+Desktop and emulated touch passed station selection, walking, picking, the hatch, exterior orbit and return to the prior cabin pose. The nursery lamps followed the power strip through an outage and restoration. [Authoring and references](relay-23-references.md#a-floor-plan-for-a-later-rebuild)

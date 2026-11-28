@@ -112,11 +112,12 @@ class Bay {
     }
     return this.group;
   }
-  panel(p: XYZ, w: number, h: number, yaw: number, draw: (g: CanvasRenderingContext2D) => void) {
+  panel(p: XYZ, w: number, h: number, yaw: number, draw: (g: CanvasRenderingContext2D) => void, pixels = 768) {
     const c = document.createElement("canvas");
-    c.width = 768;
-    c.height = 320;
+    c.width = pixels;
+    c.height = Math.round(pixels * 320 / 768);
     const ctx = c.getContext("2d")!;
+    ctx.scale(c.width / 768, c.height / 320);
     draw(ctx);
     const map = new CanvasTexture(c);
     map.colorSpace = SRGBColorSpace;
@@ -410,11 +411,13 @@ function berths(b: Bay, bedding?: Group) {
 }
 
 function galley(b: Bay) {
-  b.box([-0.93, 0.52, 3.17], [1.91, 0.88, 0.55], olive, 0.025);
+  // A shallow cabinet void accommodates the drop of the pressed bowl.
+  b.box([-.93, .473, 3.17], [1.91, .786, .55], olive, .025);
+  b.box([-.656, .907, 3.17], [1.36, .106, .55], olive, .012);
   // Four sections leave an actual opening below the rolled sink flange.
   for (const [x, z, w, d] of [
     [-.653, 3.13, 1.446, .67], [-1.89, 3.13, .08, .67],
-    [-1.613, 2.889, .474, .188], [-1.613, 3.385, .474, .16],
+    [-1.613, 2.874, .474, .158], [-1.613, 3.396, .474, .138],
   ]) b.box([x, 1, z], [w, .075, d], wood, .012);
   for (const [door, x] of [-1.58, -0.95, -0.32].entries()) {
     // A birch offcut replaces the door under the sink. Two strap hinges
@@ -446,7 +449,7 @@ function galley(b: Bay) {
     b.loop([x + 0.051, 1.105, 2.99], 0.032, 0.008, i ? primer : cream);
   }
   // The bread card belongs to an actual meal: a cut loaf and the heel saved for next watch.
-  b.box([-1.04,1.05,3.23],[.39,.023,.23],wood,.009,[0,.075,0]);
+  b.box([-1.016,1.05,3.23],[.348,.023,.23],wood,.009,[0,.075,0]);
   for (const x of [-1.46, -.91, -.36]) {
     b.box([x,1.979,3.321],[.53,.203,.256], olive,.014);
     b.shape(new PlaneGeometry(.503,.174),"#c5c3ac",[x,1.979,3.186],[0,Math.PI,0],"panel");
@@ -471,7 +474,7 @@ function galley(b: Bay) {
     0.011,
     steel,
   );
-  b.plate([-1.01, 1.33, 3.439], 0.52, 0.21, Math.PI, "PANTRY / 2 CREW", ["OATS  18 KG", "BEANS  11 KG"]);
+  b.plate([-.963, 1.33, 3.414], 0.52, 0.21, Math.PI, "PANTRY / 2 CREW", ["OATS  18 KG", "BEANS  11 KG"]);
   // A narrow drop-leaf eating surface and its folding leg, beside the stove.
   b.box([-2.26, 0.77, 3.03], [0.61, 0.045, 0.86], wood, 0.018);
   b.pipe(
@@ -488,7 +491,7 @@ function galley(b: Bay) {
   for (const x of [-2.38, -2.1]) b.box([x, 0.24, 2.47], [0.035, 0.45, 0.24], steel);
   b.can([-0.85, 0.82, 2.8], 0.012, 0.32, steel, [0, 0, half]);
   b.plate(
-    [-1.5, 1.4, 3.439],
+    [-1.5, 1.4, 3.414],
     0.34,
     0.17,
     Math.PI,
@@ -516,133 +519,74 @@ function galley(b: Bay) {
   }
 }
 
-/** A botanical vein pattern shared by all 216 leaves; silhouettes live in the mesh. */
-function leafSkin() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 96; canvas.height = 192;
-  const g = canvas.getContext("2d")!;
-  const lamina = g.createLinearGradient(0,0,96,0);
-  lamina.addColorStop(0,"#a8b187"); lamina.addColorStop(.48,"#d1d5a1");
-  lamina.addColorStop(.54,"#dedeb2"); lamina.addColorStop(1,"#a8ba91");
-  g.fillStyle = lamina; g.fillRect(0,0,96,192);
-  g.strokeStyle = "#dfe1a9"; g.lineWidth = 1.6;
-  for (let y=36; y<180; y+=19) {
-    for (const side of [-1,1]) {
-      g.beginPath(); g.moveTo(48,y); g.quadraticCurveTo(48+side*21,y-5,48+side*42,y-22); g.stroke();
+/** Blender supplies two complete plant meshes. The geometry and leaf map are shared by every tray. */
+function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStandardMaterial) {
+  rack.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    const mat = part.material as MeshStandardMaterial;
+    if (mat.name === "Enamel and rubber" && enamel) part.material = enamel;
+    if (mat.name === "Galvanized sheet and ferrules" && enamel) {
+      mat.roughnessMap = enamel.roughnessMap;
+      mat.roughness = .87;
+      mat.normalMap = enamel.normalMap;
+      mat.normalScale.set(.17, .17);
+      mat.needsUpdate = true;
     }
-  }
-  g.fillStyle = "#e0d7a8"; g.beginPath(); g.moveTo(44,192);
-  g.quadraticCurveTo(47,130,48,10); g.quadraticCurveTo(49,130,52,192); g.fill();
-  const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace;
-  return map;
-}
-
-function garden(b: Bay) {
-  // The first grow light drained the battery. Salvaged foil now returns its light into the trays.
-  for (const x of [.64, 1.50]) {
-    b.shape(new PlaneGeometry(.855, 1.4), "#e1e1d2", [x,1.2,3.434], [0,Math.PI,0], "foil");
-  }
-  for (const x of [0.21, 1.92])
-    for (const z of [2.87, 3.38]) {
-      b.box([x, 0.98, z], [0.035, 1.89, 0.035], steel);
-      b.box([x, 0.055, z], [0.12, 0.05, 0.12], brass);
+    if (mat.name === "Tube glass") {
+      mat.emissive.setHex(0xffebbf);
+      part.onBeforeRender = () => { mat.emissiveIntensity = hasPower() ? .65 : 0; };
     }
-  b.box([1.1, 0.25, 3.13], [1.5, 0.34, 0.43], blue, 0.045);
-  b.plate([1.08, 0.25, 2.902], 0.46, 0.16, Math.PI, "RETURN / 18 L", ["TOP UP AT DUSK"]);
-  const leafy = ["#4b764e", "#6d975c", "#819f52", "#a4b86a", "#608e68"];
-  // One tapered, veined blade shared by every plant. Instance colours and rotations vary by tray.
-  const vertices: number[] = [], colours: number[] = [], indices: number[] = [], uvs: number[] = [];
-  // A curved midrib and two darker edges give each instanced rosette a soft, cupped silhouette.
-  for (let row = 0; row <= 7; row++) {
-    const t = row / 7, width = .039 * Math.pow(Math.sin(Math.PI * t), .8) + .0008;
-    for (const side of [-1, 0, 1]) {
-      uvs.push((side + 1) / 2, t);
-      vertices.push(side * width * (1+.07*Math.sin(row*2.3+side)), t - .035 * side * side * Math.sin(Math.PI*t), .28*t*t + (1-side*side)*.027*Math.sin(Math.PI*t));
-      colours.push(...(side ? [.73,.84,.62] : [1,.99,.74]));
-    }
-    if (row) for (let col = 0; col < 2; col++) {
-      const a = (row-1)*3 + col;
-      indices.push(a,a+1,a+3,a+1,a+4,a+3);
-    }
-  }
-  const leaf = new BufferGeometry();
-  leaf.setAttribute("position", new BufferAttribute(new Float32Array(vertices), 3));
-  leaf.setAttribute("color", new BufferAttribute(new Float32Array(colours), 3));
-  leaf.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
-  leaf.setIndex(indices);
-  leaf.computeVertexNormals();
-  const crop = new InstancedMesh(leaf, new MeshStandardMaterial({ map: leafSkin(), side: DoubleSide, vertexColors:true, roughness: .83 }), 216);
-  const stem = new Object3D();
-  let leafIndex = 0;
-  for (const [tier, y] of [0.57, 1.22].entries()) {
-    b.box([1.065, y, 3.12], [1.78, 0.067, 0.59], steel, 0.012);
-    for (let tray = 0; tray < 3; tray++) {
-      const x = 0.52 + tray * 0.54;
-      b.box([x, y + 0.075, 3.13], [0.5, 0.12, 0.44], tray === 1 ? primer : olive, 0.018);
-      b.box([x, y + 0.138, 3.13], [0.47, 0.012, 0.405], "#423c2d");
-      for (let k = 0; k < 6; k++) {
-        const cx = x + ((k % 3) - 1) * 0.145,
-          cz = 3.13 + (k < 3 ? -0.088 : 0.088);
-        const h = 0.1 + 0.028 * ((k + tray + tier) % 4);
-        b.can([cx, y + 0.145 + h * 0.42, cz], 0.006, h, olive);
-        for (let n = 0; n < 6; n++) {
-          const angle = n * 2.4 + k * 0.9 + tray;
-          const tall = h * (0.7 + 0.09 * (n % 3));
-          stem.position.set(cx, y + 0.151, cz);
-          const chard = tray !== 1;
-          stem.rotation.set((chard ? .24 : .41) + n * .13, angle, .12 * Math.sin(angle), "YXZ");
-          stem.scale.set((chard ? 1.18 : .75) + (n % 2) * .14, tall * (chard ? 1.4 : 1.05), .24);
-          stem.updateMatrix();
-          crop.setMatrixAt(leafIndex, stem.matrix);
-          crop.setColorAt(leafIndex++, new Color(leafy[(n + k + tier) % leafy.length]));
+  });
+  rack.updateMatrixWorld(true);
+  const plant = new Object3D();
+  for (const species of ["Chard", "Cress"]) {
+    const template = rack.getObjectByName(species) as Mesh;
+    const positions: XYZ[] = [];
+    for (const [tier, y] of [.57, 1.22].entries()) {
+      for (const [tray, x] of [.52, 1.06, 1.60].entries()) {
+        if ((tray === 1) !== (species === "Cress")) continue;
+        for (let cell = 0; cell < 6; cell++) {
+          // Nika has cut the two front plants from the upper port tray for supper.
+          if (tier && tray === 2 && cell < 2) continue;
+          positions.push([x + ((cell % 3) - 1) * .146 + .014 * Math.sin(cell + tier),
+            y + .135, 3.13 + (cell < 3 ? -.091 : .086) + .012 * Math.cos(cell + tray)]);
         }
       }
     }
-    b.box([1.065, y + 0.59, 3.13], [1.72, 0.065, 0.26], cream, 0.012);
-    for (const z of [3.065, 3.19]) b.can([1.065, y + 0.545, z], 0.014, 1.63, "#fae1bc", [0, 0, half]);
+    const crop = new InstancedMesh(template.geometry, template.material, positions.length);
+    positions.forEach((p, i) => {
+      plant.position.set(...p);
+      plant.rotation.set(.14 * Math.sin(i * 1.9), i * 2.399, .11 * Math.cos(i), "YXZ");
+      const growth = .69 + .46 * (.5 + .5 * Math.sin(i * 5.23 + .7));
+      plant.scale.set(growth, growth * (1 + .12 * Math.cos(i)), growth);
+      plant.updateMatrix();
+      crop.setMatrixAt(i, plant.matrix.clone().multiply(template.matrixWorld));
+    });
+    template.removeFromParent();
+    crop.computeBoundingSphere();
+    b.group.add(crop);
   }
-  crop.computeBoundingSphere();
-  b.group.add(crop);
-  for (const y of [0.57, 1.22]) {
-    b.pipe(
-      [
-        [0.27, y + 0.54, 3.22],
-        [0.18, y + 0.54, 3.25],
-        [0.14, y + 0.29, 3.19],
-        [0.2, y + 0.1, 3.03],
-      ],
-      0.009,
-      ink,
-    );
-    b.box([0.25, y + 0.46, 2.87], [0.08, 0.13, 0.036], blue, 0.007);
-    b.box([0.25, y + 0.48, 2.845], [0.039, 0.019, 0.008], "#d5ac65");
+  b.group.add(rack);
+  for (const [x, note] of [[.382, "leave for seed"], [1.613, "cut  05:40"]] as const) {
+    b.panel([x, 1.474, 2.958], .132, .052, Math.PI, g => {
+      g.fillStyle = "#d2c6a5";
+      g.fillRect(0, 0, 768, 320);
+      g.strokeStyle = "#a29b80";
+      g.lineWidth = 5;
+      g.strokeRect(13, 13, 742, 294);
+      g.translate(36, 215);
+      g.rotate(-.035);
+      g.fillStyle = "#414640";
+      g.font = "italic 119px Georgia, serif";
+      g.fillText(note, 0, 0, 692);
+    }, 192);
   }
-  b.box([1.69, 0.27, 2.88], [0.22, 0.21, 0.09], cream, 0.015);
-  b.can([1.71, 0.29, 2.823], 0.049, 0.032, steel, [half, 0, 0]);
-  b.box([1.65, 0.25, 2.814], [0.02, 0.02, 0.015], primer);
-  for (const [i, x] of [0.51, 1.06, 1.59].entries()) {
-    b.plate([x, 0.65, 2.902], 0.21, 0.065, Math.PI, ["CHARD", "CRESS", "CHARD"][i], []);
+  b.plate([1.08, .25, 2.899], .46, .16, Math.PI, "RETURN / 18 L", ["TOP UP AT DUSK"]);
+  for (const [i, x] of [.52, 1.06, 1.60].entries()) {
+    b.plate([x, .655, 2.909], .19, .055, Math.PI, ["CHARD", "CRESS", "CHARD"][i], []);
   }
-  b.pipe(
-    [
-      [1.84, 0.24, 3.1],
-      [1.97, 0.25, 3.13],
-      [1.97, 0.79, 3.15],
-      [1.97, 1.46, 3.15],
-      [1.84, 1.46, 3.15],
-    ],
-    0.017,
-    blue,
-  );
-  b.plate(
-    [1.07, 1.91, 2.86],
-    0.69,
-    0.19,
-    Math.PI,
-    "NURSERY / 03",
-    ["CHARD   ·   CRESS", "SAVE SEED FOR RELAY 6"],
-    "#dbce9c",
-  );
+  b.plate([1.07, 1.91, 2.86], .69, .19, Math.PI, "NURSERY / 03",
+    ["CHARD   ·   CRESS", "SAVE SEED FOR RELAY 6"], "#dbce9c");
 }
 
 function service(b: Bay) {
@@ -806,6 +750,7 @@ export const builders = { wheelhouse, berths, galley, garden, service };
 let materials: Promise<[MeshStandardMaterial, MeshStandardMaterial]> | undefined;
 const bayLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const modelPaths: Partial<Record<keyof typeof builders, string>> = {
+  garden: "/models/nursery.glb",
   berths: "/models/watch-blanket.glb",
   service: "/models/relay-cargo.glb",
   wheelhouse: "/models/wheelhouse-metalwork.glb",
@@ -835,6 +780,8 @@ async function bayMaterials(atlas: Texture | null): Promise<[MeshStandardMateria
   return [finish, trim];
 }
 
+const brushedStainless = new MeshStandardMaterial({ vertexColors: true, metalness: .79, roughness: .38, side: DoubleSide });
+
 type CloseFinish = "upholstery" | "enamel";
 const closeMaterials = new Map<CloseFinish, Promise<MeshStandardMaterial>>();
 function closeMaterial(finish: CloseFinish) {
@@ -861,11 +808,11 @@ function closeMaterial(finish: CloseFinish) {
   return result;
 }
 
-export async function buildBay(name: keyof typeof builders, atlas: Texture | null) {
+export async function buildBay(name: keyof typeof builders, atlas: Texture | null, hasPower: () => boolean) {
   materials ??= bayMaterials(atlas);
   const path = name === "service" && matchMedia("(max-width: 640px) and (pointer: coarse)").matches
     ? "/models/relay-cargo-small.glb" : modelPaths[name];
-  const paintedBay = name === "wheelhouse" || name === "galley";
+  const paintedBay = name === "wheelhouse" || name === "galley" || name === "garden";
   const [finishes, asset, enamel, hide] = await Promise.all([
     materials,
     path ? bayLoader.loadAsync(path) : undefined,
@@ -873,7 +820,9 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
     name === "wheelhouse" ? closeMaterial("upholstery").catch(() => undefined) : undefined,
   ]);
   const bay = new Bay(...finishes);
-  if (name === "berths") {
+  if (name === "garden") {
+    if (asset) garden(bay, asset.scene, hasPower, enamel);
+  } else if (name === "berths") {
     berths(bay, asset?.scene);
   } else if (name === "service") {
     service(bay);
@@ -886,6 +835,7 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
         // If a surface download fails, the GLB still carries its painted vertex colours.
         if (object.name === "enamel") object.material = enamel ?? object.material;
         else if (object.name === "upholstery") object.material = hide ?? object.material;
+        else if (object.name === "stainless") object.material = brushedStainless;
         else object.material = finishes[0];
       });
       bay.group.add(asset.scene);

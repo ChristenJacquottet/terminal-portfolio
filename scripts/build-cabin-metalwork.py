@@ -7,6 +7,7 @@ exports material batches with metre-scaled UVs and lightweight vertex tint.
 from math import cos, pi, sin
 from pathlib import Path
 from subprocess import run
+import sys
 from tempfile import TemporaryDirectory
 
 import bpy
@@ -26,8 +27,9 @@ WEB = "#c09765"
 PAINT = {
     "Pressed removable lid",
     "Hob body",
+    "Wipe-clean lining",
+    "Stamped lining panel",
     "Hob splashback",
-    "Pressed wash well and draining wing",
     "Cast burner",
     "Domed lid",
     "Kettle body",
@@ -39,7 +41,7 @@ PAINT = {
 LEATHER = {"Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
 
 
-def part(name, rings, color, smooth=False, tile=(0, 1), cap=True):
+def part(name, rings, color, smooth=False, tile=(0, 1), cap=True, ring_colors=None):
     """Loft matching closed rings. End caps can be omitted on hollow sheet profiles."""
     count = len(rings[0])
     verts = [Vector((x, -z, y)) for ring in rings for x, y, z in ring]
@@ -56,10 +58,15 @@ def part(name, rings, color, smooth=False, tile=(0, 1), cap=True):
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     finish = "enamel" if name in PAINT else "upholstery" if name in LEATHER else "hardware"
+    if name in {"Spun stainless wash bowl", "Waste ferrule", "Swaged drainer rib", "Bent water spout"}:
+        finish = "stainless"
     obj["finish"] = finish
     paint = mesh.color_attributes.new(name="COLOR_0", type="BYTE_COLOR", domain="POINT")
     rgb = tuple(int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    for p in paint.data:
+    for i, p in enumerate(paint.data):
+        if ring_colors:
+            tint = ring_colors[i // count]
+            rgb = tuple(int(tint[k:k + 2], 16) / 255 for k in (1, 3, 5))
         p.color_srgb = (*rgb, 1)
     uv = mesh.uv_layers.new(name="Cabin finishes")
     mins = [min(v[d] for v in verts) for d in range(3)]
@@ -579,6 +586,30 @@ def galley():
     # An old enamel maker ran a narrow ivory band round the lower shoulder.
     turned("Kettle lining", k, z, [(1.253, 0.1263), (1.257, 0.1263)], "#c7aa78", 32)
 
+    # Hemmed enamel lining behind the wet counter. Each shallow pressing
+    # stiffens the thin sheet and gives the inventory cards a flat mounting pad.
+    section = [(1.038,3.402),(1.040,3.392),(1.047,3.392),(1.047,3.413),
+               (1.052,3.422),(1.060,3.426),(1.516,3.426),(1.526,3.428),
+               (1.530,3.435),(1.530,3.444),(1.038,3.444)]
+    part("Wipe-clean lining", [[(x,h,z) for h,z in section] for x in (-1.92,-.646)], "#9fb5a2")
+    for x, width in [(-1.577,.639),(-.959,.563)]:
+        rings = []
+        for z, inset in [(3.427,0),(3.424,0),(3.419,.005),(3.417,.012),(3.417,.018),(3.421,.025)]:
+            rings.append([(px,py,z) for px,py in rounded(x,1.282,width-inset*2,.424-inset*2,.033)])
+        part("Stamped lining panel", rings, "#aebfaa", True)
+    # Tin splice at the vertical split, sealed with two folded edges. One
+    # fastener has been replaced with a wider brass cup washer.
+    part("Folded splice", [[(-1.254+dx,h,z) for dx,z in
+         [(-.010,3.427),(-.010,3.422),(-.007,3.419),(.006,3.419),(.010,3.424),(.010,3.427)]]
+         for h in [1.057,1.519]], "#849489")
+    for x in [-1.904,-1.254,-.661]:
+        for y in [1.063,1.501]:
+            repair = x == -1.254 and y < 1.1
+            tube("Cup washer", [(x,y,3.419),(x,y,3.415)], .012 if repair else .007,
+                 BRASS if repair else STEEL, 12)
+            tube("Raised screw", [(x,y,3.416),(x,y,3.412)], .005, "#abae9e", 10)
+            tube("Screw slot", [(x-.003,y-.001,3.4115),(x+.003,y+.001,3.4115)], .0008, DARK, 4)
+
     # Spun deck flange, cast hot-water cock, gland nut and a four-lobed wheel.
     # The union below the swan neck can be undone without removing the sink.
     tx, tz = -1.66, 3.347
@@ -676,32 +707,46 @@ def galley():
             ring = [(-1.003 + u * 0.306 + (0.833 - y) * 0.019, y, pz) for y, pz in pts]
             rings.append(ring + [(px, y, pz + 0.0015) for px, y, pz in reversed(ring)])
         part("Folded linen stripe", rings, colour, True, tile=(1, 1), cap=False)
-    # The outer flange, well and plug seat are drawn from a single sheet. The left
-    # end of the wooden worktop is open underneath, down to the cabinet carcass.
-    rings = []
-    for cx, y, w, d, r in [
-        (-1.56, 1.038, 0.703, 0.471, 0.037),
-        (-1.56, 1.045, 0.708, 0.477, 0.038),
-        (-1.56, 1.052, 0.695, 0.464, 0.038),
-        (-1.62, 1.052, 0.439, 0.368, 0.064),
-        (-1.62, 1.043, 0.414, 0.342, 0.058),
-        (-1.624, 0.995, 0.363, 0.288, 0.056),
-        (-1.632, 0.982, 0.323, 0.249, 0.069),
-        (-1.654, 0.978, 0.049, 0.049, 0.021),
+    # One deep-drawn stainless sheet. Matched radial samples join the nearly
+    # rectangular wing to the circular bowl without pinching its rolled rim.
+    rings, colours = [], []
+    for cx, y, rx, rz, exponent, tone in [
+        (-1.56, 1.038, .351, .235, .16, "#737b76"),
+        (-1.56, 1.050, .354, .238, .16, "#d9d9c9"),
+        (-1.56, 1.054, .348, .231, .16, "#aab2a8"),
+        (-1.625, 1.053, .197, .194, 1, "#b7bdb0"),
+        (-1.625, 1.058, .189, .186, 1, "#f1efe0"),
+        (-1.625, 1.052, .181, .178, 1, "#aab4ad"),
+        (-1.625, 1.038, .176, .173, 1, "#707e79"),
+        (-1.625, .948, .164, .161, 1, "#576860"),
+        (-1.625, .920, .150, .147, 1, "#75827a"),
+        (-1.625, .902, .123, .121, 1, "#a4aba0"),
+        (-1.640, .892, .039, .039, 1, "#909e95"),
+        (-1.640, .890, .032, .032, 1, "#53645e"),
     ]:
-        rings.append([(px, y, pz) for px, pz in rounded(cx, 3.14, w, d, r)])
-    part("Pressed wash well and draining wing", rings, "#c9d4c7", True, cap=False)
-    turned("Perforated waste", -1.654, 3.14, [(0.976, 0.024), (0.980, 0.024)], STEEL, 18)
-    for i in range(5):
-        a = i * 2 * pi / 5
-        turned(
-            "Strainer slot",
-            -1.654 + 0.012 * cos(a),
-            3.14 + 0.012 * sin(a),
-            [(0.98, 0.003), (0.981, 0.003)],
-            DARK,
-            6,
-        )
+        ring = []
+        for i in range(48):
+            a = -2 * pi * (i + .5) / 48
+            u, v = cos(a), sin(a)
+            ring.append((cx + rx * (1 if u > 0 else -1) * abs(u)**exponent, y,
+                         3.14 + rz * (1 if v > 0 else -1) * abs(v)**exponent))
+        rings.append(ring)
+        colours.append(tone)
+    part("Spun stainless wash bowl", rings, STEEL, True, cap=False, ring_colors=colours)
+    turned("Waste ferrule", -1.64, 3.14, [(.888, .033), (.893, .035), (.895, .029)], "#c3c5b7", 24)
+    for i in range(7):
+        a = i * 2 * pi / 7
+        turned("Strainer opening", -1.64 + .019*cos(a), 3.14 + .019*sin(a),
+               [(.895, .004), (.896, .004)], DARK, 8)
+    # A replacement cork plug lies on the narrow wing with its brass tether.
+    turned("Cork stopper", -1.30, 3.30, [(1.056,.018),(1.08,.023),(1.084,.022)], "#9a7050", 16)
+    turned("Chain anchor", -1.445, 3.347, [(1.046,.008),(1.057,.008),(1.060,.004)], BRASS, 12)
+    for i in range(13):
+        t = i / 12
+        cx, cz = -1.30 - .145*t, 3.30 + .047*t - .022*sin(pi*t)
+        eye = [(cx+.007*cos(j*pi/5), 1.058+.027*(1-t)**5+.003*sin(j*pi/5)*(i%2),
+                cz+.0035*sin(j*pi/5)) for j in range(11)]
+        tube("Stopper chain", eye, .0013, BRASS, 4)
     for i in range(6):
         pz = 2.99 + i * 0.055
         tube(
@@ -719,11 +764,13 @@ def galley():
 
 
 for name, build in [("wheelhouse", wheelhouse), ("galley", galley)]:
+    if "--" in sys.argv and name not in sys.argv[sys.argv.index("--") + 1:]:
+        continue
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     build()
     objects = list(bpy.context.scene.objects)
-    for finish in ["hardware", "enamel", "upholstery"]:
+    for finish in ["hardware", "enamel", "upholstery", "stainless"]:
         parts = [obj for obj in objects if obj and obj.get("finish") == finish]
         if not parts:
             continue
