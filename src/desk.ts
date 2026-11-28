@@ -609,7 +609,7 @@ export async function createDesk(opts: {
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  // A stable render grid avoids resampling fine lines and reallocating the HDR targets on each drag.
+  // Start at full detail. Sustained slow navigation can reduce just the 3D drawing buffer.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, isPhone ? 1.25 : 1.5));
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   renderer.outputColorSpace = SRGBColorSpace;
@@ -950,9 +950,9 @@ export async function createDesk(opts: {
     look.basePitch = Math.asin(dir.y);
   }
   /** Eases the head towards where you're pulling it; true while it's still moving. */
-  function updateLook(snap = false) {
+  function updateLook(snap = false, elapsed = FRAME_MS) {
     if (!look.active) return false;
-    const k = snap ? 1 : 0.16;
+    const k = snap ? 1 : 1 - Math.pow(0.84, elapsed / FRAME_MS);
     look.yaw += (look.toYaw - look.yaw) * k;
     look.pitch += (look.toPitch - look.pitch) * k;
     look.lean += (look.toLean - look.lean) * k;
@@ -1003,6 +1003,19 @@ export async function createDesk(opts: {
   const motions = new Set<(now: number) => boolean>();
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
+  let lastMotionFrame = 0;
+  let sampledFrames = 0;
+  let slowFrames = 0;
+  function sampleNavigation(elapsed: number) {
+    if (renderer.getPixelRatio() <= 0.75 || editing) return;
+    sampledFrames++;
+    if (elapsed > 30) slowFrames++;
+    // An occasional texture upload or shader compile shouldn't soften the view.
+    // Keep the selected grid between gestures so we don't reallocate on every drag.
+    if (sampledFrames < 16) return;
+    if (slowFrames >= 12) renderer.setPixelRatio(renderer.getPixelRatio() > 1 ? 1 : 0.75);
+    sampledFrames = slowFrames = 0;
+  }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
   const stats = { frames: 0, shadowFrames: 0, capped: 0 };
   const frame = (now: number) => {
@@ -1025,7 +1038,14 @@ export async function createDesk(opts: {
     const striding = walk.step(now, look.head, room.wallZ, look.baseYaw + look.yaw, angle => {
       look.toYaw += angle;
     });
-    const moving = controls?.enabled ? controls.update() : updateLook();
+    const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
+    const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
+    if ((striding || moving) && !transitioning && !seated && !outside?.active && !document.hidden) {
+      if (lastMotionFrame) sampleNavigation(elapsed);
+      lastMotionFrame = now;
+    } else {
+      lastMotionFrame = sampledFrames = slowFrames = 0;
+    }
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     if (outside?.active) outside.draw();
     else if (!host.hidden) {

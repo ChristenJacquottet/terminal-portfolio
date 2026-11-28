@@ -109,3 +109,9 @@ The full-screen terminal defers the 3D module until the prompt is usable or a vi
 | Estimated live texture storage at the desk | 366.4 MiB | 322.9 MiB |
 
 Timings are medians of three fresh browser launches per revision and CPU setting, measured at 1440 × 900, DPR 1.5, with normal camera motion and an RTX 4090. The regular desk flight is included. The storage estimate uses the visual-history route at 1152 × 720, DPR 1. The oak colour retains its 2K detail, while the normal and roughness use the existing 1K and 512 px maps. The change reduced cold desktop transfer by about 245 KiB on the same local static server. The phone screen mask and the desktop mask each matched their previous pixels exactly. The measured timings exclude Vercel authentication, network latency and laptop-specific GPU limits.
+
+### Walking on a slow frame
+
+At 8 fps the previous controls processed only 80 ms of each 125 ms frame. Walking now uses elapsed time up to 250 ms and checks collisions in short steps. Turning also follows elapsed time. A one-second forward input covered 1.35 m at each of 60, 8 and 4 fps in a controlled timing test. Continuing down the aisle stopped the player inside the wall boundary at all three rates.
+
+During continuous cabin movement, 12 slow frames in a 16-frame sample (over 30 ms each) lower the 3D pixel ratio from 1.5 to 1.0, then to 0.75 if needed. The browser keeps the selected ratio for the visit. This trades some 3D sharpness for responsiveness while retaining full-resolution terminal text and controls. In a Chromium SwiftShader stress test at 1152 × 720, the old build stayed at 1.5 during two 18-second turns and the new build reached 0.75. Software rendering remained visibly choppy even at the lower setting. This test establishes that the fallback engages under load. Laptop GPU frame rates remain unmeasured.

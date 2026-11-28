@@ -80,18 +80,22 @@ export function cabinWalk(enabled: () => boolean, request: () => void) {
     step(now: number, head: Vector3, wall: number, yaw: number, turn: (angle: number) => void) {
       if (!enabled()) { if (held.size) clear(); return false; }
       if (!held.size) return false;
-      const dt = Math.max(0, Math.min(.08, (now - previous) / 1000));
+      const dt = Math.max(0, Math.min(.25, (now - previous) / 1000));
       previous = now;
       const active = new Set(held.values());
       turn((Number(active.has("turnLeft")) - Number(active.has("turnRight"))) * 1.65 * dt);
       const forward = Number(active.has("forward")) - Number(active.has("back"));
       const side = Number(active.has("right")) - Number(active.has("left"));
-      const stride = dt * 1.35 / Math.max(1, Math.hypot(forward, side));
+      // Preserve walking speed on long frames and still test collision at short intervals.
+      const steps = Math.max(1, Math.ceil(dt / .08));
+      const stride = dt * 1.35 / (steps * Math.max(1, Math.hypot(forward, side)));
       const dx = (side * Math.cos(yaw) - forward * Math.sin(yaw)) * stride;
       const dz = (-forward * Math.cos(yaw) - side * Math.sin(yaw)) * stride;
       // Resolve each axis independently to slide along a bulkhead when moving diagonally.
-      if (clearToStand(head.x + dx, head.z - wall)) head.x += dx;
-      if (clearToStand(head.x, head.z + dz - wall)) head.z += dz;
+      for (let i = 0; i < steps; i++) {
+        if (clearToStand(head.x + dx, head.z - wall)) head.x += dx;
+        if (clearToStand(head.x, head.z + dz - wall)) head.z += dz;
+      }
       return true;
     },
   };
