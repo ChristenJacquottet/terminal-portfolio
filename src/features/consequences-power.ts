@@ -1,4 +1,4 @@
-// The strip is a latching rocker. Only the locator by its switch has independent power.
+// The strip latches off. The switch locator and aisle lamps have a standby supply.
 import type { Object3D } from "three";
 import { bus } from "../bus";
 import { mains, powerOn, pvmTube } from "./consequences-lab";

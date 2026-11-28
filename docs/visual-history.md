@@ -115,3 +115,50 @@ Draws and triangles come from Three.js renderer counters for the settled frame. 
 In a separate run with ordinary camera motion, median time from entering `exit` to the desk controls over three alternating cold launches was 8.11 → 7.82 s on desktop and 5.14 → 4.98 s at phone size. These are local preview timings on the same Windows machine.
 
 The three interior close-ups were also checked on night watch, with the power strip off, and after power was restored. Physical phone GPU performance and a comparison against the missing second vehicle archive remain unverified. [Blender rebuild instructions](relay-23.md#the-crews-working-refit)
+
+## Materials at arm’s length
+
+The left side shows draft head `0ed86dc`. Both sides use the same camera position, orientation and field of view in the production Three.js renderer. The interior detail cameras are positioned from the aisle.
+
+![Matched close views of the driver's seat, engine covers and galley.](progression/10-workstations.jpg)
+
+The green seat pressing carries the leather cushion. The pocket on its back has a separate flap. Across the aisle the cook can fold the splashguard down, turn the tap by its red handwheel and hang a towel on the door.
+
+![Matched detail views of the reading sling and drying mitts, and the strapped stores by the hatch.](progression/10-watch.jpg)
+
+The liner is small enough to fit inside the tan outer mitt. Two books and a pencil ride against the upper bunk rail. At the aft hatch the latched case keeps the replacement meter above the wet floor. Nika’s docket hangs from the clasp. The cans below it have opposite filler orientations and one shared restraint.
+
+![Matched exterior orbit with the new photographic sky behind the original expedition body.](progression/10-traverse.jpg)
+
+The photographer’s sky extends behind the crawler as the visitor orbits. The original fictional relay occupies one stretch of the horizon. Snow colour and tangent normals continue across the two compressed track beds. [Photography and license](../public/textures/polar-exterior.SOURCES.txt) · [Cargo model sources](../public/models/relay-cargo.LICENSE.txt) · [Cabin PBR sources](../public/textures/cabin-pbr.LICENSE.md)
+
+![Phone-sized comparisons. The original camera views are above the same views after the refit.](progression/10-phone.jpg)
+
+### Production route measurements
+
+Each cold run entered `exit`, stopped and walked at all five stations, and opened the exterior through its hatch wheel. Viewports were 1152 × 720 and 390 × 844, both at DPR 1 on the same Windows Chromium installation. Numbers below read **0ed86dc → material refit**. The exterior comparison uses the old camera pose.
+
+| View | Desktop draws / triangles | Phone draws / triangles |
+| --- | ---: | ---: |
+| Desk | 443 / 314,023 → 443 / 314,023 | 69 / 77,081 → 69 / 77,081 |
+| Wheelhouse | 27 / 32,876 → 30 / 37,708 | 24 / 21,522 → 27 / 28,462 |
+| Berths | 41 / 39,634 → 44 / 44,466 | 25 / 32,872 → 28 / 37,704 |
+| Galley | 33 / 47,782 → 35 / 54,774 | 25 / 28,898 → 26 / 31,570 |
+| Garden | 29 / 34,770 → 30 / 39,818 | 26 / 21,800 → 26 / 21,008 |
+| Service | 28 / 20,794 → 30 / 35,075 | 24 / 20,786 → 26 / 35,067 |
+| Exterior | 9 / 57,764 → 8 / 60,342 | 9 / 57,764 → 8 / 60,342 |
+
+| Cumulative measurement | Desktop | Phone |
+| --- | ---: | ---: |
+| Desk transfer (KiB) | 6,097.2 → 6,097.8 | 5,170.7 → 5,171.3 |
+| After all five bays transfer (KiB) | 6,573.2 → 7,148.0 | 5,424.8 → 5,738.0 |
+| First orbit transfer (KiB) | 7,484.5 → 8,316.1 | 6,336.1 → 6,721.5 |
+| Desk tracked texture storage (MiB) | 366.4 → 366.4 | 113.2 → 113.2 |
+| After all five bays tracked texture storage (MiB) | 397.8 → 409.9 | 147.0 → 150.7 |
+| First orbit tracked texture storage (MiB) | 434.8 → 465.3 | 184.0 → 189.0 |
+
+The desk requests no new art. The service pack includes both cargo models and all six material maps. It transfers 277,524 asset bytes on desktop and 165,084 on a coarse-pointer phone. The wheelhouse and galley share enamel maps, and only the wheelhouse requests leather. Both finishes together add 187,002 bytes on desktop and 31,566 on phone. The exterior photograph, reflections and snow load on the first trip outside.
+
+Transfer uses browser Resource Timing, including response headers. Draw calls and triangles come from the settled frame. Storage sums recognized live WebGL texture allocations, including mip levels and cube faces. It includes the resident cabin during the orbit and excludes driver overhead. Physical phone GPU memory and frame pacing remain unmeasured.
+
+Desktop keyboard and emulated touch walking, station selection, visible docket picking, the hatch wheel, orbit and return to the prior cabin pose were exercised. A separate run seated and ejected a cassette, walked into the aft wall, switched the strip off and restored power. At night the guarded aisle lights now drop to battery power. A separate desktop and touch test cut power in the wheelhouse, walked toward the bench by those lights, and restored power by selecting the physical rocker. [Rebuild the assets](relay-23.md#materials-at-arms-length)

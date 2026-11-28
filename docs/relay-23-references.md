@@ -2,6 +2,18 @@
 
 The starting point is the first Kharkovchanka built in Kharkiv in 1958. Its driver, mechanic and sleeping crew occupied one insulated body. The later Kharkovchanka-2 moved the cab forward into a separate unit. For Relay 23, the former expedition complement has dwindled to two people on opposite watches. The open aisle, radio bench, grow rack and trade with Six are part of their refit.
 
+## Materials and objects now aboard
+
+| Source and terms | Where to look |
+| --- | --- |
+| Rob Tuytel, [Brown Leather](https://polyhaven.com/a/brown_leather), CC0 | The wheelhouse seats have a 40 cm material repeat. The grain crosses a contoured cushion and catches light beside the stitched welt. |
+| ambientCG, [Painted Metal 002](https://ambientcg.com/a/PaintedMetal002), CC0 | The wheelhouse pressings and stove use the source's scratches, OpenGL normal and exposed-metal mask. Vertex colour supplies the sage and ochre enamel. |
+| Sean Buckley, [Metal Jerrycan](https://polyhaven.com/a/metal_jerrycan), and Mateusz Sadek, [Metal Toolbox](https://polyhaven.com/a/metal_toolbox), CC0 | Two 45.5 cm fuel cans share geometry, secured below the meter case. The case uses the original hinged lid, shut for travel, with the crew's exchange docket tied to the latch. |
+| Sergej Majboroda, [Winter Lake 01](https://polyhaven.com/a/winter_lake_01), and Rob Tuytel, [Snow 02](https://polyhaven.com/a/snow_02), CC0 | A winter sunrise supplies the clouds and low-angle light around the orbit. The fictional station remains on the ridge. Real snow colour and surface normals carry through to the foreground. |
+| Royal Museums Greenwich, [expedition mittens AAA4247](https://www.rmg.co.uk/collections/objects/rmgc-object-4002), and Powerhouse, [Mawson's woollen mitten](https://collection.powerhouse.com.au/object/39941), study references | A sheepskin outer and a small maroon liner hang beside the bunk. The cuff openings, thumb reinforcement, meshes and textile maps were made for Relay 23. |
+
+The distributed Poly Haven and ambientCG derivatives use CC0. The museum links provide reference photography. Snupp's vehicle retains its separate CC BY 4.0 attribution. [Poly Haven license](https://polyhaven.com/license) · [ambientCG license](https://docs.ambientcg.com/license/) · [Vehicle attribution](../public/models/kharkovchanka.LICENSE.txt)
+
 ## Shape and construction
 
 | Source and date | What to look at | Decision aboard No. 23 |

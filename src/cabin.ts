@@ -252,6 +252,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
   slip.position.set(-1.225, .61, .035); slip.rotation.z = -.045; shell.add(slip);
   const shade = metal("#b9ad89");
   shade.emissive.set("#ffe4ae"); shade.emissiveIntensity = 0.9;
+  shade.userData.standbyIntensity = .16;
   box(0.28, 0.067, 0.056, -0.81, 0.998, 0.045, steel);
   box(0.255, 0.042, 0.049, -0.81, 0.998, 0.083, shade);
   for (let i = -2; i <= 2; i++) box(0.006, 0.056, 0.052, -0.81 + i * 0.051, 0.998, 0.084, steel);
@@ -278,6 +279,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
   }
   for (const [x, hue] of [[-2.35,"#ffdab1"],[2.14,"#eef1d1"]] as const) {
     const light = new PointLight(hue, 4.1, 5.5, 1.65);
+    light.userData.standbyIntensity = .75;
     light.position.set(x,roof-.16,2.29); shell.add(light);
   }
   // Structural members share materials and stay fixed. Batch them without merging the hotspots.

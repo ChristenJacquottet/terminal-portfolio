@@ -1,7 +1,7 @@
 """Build the No. 23 wheelhouse and galley fittings with Blender in background mode.
 
 Dimensions and placements use the cabin's X,Y(up),Z grid in metres. Each bay
-exports as one indexed mesh with vertex paint and UVs in the cabin finish atlas.
+exports material batches with metre-scaled UVs and lightweight vertex tint.
 """
 
 from math import cos, pi, sin
@@ -22,6 +22,23 @@ PAPER = "#dacba2"
 WEB = "#c09765"
 
 
+# Distinct real-world finishes on the parts that dominate the station cameras.
+PAINT = {
+    "Pressed removable lid",
+    "Hob body",
+    "Hob splashback",
+    "Pressed wash well and draining wing",
+    "Cast burner",
+    "Domed lid",
+    "Kettle body",
+    "Drawn spout",
+    "Pressed frying pan",
+    "Seat back pressing",
+    "Folding radio shelf",
+}
+LEATHER = {"Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
+
+
 def part(name, rings, color, smooth=False, tile=(0, 1), cap=True):
     """Loft matching closed rings. End caps can be omitted on hollow sheet profiles."""
     count = len(rings[0])
@@ -38,6 +55,8 @@ def part(name, rings, color, smooth=False, tile=(0, 1), cap=True):
     mesh.update()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
+    finish = "enamel" if name in PAINT else "upholstery" if name in LEATHER else "hardware"
+    obj["finish"] = finish
     paint = mesh.color_attributes.new(name="COLOR_0", type="BYTE_COLOR", domain="POINT")
     rgb = tuple(int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
     for p in paint.data:
@@ -53,7 +72,13 @@ def part(name, rings, color, smooth=False, tile=(0, 1), cap=True):
             v = verts[mesh.loops[k].vertex_index]
             u, t = [0.5 * tile[j] + (8 + 496 * (v[d] - mins[d]) / span) / 1024 for j, d in enumerate(axis)]
             # The glTF exporter inverts V. The shared Three canvas atlas uses flipY.
-            uv.data[k].uv = (u, 1 - t)
+            if finish == "hardware":
+                uv.data[k].uv = (u, 1 - t)
+            else:
+                # World-size box projection keeps scratches and leather grain at the
+                # same scale on the face, lip and bevel. Blender inverts V on export.
+                repeat = 0.40 if finish == "upholstery" else 0.46
+                uv.data[k].uv = (v[axis[0]] / repeat, 1 - v[axis[1]] / repeat)
 
 
 def rounded(x, z, w, d, r):
@@ -94,6 +119,73 @@ def tube(name, path, radii, color, n=10, cap=True):
 
 
 def wheelhouse():
+    for z in [1.45, 2.48]:
+        # Tapered stamped shell and a separate pad over its rolled edge. The
+        # back narrows at the shoulders and follows the driver's lumbar curve.
+        back = [
+            (0.55, 0.34, -2.855),
+            (0.59, 0.445, -2.84),
+            (0.72, 0.475, -2.813),
+            (0.96, 0.478, -2.792),
+            (1.10, 0.456, -2.78),
+            (1.163, 0.405, -2.779),
+            (1.18, 0.33, -2.78),
+        ]
+
+        def seat_loft(label, sections, depth, colour, center=z):
+            rings = []
+            for y, width, cx in sections:
+                rings.append(
+                    [(px, y, pz) for px, pz in rounded(cx, center, depth, width, min(0.041, depth * 0.39))]
+                )
+            part(label, rings, colour, True)
+
+        seat_loft("Seat back pressing", [(y, w + 0.017, cx + 0.024) for y, w, cx in back], 0.087, "#7b9088")
+        seat_loft("Back pad", [(y + 0.008, w, cx - 0.026) for y, w, cx in back], 0.132, "#f0ddc5")
+        back_edge = [(cx - 0.005, y, z - w / 2) for y, w, cx in back]
+        back_edge += [(-2.785, 1.184, z), *[(cx - 0.005, y, z + w / 2) for y, w, cx in reversed(back)]]
+        tube("Seat welt", back_edge, 0.006, "#c6ae97", 8)
+        # A concave upper perimeter and low front lip rather than a cuboid seat.
+        press(
+            "Seat cushion",
+            -3.078,
+            z,
+            [
+                (0.492, 0.43, 0.41, 0.065),
+                (0.50, 0.505, 0.483, 0.069),
+                (0.525, 0.551, 0.511, 0.073),
+                (0.565, 0.565, 0.515, 0.074),
+                (0.601, 0.54, 0.501, 0.07),
+                (0.616, 0.489, 0.462, 0.066),
+                (0.611, 0.373, 0.356, 0.062),
+            ],
+            "#e4cbb8",
+        )
+        ring = rounded(-3.078, z, 0.559, 0.511, 0.074)
+        tube("Seat welt", [(px, 0.565, pz) for px, pz in ring + [ring[0]]], 0.0045, "#c6ae97", 6)
+        for side in [-1, 1]:
+            tube(
+                "Pan shoulder rivet",
+                [(-2.725, 0.996, z + side * 0.164), (-2.72, 0.996, z + side * 0.164)],
+                0.009,
+                BRASS,
+                12,
+            )
+        # A rolled top flange and three stiffening ribs on the exposed seat shell.
+        for off in [-0.125, 0, 0.125]:
+            tube(
+                "Swaged seat rib",
+                [
+                    (-2.737, 0.638, z + off),
+                    (-2.73, 0.69, z + off),
+                    (-2.715, 0.96, z + off),
+                    (-2.714, 1.061, z + off),
+                    (-2.72, 1.082, z + off),
+                ],
+                0.0055,
+                ENAMEL,
+                8,
+            )
     # Stamped access covers: a rolled outer flange, sloping draw and a recessed centre.
     for i, z in enumerate([1.13, 1.76, 2.4]):
         press("Gasket", -3.925, z, [(1.06, 0.47, 0.59, 0.036), (1.075, 0.47, 0.59, 0.036)], DARK)
@@ -259,6 +351,66 @@ def galley():
             (1.17, 0.624, 0.444, 0.035),
         ],
         CREAM,
+    )
+    # A folded and hemmed splash guard sits within the open hob lid. Its side
+    # returns taper to the rear deck; it can fold flush over the burners in transit.
+    silhouette = [
+        (-0.312, 0),
+        (0.312, 0),
+        (0.312, 0.169),
+        (0.304, 0.192),
+        (0.281, 0.202),
+        (-0.281, 0.202),
+        (-0.304, 0.192),
+        (-0.312, 0.169),
+    ]
+    part(
+        "Hob splashback",
+        [[(x + u, 1.166 + h, 3.398 + (h * 0.07) + dz) for u, h in silhouette] for dz in [0, 0.009]],
+        "#89a09c",
+    )
+    for dx in [-0.297, 0.297]:
+        part(
+            "Splash guard return",
+            [
+                [
+                    (x + dx + off, 1.166, 3.281),
+                    (x + dx + off, 1.166, 3.4),
+                    (x + dx + off, 1.339, 3.412),
+                    (x + dx + off, 1.333, 3.39),
+                ]
+                for off in [0, 0.005]
+            ],
+            STEEL,
+        )
+    for offset in [-0.26, -0.202, 0.202, 0.26]:
+        tube(
+            "Guard hinge barrel",
+            [(x + offset - 0.024, 1.173, 3.395), (x + offset + 0.024, 1.173, 3.395)],
+            0.01,
+            IRON,
+            12,
+        )
+    for h in [0.052, 0.142]:
+        tube(
+            "Guard pressing",
+            [
+                (x - 0.254, 1.166 + h, 3.398),
+                (x - 0.23, 1.166 + h + 0.009, 3.397),
+                (x + 0.23, 1.166 + h + 0.009, 3.397),
+                (x + 0.254, 1.166 + h, 3.398),
+            ],
+            0.0035,
+            STEEL,
+            8,
+        )
+    # Porcelain scale inserts on the front and a pressed drip tray below both burners.
+    press(
+        "Spill tray",
+        x,
+        z,
+        [(1.171, 0.569, 0.318, 0.05), (1.176, 0.574, 0.323, 0.049), (1.177, 0.557, 0.306, 0.05)],
+        "#687774",
     )
     for bx in [x - 0.144, x + 0.143]:
         turned("Cast burner", bx, z, [(1.171, 0.087), (1.179, 0.087), (1.184, 0.071), (1.192, 0.069)], DARK)
@@ -427,6 +579,103 @@ def galley():
     # An old enamel maker ran a narrow ivory band round the lower shoulder.
     turned("Kettle lining", k, z, [(1.253, 0.1263), (1.257, 0.1263)], "#c7aa78", 32)
 
+    # Spun deck flange, cast hot-water cock, gland nut and a four-lobed wheel.
+    # The union below the swan neck can be undone without removing the sink.
+    tx, tz = -1.66, 3.347
+    turned("Deck flange", tx, tz, [(1.047, 0.037), (1.056, 0.038), (1.061, 0.034), (1.067, 0.021)], BRASS, 20)
+    turned(
+        "Tap barrel",
+        tx,
+        tz,
+        [
+            (1.063, 0.018),
+            (1.076, 0.024),
+            (1.107, 0.025),
+            (1.121, 0.021),
+            (1.165, 0.018),
+            (1.18, 0.024),
+            (1.188, 0.021),
+        ],
+        "#899588",
+        18,
+    )
+    turned("Hex union", tx, tz, [(1.153, 0.025), (1.169, 0.025)], BRASS, 6)
+    tube(
+        "Bent water spout",
+        [
+            (tx, 1.18, tz),
+            (tx, 1.234, tz),
+            (tx + 0.007, 1.254, tz - 0.007),
+            (tx + 0.023, 1.271, tz - 0.029),
+            (tx + 0.048, 1.277, tz - 0.059),
+            (tx + 0.093, 1.273, tz - 0.115),
+            (tx + 0.113, 1.262, tz - 0.14),
+            (tx + 0.122, 1.244, tz - 0.152),
+            (tx + 0.125, 1.218, tz - 0.156),
+        ],
+        0.012,
+        "#acb7aa",
+        14,
+    )
+    turned(
+        "Spout collar", tx + 0.125, tz - 0.156, [(1.208, 0.015), (1.221, 0.015), (1.225, 0.012)], BRASS, 14
+    )
+    tube("Valve spindle", [(tx, 1.106, tz - 0.012), (tx, 1.106, tz - 0.052)], 0.012, BRASS, 12)
+    wheel = []
+    for i in range(33):
+        a = 2 * pi * i / 32
+        r = 0.027 + 0.007 * cos(4 * a)
+        wheel.append((tx + r * cos(a), 1.106 + r * sin(a), tz - 0.061))
+    tube("Enamel crosshead", wheel, 0.0055, "#985341", 8)
+    for a in [0, pi / 2]:
+        tube(
+            "Wheel spoke",
+            [
+                (tx - 0.028 * cos(a), 1.106 - 0.028 * sin(a), tz - 0.06),
+                (tx + 0.028 * cos(a), 1.106 + 0.028 * sin(a), tz - 0.06),
+            ],
+            0.0045,
+            "#985341",
+            6,
+        )
+    tube("Spindle screw", [(tx, 1.106, tz - 0.055), (tx, 1.106, tz - 0.067)], 0.007, BRASS, 10)
+    # A folded linen towel over the welded rail. Its stripe follows the drape
+    # through the turn; the far tip hangs higher than the weighted front hem.
+    for j, (u0, u1, colour) in enumerate(
+        [
+            (0, 0.064, "#c7bda3"),
+            (0.064, 0.087, "#747b82"),
+            (0.087, 0.106, "#e4d1aa"),
+            (0.106, 0.143, "#947467"),
+            (0.143, 0.81, "#d7c4a4"),
+            (0.81, 0.84, "#947467"),
+            (0.84, 0.865, "#e4d1aa"),
+            (0.865, 0.896, "#747b82"),
+            (0.896, 1, "#c7bda3"),
+        ]
+    ):
+        rings = []
+        for k in range(max(2, round((u1 - u0) * 30)) + 1):
+            u = u0 + (u1 - u0) * k / max(2, round((u1 - u0) * 30))
+            f = sin(u * 7 * pi + 0.5) + 0.32 * sin(u * 13 * pi)
+            end = 0.516 + 0.031 * sin(1.6 * pi * u + 0.09) + 0.013 * f
+            pts = [
+                (0.626 + 0.022 * sin(3 * u), 2.818 + 0.009 * f),
+                (0.787, 2.819 + 0.002 * f),
+                (0.824, 2.814),
+                (0.834, 2.806),
+                (0.834, 2.795),
+                (0.826, 2.787),
+                (0.788, 2.783 + 0.002 * f),
+                (0.718, 2.778 + 0.009 * f),
+                (0.625, 2.773 + 0.015 * f),
+                (end + 0.012, 2.768 + 0.019 * f),
+                (end, 2.766 + 0.020 * f),
+            ]
+            # A millimetre of thickness closes the rounded hem without a coplanar fold.
+            ring = [(-1.003 + u * 0.306 + (0.833 - y) * 0.019, y, pz) for y, pz in pts]
+            rings.append(ring + [(px, y, pz + 0.0015) for px, y, pz in reversed(ring)])
+        part("Folded linen stripe", rings, colour, True, tile=(1, 1), cap=False)
     # The outer flange, well and plug seat are drawn from a single sheet. The left
     # end of the wooden worktop is open underneath, down to the cabinet carcass.
     rings = []
@@ -441,7 +690,7 @@ def galley():
         (-1.654, 0.978, 0.049, 0.049, 0.021),
     ]:
         rings.append([(px, y, pz) for px, pz in rounded(cx, 3.14, w, d, r)])
-    part("Pressed wash well and draining wing", rings, "#a8bab4", True, cap=False)
+    part("Pressed wash well and draining wing", rings, "#c9d4c7", True, cap=False)
     turned("Perforated waste", -1.654, 3.14, [(0.976, 0.024), (0.980, 0.024)], STEEL, 18)
     for i in range(5):
         a = i * 2 * pi / 5
@@ -473,10 +722,20 @@ for name, build in [("wheelhouse", wheelhouse), ("galley", galley)]:
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     build()
+    objects = list(bpy.context.scene.objects)
+    for finish in ["hardware", "enamel", "upholstery"]:
+        parts = [obj for obj in objects if obj and obj.get("finish") == finish]
+        if not parts:
+            continue
+        # Keep Blender object references out of the loop after join removes mesh nodes.
+        objects = [obj for obj in objects if obj not in parts]
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in parts:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]
+        bpy.ops.object.join()
+        bpy.context.object.name = finish
     bpy.ops.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
-    bpy.ops.object.join()
-    bpy.context.object.name = name + " metalwork"
     with TemporaryDirectory() as work:
         raw = Path(work) / (name + ".glb")
         bpy.ops.export_scene.gltf(

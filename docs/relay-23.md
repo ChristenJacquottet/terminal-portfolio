@@ -75,6 +75,21 @@ blender -b --python scripts/build-bunk-cover.py
 blender -b --python scripts/build-crawler-rack.py
 ```
 
-The wheelhouse and galley each add one Meshopt-compressed mesh using the existing atlas. On the berths, silhouette folds, binding and whipstitches are geometry. Blender projects a 73,728-triangle loom sample onto a 128-pixel tangent-space normal map. Both berths share one 96 mm repeating swatch, linear normal data and sRGB fabric colour modulated by vertex dye. The two embedded maps together use about 171 KiB at RGBA8 with mipmaps. The high-resolution source exists only during baking.
+The first wheelhouse and galley refit used a single mesh and the cabin atlas per bay. On the berths, silhouette folds, binding and whipstitches are geometry. Blender projects a 73,728-triangle loom sample onto a 128-pixel tangent-space normal map. Both berths share one 96 mm repeating swatch, linear normal data and sRGB fabric colour modulated by vertex dye. The two blanket maps together use about 171 KiB at RGBA8 with mipmaps. The high-resolution source exists only during baking.
 
 The Apple II opens before any of the new GLBs are requested. Exploring the cabin starts loading visible bays, and selecting a station waits for its fittings before the camera moves. The exterior hull and field kit are requested on the first trip outside. [Matched views and rendering costs](visual-history.md#working-aboard-no-23) · [Reference pack and provenance](relay-23-references.md)
+
+## Materials at arm’s length
+
+The wheelhouse pressing, leather seat pad and other hardware use three material batches. In the galley two batches cover the enamel fittings and the rest of the hardware. A formed splashguard stands behind the grate on two hinges, with a rolled sill to catch spills. The reading sling has sewn gussets to hold two books and a pencil. The mitts beside it have open cuffs and a separate textile finish. [Cabin PBR sources and rebuild](../public/textures/cabin-pbr.LICENSE.md)
+
+In the wet bay, two fuel cans ride against a shared webbing restraint on a raised steel cradle. Each uses the same mesh and textures. The replacement pump meter travels in a separate, latched metal case. Beside it the wash pan bolts to the shower tray. Outside, a photographic winter sky surrounds the vehicle, and the snow below the tracks takes the same daylight and night-watch lighting as the hull.
+
+To rebuild the cargo from the original CC0 glTFs and the exterior from the source photographs, run these commands from the project root after `npm ci`. Original downloads stay under the ignored source directory. The phone cargo pack uses the same geometry and 256 px maps.
+
+```sh
+node scripts/build-service-cargo.mjs art/sources/service-cargo
+node scripts/build-polar-exterior.mjs
+```
+
+[Source credits and modeling choices](relay-23-references.md#materials-and-objects-now-aboard) · [Matched views and measurements](visual-history.md#materials-at-arms-length)

@@ -10,6 +10,7 @@ import {
   CylinderGeometry,
   DoubleSide,
   DataTexture,
+  RepeatWrapping,
   Group,
   InstancedMesh,
   LatheGeometry,
@@ -34,7 +35,6 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mapSurface, type Surface } from "./cabin-surfaces";
 type Finish = string | { tint: string; surface: Surface };
 const cloth = (tint: string): Finish => ({ tint, surface: "canvas" });
-const leather = (tint: string): Finish => ({ tint, surface: "leather" });
 
 type XYZ = [number, number, number];
 const steel = "#485353",
@@ -45,8 +45,7 @@ const steel = "#485353",
   olive = "#77816b",
   blue = "#52727c",
   rubber = "#353935",
-  wood: Finish = { tint: "#d4b498", surface: "birch" },
-  linen = "#c8bb98";
+  wood: Finish = { tint: "#d4b498", surface: "birch" };
 const half = Math.PI / 2;
 // Four scanned finishes in one atlas. Wrap labels address one strip of the lower-left tile.
 type Trim = "foil" | "wool" | "panel" | 0 | 1 | 2 | 3;
@@ -156,10 +155,6 @@ function wheelhouse(b: Bay) {
   // Narrow side-by-side seats, steering clutches, engine cover and a paper route kept at eye level.
   for (const z of [1.45, 2.48]) {
     b.box([-3.01, 0.31, z], [0.45, 0.38, 0.48], olive, 0.045);
-    b.box([-3.08, 0.56, z], [0.55, 0.15, 0.52], leather("#725240"), 0.065);
-    b.box([-2.8, 0.88, z], [0.13, 0.63, 0.51], leather("#795a43"), 0.057, [0, 0, 0.1]);
-    for (let k = 0; k < 5; k++)
-      b.box([-2.887, 0.68 + k * 0.09, z], [0.022, 0.02, 0.44], "#aa8761", 0.009, [0, 0, 0.1]);
     for (const dz of [-0.2, 0.2]) b.box([-3.09, 0.12, z + dz], [0.66, 0.07, 0.055], steel);
     b.box([-3.56, .23, z], [.17, .38, .39], olive, .025);
     for (const dz of [-0.12, 0.12]) {
@@ -245,7 +240,6 @@ function wheelhouse(b: Bay) {
   b.box([-3.56, 0.37, 0.45], [0.96, 0.57, 0.58], primer, 0.035);
   for (let i = 0; i < 9; i++) b.box([-3.94 + i * 0.085, 0.66, 0.43], [0.035, 0.018, 0.4], rubber);
   for (const z of [1.45, 2.48]) {
-    for (const off of [-0.19, 0.19]) b.box([-2.721, 0.87, z + off], [0.013, 0.54, 0.011], wood, 0, [0, 0, 0.1]);
     if (z === 2.48) continue; // Oleg hangs his map satchel on this backrest.
     b.box([-2.71, 0.87, z], [0.026, 0.21, 0.29], olive, 0.018, [0, 0, 0.1]);
     b.box([-2.69, 0.96, z], [0.012, 0.014, 0.28], brass);
@@ -351,9 +345,20 @@ function berths(b: Bay, bedding?: Group) {
     for (const x of [-3.49,-2.79,-2.02]) {
       b.can([x, deck-.087, .724], .021, .034, "#868777", [0,0,half]);
     }
+    // A pair of wall cleats carries the load underneath the canvas sling.
+    for (const x of [-3.51,-2.23]) {
+      b.box([x,deck-.188,.063], [.062,.205,.019], "#52635e", .005);
+      b.pipe([[x,deck-.262,.075],[x,deck-.258,.114],
+        [x,deck-.114,.547],[x,deck-.101,.651]], .012, "#69756b");
+      b.can([x,deck-.262,.077], .008,.012, brass, [half,0,0]);
+    }
   }
   for (const x of [-2.18, -1.98]) b.can([x, 0.69, 0.8], 0.018, 1.36, steel);
-  for (const y of [0.26, 0.51, 0.76, 1.01, 1.26]) b.can([-2.08, y, 0.8], 0.016, 0.21, brass, [0, 0, half]);
+  for (const y of [0.26, 0.51, 0.76, 1.01, 1.26]) {
+    b.can([-2.08,y,.8], .017,.206, "#847f6e", [0,0,half]);
+    for (const x of [-2.166,-1.994]) b.can([x,y,.80], .022,.027, steel, [0,0,half]);
+    b.can([-2.08,y,.80], .019,.114, "#696d62", [0,0,half]);
+  }
   for (const x of [-3.37, -2.75]) {
     b.box([x, 0.245, 0.39], [0.54, 0.35, 0.55], olive, 0.028);
     for (const dx of [-0.17, 0.17]) b.box([x + dx, 0.245, 0.67], [0.037, 0.34, 0.016], brass);
@@ -390,12 +395,18 @@ function berths(b: Bay, bedding?: Group) {
     b.can([x, 0.155, 0.83], 0.058, 0.18, "#635544");
     b.can([x, 0.246, 0.83], 0.051, 0.004, ink);
   }
-  // A reading pouch hangs from the upper rail. Two paperbacks and a pencil ride behind its lip.
-  b.box([-3.38, 1.29, .715], [.29, .23, .047], cloth("#80664c"), .022);
-  for (const dx of [-.10, .10]) b.box([-3.38 + dx, 1.397, .714], [.029, .13, .022], cloth("#c2a878"));
-  b.box([-3.41, 1.376, .733], [.141, .14, .017], "#626f74", 0, [0,0,.09]);
-  b.box([-3.30, 1.365, .735], [.072, .11, .013], "#bd935c", 0, [0,0,-.15]);
-  b.box([-3.38, 1.275, .747], [.285, .137, .012], cloth("#907856"), .004);
+  // Two pocket volumes ride in the sling. Covers overhang the scuffed page edges.
+  for (const [x,h,w,tint,roll] of [
+    [-3.397, .175, .133, "#678085", -.075],
+    [-3.273, .154, .097, "#ac724b", .12],
+  ] as const) {
+    b.box([x,1.264,.755], [w-.006,h-.005,.021], "#d0c49c", 0, [0,0,roll]);
+    for (const z of [.741,.770]) b.box([x,1.264,z], [w,h,.004], cloth(tint), 0, [0,0,roll]);
+    b.box([x-.5*w,1.264,.755], [.008,h,.030], cloth(tint), 0, [0,0,roll]);
+    b.box([x,1.31,.774], [w*.68,.010,.002], "#cfbe8d", 0, [0,0,roll]);
+  }
+  b.can([-3.233,1.291,.757],.0045,.151,"#c8a465",[0,0,-.16]);
+
 }
 
 function galley(b: Bay) {
@@ -427,17 +438,6 @@ function galley(b: Bay) {
     }
     b.box([x + (door === 0 ? .15 : 0), 0.81, 2.847], [0.16, 0.024, 0.035], steel, 0.008);
   }
-  // Deck-mounted swan-neck tap at the back of the pressed sink.
-  b.pipe(
-    [
-      [-1.65, 1.04, 3.36],
-      [-1.65, 1.28, 3.36],
-      [-1.54, 1.31, 3.27],
-      [-1.52, 1.23, 3.19],
-    ],
-    0.016,
-    steel,
-  );
   for (const [i, x] of [-1.01, -0.81].entries()) {
     const cupWall = [[.034,0],[.042,.004],[.046,.094],[.048,.102],[.047,.106],
       [.043,.106],[.041,.099],[.037,.013],[.001,.012]];
@@ -486,15 +486,7 @@ function galley(b: Bay) {
   );
   b.box([-2.24, 0.48, 2.47], [0.38, 0.07, 0.31], blue, 0.027);
   for (const x of [-2.38, -2.1]) b.box([x, 0.24, 2.47], [0.035, 0.45, 0.24], steel);
-  const towel = cloth("#b9a493");
   b.can([-0.85, 0.82, 2.8], 0.012, 0.32, steel, [0, 0, half]);
-  for (let i = 0; i < 6; i++)
-    b.box(
-      [-0.96 + i * 0.039, 0.69, 2.79 + (i % 2) * 0.009],
-      [0.045, 0.28, 0.023],
-      i % 3 === 0 ? blue : towel,
-      0.008,
-    );
   b.plate(
     [-1.5, 1.4, 3.439],
     0.34,
@@ -656,9 +648,25 @@ function garden(b: Bay) {
 function service(b: Bay) {
   // Opposite ends of the wet bay keep the wash closet separate from the drinking-water circuit.
   b.box([3.59, 0.09, 2.86], [1.13, 0.11, 0.91], steel, 0.04);
-  b.box([3.95, 0.73, 3.22], [0.43, 0.55, 0.19], cream, 0.035);
-  b.soft([3.93, 0.46, 2.95], [0.23, 0.26, 0.3], cream);
-  b.loop([3.93, 0.64, 2.9], 0.185, 0.038, linen, [half, 0, 0]);
+  const porcelain = "#dddaca", seat = "#736d5c";
+  b.box([3.95,.75,3.23], [.39,.42,.16], porcelain, .025);
+  b.box([3.95,.969,3.23], [.404,.034,.174], porcelain, .014);
+  b.can([3.780,.889,3.138], .018,.021,brass,[half,0,0]);
+  b.box([3.807,.888,3.123], [.078,.016,.015],steel,.007);
+  // A continuous vitreous profile uses the wash tray as its mounting flange.
+  const profile = [[.114,0],[.128,.012],[.12,.047],[.092,.074],[.093,.137],
+    [.111,.176],[.157,.220],[.187,.275],[.199,.319],[.202,.331],
+    [.199,.341],[.184,.345],[.171,.334],[.162,.31],[.126,.233],[.077,.188],[.023,.16],[.001,.16]];
+  const bowl = new LatheGeometry(profile.map(([r,y]) => new Vector2(r,y)), 32);
+  b.shape(bowl.scale(.94,1,1.16),porcelain,[3.931,.145,2.939]);
+  const seatRing = new TorusGeometry(.168,.02,8,40).rotateX(half).scale(.98,.68,1.18);
+  b.shape(seatRing,seat,[3.931,.504,2.936]);
+  for (const x of [3.836,4.026]) {
+    b.can([x,.507,3.104],.012,.043,brass,[0,0,half]);
+    b.box([x,.497,3.104],[.023,.034,.06],steel,.005);
+    b.can([x,.162,2.94],.016,.012,steel);
+  }
+  b.pipe([[3.952,.55,3.22],[3.952,.416,3.22],[3.94,.403,3.114]],.023,porcelain);
   b.pipe(
     [
       [3.04, 1.9, 3.45],
@@ -680,21 +688,24 @@ function service(b: Bay) {
   b.shape(curtain, cloth("#a19c77"), [3.045,.44,2.942]);
   for (let i=0; i<=8; i++) b.loop([3.071,1.869,2.942+.47*i/8],.035,.0045,steel);
   // Transit cradle for the two fuel cans recorded in watch.log. The meter rides above splash height.
-  for (const z of [2.245, 2.475]) {
-    b.box([3.966,.255,z], [.25,.39,.21], "#9b714a", .027);
-    b.box([3.966,.46,z], [.14,.038,.14], rubber, .014);
-    for (const dz of [-.05,.05]) b.box([3.836,.239,z+dz], [.012,.28,.018], brass, 0, [.23,0,0]);
-    b.box([3.828,.29,z], [.014,.035,.214], cloth("#756448"));
+  b.box([3.975,.142,2.358], [.394,.024,.46], steel, .006);
+  for (const x of [3.81,4.13]) {
+    b.box([x,.069,2.158], [.026,.135,.032],steel,.003);
+    b.box([x,.012,2.158], [.058,.015,.068],steel,.003);
   }
-  b.box([4.034,.70,2.36], [.21,.17,.34], blue, .018);
-  b.box([4.035,.602,2.36], [.24,.022,.38], steel, .006);
-  for (const z of [2.25,2.47]) {
-    b.pipe([[3.931,.588,z],[4.138,.45,z],[4.142,.575,z]], .012, steel);
+  for (const z of [2.132,2.584]) {
+    b.box([3.975,.173,z], [.393,.051,.014], steel);
+    b.box([3.786,.274,z], [.022,.249,.021], steel, .005);
   }
-  b.shape(new PlaneGeometry(.295,.13), "#d2b895", [3.923,.70,2.36], [0,-half,0], "panel");
-  for (const z of [2.25,2.47]) b.box([3.914,.70,z],[.012,.17,.023], cloth("#91876a"));
-  // Nika threads the exchange docket through the case strap before the handover.
-  const docket = b.panel([3.895,.652,2.38], .212, .103, -half, g => {
+  b.box([3.785,.367,2.358], [.016,.041,.458], cloth("#756448"));
+  b.box([3.774,.367,2.494], [.012,.054,.048], brass, .003);
+  b.box([3.766,.367,2.494], [.004,.028,.028], cloth("#756448"));
+  b.box([4.018,.657,2.36], [.246,.024,.432], steel, .006);
+  for (const z of [2.18,2.54]) {
+    b.pipe([[3.926,.645,z],[4.147,.50,z],[4.147,.635,z]], .011, steel);
+  }
+  // Nika threads the exchange docket through the lid latch before the handover.
+  const docket = b.panel([3.896,.728,2.36], .191, .087, -half, g => {
     g.fillStyle = "#d8c7a0"; g.fillRect(0,0,768,320);
     g.fillStyle = "#49483c"; g.font = "bold 52px monospace"; g.fillText("SIX  /  FIRST SLEDGE",26,72);
     g.fillRect(25,91,710,4);
@@ -706,7 +717,7 @@ function service(b: Bay) {
   });
   docket.rotateZ(-.09);
   docket.userData.hotspot = { kind: "cabinPlate", label: "Six · exchange docket", hint: "inspect docket" };
-  b.pipe([[3.917,.738,2.47],[3.897,.713,2.481],[3.891,.683,2.469]], .003, cloth("#ada284"));
+  b.pipe([[3.904,.820,2.479],[3.891,.806,2.467],[3.892,.760,2.446]], .003, cloth("#ada284"));
   // Rear insulated hatch with a dogged wheel, kick plate and rubber perimeter.
   b.box([4.18, 1.0, 1.65], [0.08, 1.88, 0.92], rubber, 0.035);
   b.box([4.125, 1.0, 1.65], [0.072, 1.79, 0.84], olive, 0.033);
@@ -796,6 +807,7 @@ let materials: Promise<[MeshStandardMaterial, MeshStandardMaterial]> | undefined
 const bayLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const modelPaths: Partial<Record<keyof typeof builders, string>> = {
   berths: "/models/watch-blanket.glb",
+  service: "/models/relay-cargo.glb",
   wheelhouse: "/models/wheelhouse-metalwork.glb",
   galley: "/models/galley-metalwork.glb",
 };
@@ -823,18 +835,58 @@ async function bayMaterials(atlas: Texture | null): Promise<[MeshStandardMateria
   return [finish, trim];
 }
 
+type CloseFinish = "upholstery" | "enamel";
+const closeMaterials = new Map<CloseFinish, Promise<MeshStandardMaterial>>();
+function closeMaterial(finish: CloseFinish) {
+  const cached = closeMaterials.get(finish);
+  if (cached) return cached;
+  const small = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+  const prefix = `/textures/${small ? "half/" : ""}cabin-${finish}`;
+  const loader = new TextureLoader();
+  const result = Promise.all(["color", "normal", "response"].map(async channel => {
+    const texture = await loader.loadAsync(`${prefix}-${channel}.webp`);
+    texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.anisotropy = 4;
+    if (channel === "color") texture.colorSpace = SRGBColorSpace;
+    return texture;
+  })).then(([map, normalMap, roughnessMap]) => new MeshStandardMaterial({
+    map, normalMap, roughnessMap, vertexColors: true, side: DoubleSide,
+    normalScale: new Vector2(.8, .8), roughness: 1, metalness: finish === "enamel" ? 1 : 0,
+    metalnessMap: finish === "enamel" ? roughnessMap : null,
+  })).catch(error => {
+    closeMaterials.delete(finish);
+    throw error;
+  });
+  closeMaterials.set(finish, result);
+  return result;
+}
+
 export async function buildBay(name: keyof typeof builders, atlas: Texture | null) {
   materials ??= bayMaterials(atlas);
-  const path = modelPaths[name];
-  const [finishes, asset] = await Promise.all([materials, path ? bayLoader.loadAsync(path) : undefined]);
+  const path = name === "service" && matchMedia("(max-width: 640px) and (pointer: coarse)").matches
+    ? "/models/relay-cargo-small.glb" : modelPaths[name];
+  const paintedBay = name === "wheelhouse" || name === "galley";
+  const [finishes, asset, enamel, hide] = await Promise.all([
+    materials,
+    path ? bayLoader.loadAsync(path) : undefined,
+    paintedBay ? closeMaterial("enamel").catch(() => undefined) : undefined,
+    name === "wheelhouse" ? closeMaterial("upholstery").catch(() => undefined) : undefined,
+  ]);
   const bay = new Bay(...finishes);
   if (name === "berths") {
     berths(bay, asset?.scene);
+  } else if (name === "service") {
+    service(bay);
+    if (asset) bay.group.add(asset.scene);
   } else {
     builders[name](bay);
     if (asset) {
       asset.scene.traverse(object => {
-        if (object instanceof Mesh) object.material = finishes[0];
+        if (!(object instanceof Mesh)) return;
+        // If a surface download fails, the GLB still carries its painted vertex colours.
+        if (object.name === "enamel") object.material = enamel ?? object.material;
+        else if (object.name === "upholstery") object.material = hide ?? object.material;
+        else object.material = finishes[0];
       });
       bay.group.add(asset.scene);
     }

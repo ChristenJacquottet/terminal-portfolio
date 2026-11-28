@@ -832,7 +832,8 @@ export async function createDesk(opts: {
   const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request);
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
-  const walk = cabinWalk(() => !outside?.active && walking && look.active && !seated && !transitioning && !darken && !document.hidden, request);
+  const canWalkOnSupply = () => !darken || !!restoreStrip;
+  const walk = cabinWalk(() => !outside?.active && walking && look.active && !seated && !transitioning && canWalkOnSupply() && !document.hidden, request);
   host.append(walk.pad);
   let station: CabinStation | null = null;
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
@@ -1038,7 +1039,7 @@ export async function createDesk(opts: {
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
-      if (exploring && !transitioning && !seated && !darken) quarters.visible(camera);
+      if (exploring && !transitioning && !seated && canWalkOnSupply()) quarters.visible(camera);
       renderer.render(scene, camera);
       css.render(scene, camera);
       const server = props.get("server");
@@ -1192,7 +1193,7 @@ export async function createDesk(opts: {
   }
 
   async function startWalk(pose?: { position: Vector3; target: Vector3 }) {
-    if (seated || transitioning || darken) return;
+    if (seated || transitioning || !canWalkOnSupply()) return;
     const eye = camera.position.clone();
     if (!clearToStand(eye.x, eye.z - room.wallZ)) eye.set(0, 0, room.wallZ + 1.75);
     eye.y = room.floorY + 1.56;
@@ -1518,8 +1519,11 @@ export async function createDesk(opts: {
     if (!hint) return;
     stationSelect.value = station ?? "";
     backButton.textContent = walkReturn ? "Resume walk" : "Back to desk";
-    walk.pad.hidden = !walking || !!restoreStrip;
-    if (restoreStrip) hint.replaceChildren(restoreButton);
+    walk.pad.hidden = !walking;
+    if (restoreStrip) {
+      hint.replaceChildren(restoreButton);
+      if (!walking) hint.append(walkButton);
+    }
     else if (monitorFocused) hint.replaceChildren(backButton, enterButton);
     else if (walking) hint.replaceChildren(document.createTextNode(coarsePointer ? "Drag to look · tap a plate to inspect " : "WASD to walk · drag to look · click a plate to inspect "), backButton);
     else if (station) hint.replaceChildren(stationSelect, walkButton, backButton);
@@ -1835,12 +1839,14 @@ export async function createDesk(opts: {
   const beginBlackout = (keep: Object3D[], terminal: boolean, standby: boolean) => {
     const kept = new Set<Object3D>();
     for (const k of keep) k.traverse((o) => kept.add(o));
-    const lights: { light: { intensity: number }; was: number }[] = [];
+    const lights: { light: { intensity: number }; was: number; off: number }[] = [];
     const emissives = new Map<MeshStandardMaterial, number>();
     const hidden: Object3D[] = [];
     scene.traverse((o) => {
       const l = o as unknown as { isLight?: boolean; intensity: number };
-      if (l.isLight && !kept.has(o)) lights.push({ light: l, was: l.intensity });
+      if (l.isLight && !kept.has(o)) lights.push({
+        light: l, was: l.intensity, off: standby ? o.userData.standbyIntensity ?? 0 : 0,
+      });
       const mesh = o as Mesh;
       if (!mesh.isMesh || kept.has(o)) return;
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
@@ -1856,8 +1862,8 @@ export async function createDesk(opts: {
       }
     });
     darken = () => {
-      for (const l of lights) l.light.intensity = 0;
-      for (const material of emissives.keys()) material.emissiveIntensity = 0;
+      for (const l of lights) l.light.intensity = l.off;
+      for (const material of emissives.keys()) material.emissiveIntensity = standby ? material.userData.standbyIntensity ?? 0 : 0;
       for (const h of hidden) h.visible = false;
     };
     darken();
