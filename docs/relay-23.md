@@ -107,6 +107,12 @@ blender -b --python-exit-code 1 -P scripts/build-cabin-metalwork.py -- galley
 
 [Matched views and rendering costs](visual-history.md#the-galley-and-nursery) · [Period plan and future room layout](relay-23-references.md#a-floor-plan-for-a-later-rebuild)
 
+### Proposed scope after the draft review
+
+Use the Apple II as the quality reference for the few objects a visitor naturally leans over. Review each from eye height, above and from the side. Trace its weight to a support, check a hand can reach its handle, and follow the sweep of a lid or door. Reserve close-up geometry for shapes those views reveal. Compare draw calls, frame intervals and cold `exit` time against this draft.
+
+If a second PR makes sense, start with a walkable layout made of plain partitions. Fit the existing Apple II bench and its full prop footprint into the original radio-room position beside the cab. Keep the engine covers accessible, put the two occupied berths by the former sleeping area, and run the path from the aft vestibule past the drying space into the workroom. A cut-back partition can accommodate the crew’s nursery. Test that short route, including chair clearance, touch walking and the return to the terminal, before authoring permanent walls. If the compartments make the bench awkward or the detour tedious, keep the current footprint.
+
 ## Opening the desk
 
 The desktop opening uses the room’s own dusk reflection map. Previously each visitor rendered six views of the fully furnished room and filtered the result before seeing the desk. The default scene now loads those filtered values directly. Changing the lamp or switching to night watch still captures the actual room. The layout editor and a missing or damaged bake also use the live capture. Phones retain their existing studio lighting.

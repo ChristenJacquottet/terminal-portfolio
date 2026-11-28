@@ -58,7 +58,8 @@ def part(name, rings, color, smooth=False, tile=(0, 1), cap=True, ring_colors=No
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     finish = "enamel" if name in PAINT else "upholstery" if name in LEATHER else "hardware"
-    if name in {"Spun stainless wash bowl", "Waste ferrule", "Swaged drainer rib", "Bent water spout"}:
+    if name in {"Spun stainless wash bowl", "Waste ferrule", "Swaged drainer rib", "Bent water spout",
+                "Spoon bowl", "Spoon shank", "Hanging eye"}:
         finish = "stainless"
     obj["finish"] = finish
     paint = mesh.color_attributes.new(name="COLOR_0", type="BYTE_COLOR", domain="POINT")
@@ -342,7 +343,38 @@ def wheelhouse():
         bag("Folded chart", pts, [(-2.731 + offset, 0.95, 1, 1), (-2.728 + offset, 0.95, 1, 1)], tint, (1, 1))
 
 
+def hanging_spoons():
+    # The screw enters the shelf at 1.602 m. Its hook passes through the
+    # stamped eye, with the spoon resting on the wire at the top of the hole.
+    z = 3.321
+    for x, cy, width, height in [(-.624, 1.421, .022, .034), (-.536, 1.413, .021, .037),
+                                  (-.453, 1.438, .016, .025)]:
+        tube("Shelf hook", [(x, 1.605, z+.017), (x, 1.571, z+.017),
+                            (x, 1.558, z+.011), (x, 1.557, z-.005),
+                            (x, 1.565, z-.013)], .0027, BRASS, 8)
+        eye_y = 1.551
+        eye = [(x+.010*cos(2*pi*j/20), eye_y+.011*sin(2*pi*j/20), z) for j in range(21)]
+        tube("Hanging eye", eye, .0025, "#b9c3bd", 8, False)
+        # The neck laps the back of the rim. There is no rod inside the bowl.
+        part("Spoon shank", [[(x+dx, y, depth+dz) for dx,dz in
+                              [(-w,-.0011),(-w,.0011),(w,.0011),(w,-.0011)]]
+                             for y,w,depth in [(cy+height-.002,.004,z+.0015),
+                                               (cy+height+.012,.0038,z+.003),
+                                               (1.516,.0058,z),(eye_y-.009,.005,z)]], "#bac5bf")
+        rings = []
+        for radius, inset in [(.045,.010),(.48,.008),(.83,.004),(1,0),
+                              (1,.0012),(.83,.0052),(.48,.0092),(.045,.0112)]:
+            ring = []
+            for j in range(24):
+                a = 2*pi*j/24
+                ring.append((x + width*radius*cos(a)*(1-.16*sin(a)),
+                             cy + height*radius*sin(a), z+inset))
+            rings.append(ring)
+        part("Spoon bowl", rings, "#c0c8c3", smooth=True)
+
+
 def galley():
+    hanging_spoons()
     x, z = -0.39, 3.16
     # A compact spirit/gas range with a formed pan, black trivet and guard rail.
     press(
@@ -530,8 +562,7 @@ def galley():
     )
     tube("Pan peg", [(px, 1.566, 3.446), (px, 1.566, 3.35), (px, 1.586, 3.344)], 0.006, BRASS)
 
-    # Nika leaves the cut face toward the passage. The crust cap tapers away
-    # from the knife cut; a separate heel leans on its lower edge.
+    # The loaf rests on the cutting board. Its saved heel lies cut-face up.
     crumb = [
         (-0.071, 0),
         (0.064, 0),
@@ -545,8 +576,13 @@ def galley():
         (-0.076, 0.036),
     ]
 
-    def loaf_ring(cx, scale, lean=0):
-        return [(cx + lean * h, 1.065 + h * scale, 3.235 + dz * scale) for dz, h in crumb]
+    board_top = 1.0615
+
+    def loaf_ring(cx, scale):
+        return [(cx, board_top + h * scale, 3.235 + dz * scale) for dz, h in crumb]
+
+    def heel_ring(y, scale):
+        return [(-1.176 + h * scale, y, 3.235 + dz * scale) for dz, h in crumb]
 
     part(
         "Rye loaf brown crust",
@@ -559,30 +595,22 @@ def galley():
         tile=(1, 0),
     )
     part("Fresh rye crumb", [loaf_ring(-1.064, 0.94), loaf_ring(-1.065, 0.94)], "#e0b789", tile=(1, 1))
-    part("Saved heel", [loaf_ring(-1.143, 0.81, 0.27), loaf_ring(-1.127, 0.92, 0.27)], "#ad774e", tile=(1, 0))
-    part("Heel crumb", [loaf_ring(-1.144, 0.78, 0.27), loaf_ring(-1.145, 0.78, 0.27)], "#d7b182", tile=(1, 1))
-    for i, (dz, h, r) in enumerate(
-        [
+    heel_top = board_top + .016
+    part("Saved heel", [heel_ring(board_top, .81), heel_ring(heel_top, .92)], "#ad774e", tile=(1, 0))
+    part("Heel crumb", [heel_ring(heel_top + .0003, .84), heel_ring(heel_top + .001, .84)],
+         "#d7b182", tile=(1, 1))
+    for dz, h, r in [
             (-0.025, 0.038, 0.003),
             (0.044, 0.026, 0.002),
             (0.013, 0.054, 0.004),
             (-0.033, 0.057, 0.002),
             (0.01, 0.023, 0.002),
             (-0.045, 0.026, 0.003),
-        ]
-    ):
-        for x, scale, lean in [(-1.066, 1, 0), (-1.146, 0.78, 0.27)]:
-            px = x + h * lean
-            tube(
-                "Crumb pore",
-                [
-                    (px, 1.065 + h * scale, 3.235 + dz * scale),
-                    (px - 0.0008, 1.065 + h * scale, 3.235 + dz * scale),
-                ],
-                r,
-                "#956c4c",
-                6,
-            )
+    ]:
+        tube("Crumb pore", [(-1.065, board_top + h, 3.235 + dz),
+                            (-1.0658, board_top + h, 3.235 + dz)], r, "#956c4c", 6)
+        turned("Heel pore", -1.176 + h*.84, 3.235 + dz*.84,
+               [(heel_top+.001, r), (heel_top+.0015, r)], "#956c4c", 6)
     # An old enamel maker ran a narrow ivory band round the lower shoulder.
     turned("Kettle lining", k, z, [(1.253, 0.1263), (1.257, 0.1263)], "#c7aa78", 32)
 

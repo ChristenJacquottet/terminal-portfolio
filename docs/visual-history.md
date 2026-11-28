@@ -185,3 +185,11 @@ The two models load when their bays come into view. Compared with the previous d
 A separate 2.5-second continuous look-around in each bay used desktop Chromium at 1440 × 900, DPR 1.5, on an RTX 4090. Median frame intervals in the galley were 17.8 ms before and after. In the nursery they were 17.9 ms before and 17.8 ms after. These samples cover the desktop GPU. Physical laptop and phone frame rates remain unmeasured.
 
 Desktop and emulated touch passed station selection, walking, picking, the hatch, exterior orbit and return to the prior cabin pose. The nursery lamps followed the power strip through an outage and restoration. [Authoring and references](relay-23-references.md#a-floor-plan-for-a-later-rebuild)
+
+## Galley clearances
+
+The red mug used to have a visible handle inside the coffee. Both mugs now have open handles with two exterior attachment points. Three pressed spoons hang by their eyes from hooks under the shelf, clear of the raised stove lid. The ration tins sit on the shelf, the towel rail has two brackets, the folding table bears on the deck, and the saved bread heel lies flat on the board.
+
+![Matched galley close-ups of mug interiors and utensils beside the stove lid](progression/12-galley-clearances.jpg)
+
+The desktop cup and spoon views each used 26 draw calls and 154 resident textures before and after. The portrait spoon view went from 22 to 23 calls with 77 resident textures. The spoon view went from 43,282 to 45,798 triangles. The galley GLB grew by 24,224 bytes and still loads with its bay. A Blender triangle-intersection check found zero crossings across 99 pairs of spoon and fixture meshes. The desktop and emulated-touch routes passed through all five stations and returned from the exterior to the saved cabin pose.
