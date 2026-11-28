@@ -8,7 +8,7 @@ type View = { label: string; eye: XYZ; at: XYZ; portrait?: { eye: XYZ; at: XYZ }
 export const stations: Record<Station, View> = {
   wheelhouse: {
     label: "Wheelhouse",
-    eye: [-1.84, 1.57, 2.15],
+    eye: [-1.84, 1.57, 2.10],
     at: [-3.87, 1.02, 1.78],
     portrait: { eye: [-1.52, 1.58, 2.17], at: [-4.0, 1.12, 2.28] },
     min: [-4.25, 0, 0],
@@ -16,7 +16,7 @@ export const stations: Record<Station, View> = {
   },
   berths: {
     label: "Crew bunks",
-    eye: [-1.89, 1.33, 2.27],
+    eye: [-1.89, 1.33, 2.09],
     at: [-2.85, 0.99, 0.37],
     min: [-3.73, 0, 0],
     max: [-1.91, 1.96, 0.88],
@@ -25,13 +25,13 @@ export const stations: Record<Station, View> = {
     label: "Galley",
     eye: [-1.64, 1.53, 1.3],
     at: [-0.98, 1.06, 3.16],
-    portrait: { eye: [-1.34, 1.55, 1.15], at: [-.64, 1.16, 3.18] },
+    portrait: { eye: [-1.34, 1.55, 1.24], at: [-.64, 1.16, 3.18] },
     min: [-2.65, 0, 2.22],
     max: [0.08, 1.92, 3.5],
   },
   garden: {
     label: "Grow rack",
-    eye: [0.48, 1.45, 1.16],
+    eye: [0.48, 1.45, 1.19],
     at: [1.08, 1.04, 3.14],
     min: [0.12, 0, 2.83],
     max: [2.02, 2.04, 3.5],

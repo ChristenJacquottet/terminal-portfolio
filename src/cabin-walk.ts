@@ -47,7 +47,7 @@ export function cabinWalk(enabled: () => boolean, request: () => void) {
   document.addEventListener("visibilitychange", clear);
   window.addEventListener("keydown", e => {
     if (!enabled() || !keys[e.code] || e.altKey || e.ctrlKey || e.metaKey ||
-        (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable=true], [role=dialog]"))) return;
+        (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable=true], dialog, [role=dialog]"))) return;
     e.preventDefault();
     e.stopPropagation(); // the terminal also handles printable keys
     hold(e.code, keys[e.code]);
@@ -66,7 +66,7 @@ export function cabinWalk(enabled: () => boolean, request: () => void) {
     button.addEventListener("pointerdown", e => {
       if (!enabled()) return;
       e.preventDefault();
-      button.setPointerCapture(e.pointerId);
+      if (e.isTrusted) button.setPointerCapture(e.pointerId);
       hold("pointer" + e.pointerId, motion);
     });
     const release = (e: PointerEvent) => held.delete("pointer" + e.pointerId);

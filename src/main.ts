@@ -1,3 +1,4 @@
+import { compactTouch } from "./device";
 import "./style.css";
 import { audio, mountSoundToggle } from "./audio";
 import { EMPLOYER, art, profile } from "./content";
@@ -101,7 +102,7 @@ function shouldPrefetchDesk(): boolean {
   if (typeof conn?.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5) return false;
   if (new URLSearchParams(location.search).has("edit")) return false;
   // Phones stay terminal-first: zero background 3D download unless the visitor runs `exit`.
-  if (window.matchMedia("(max-width: 640px) and (pointer: coarse)").matches) return false;
+  if (compactTouch()) return false;
   return true;
 }
 

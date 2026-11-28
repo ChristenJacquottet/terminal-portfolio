@@ -1,3 +1,4 @@
+import { compactTouch } from "./device";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
   Box3, CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping, Float32BufferAttribute, Fog, Group,
@@ -148,7 +149,7 @@ function release(root: Scene | Group, shared: Texture | null) {
   textures.forEach(t => t.dispose());
 }
 
-export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null, request: () => void, restoreFocus: () => void) {
+export function crawlerExterior(renderer: WebGLRenderer, request: () => void, restoreFocus: () => void) {
   const dialog = document.createElement("dialog");
   dialog.className = "crawler-exterior";
   dialog.setAttribute("aria-label", "Kharkovchanka exterior");
@@ -225,7 +226,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
   }
 
   async function loadWeather(scene: Scene, ground: MeshStandardMaterial, night: boolean) {
-    const compact = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+    const compact = compactTouch();
     const base = compact ? "/textures/half/" : "/textures/";
     const loader = new TextureLoader();
     const paths = ["traverse-dusk.webp", "pack-snow.webp", "pack-snow-normal.webp"];
@@ -268,7 +269,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
     controls?.dispose();
     controls = undefined;
     if (world) {
-      release(world, world.environment ?? horizon);
+      release(world, world.environment);
       world.environment?.dispose();
     }
     world = undefined;

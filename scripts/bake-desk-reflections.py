@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("origin")
+parser.add_argument("--time", choices=("dusk", "night"), default="dusk")
 parser.add_argument("--chromium", help="Use an existing Chromium executable")
 args = parser.parse_args()
 
@@ -47,12 +48,16 @@ with sync_playwright() as playwright:
       });""")
     page.goto(args.origin.rstrip("/") + "/?bake-room#exit")
     page.get_by_label("Explore cabin").wait_for(timeout=90000)
+    if args.time == "night":
+        page.evaluate("window.duskProbe = __desk.scene.environment; __desk.api().setTime('night')")
+        page.wait_for_function("__desk.scene.environment !== window.duskProbe")
+        page.evaluate("__desk.draw()")
     width, height, encoded = page.evaluate("window.readProbe()")
     browser.close()
 
 pixels = base64.b64decode(encoded)
 if not any(pixels) or len(pixels) != width * height * 8:
     raise ValueError("Renderer did not return a half-float RGBA environment")
-output = Path(__file__).resolve().parents[1] / "public/textures/desk-dusk.bin"
+output = Path(__file__).resolve().parents[1] / f"public/textures/desk-{args.time}.bin"
 output.write_bytes(gzip.compress(struct.pack("<II", width, height) + pixels, mtime=0))
 print(f"{output.name}: {width} x {height}, {output.stat().st_size:,} bytes")

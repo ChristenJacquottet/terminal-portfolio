@@ -1,3 +1,4 @@
+import { compactTouch } from "./device";
 // Furniture and lighting shared by the terminal and the radio cabin.
 import {
   Box3, BoxGeometry, Cache, Color, DirectionalLight, Group, ImageLoader, Mesh,
@@ -32,7 +33,7 @@ export type Time = "dusk" | "night";
 const DESK_SIZE = { w: 2, h: 0.78744, d: 0.94711 };
 
 /** Phones get the room's surfaces at half size (public/textures/half, scripts/room-textures.mjs). */
-const HALF = typeof matchMedia === "function" && matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+const HALF = compactTouch();
 // The oak colour carries the grain. Its subtle normal and roughness variation
 // only need the 1K and 512 px maps, even when leaning over the keyboard.
 const surface = (name: string) =>

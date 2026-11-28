@@ -321,7 +321,7 @@ function patch(m: Material, amount: number) {
  * brought down so they don't glare. Materials driven by roughness maps, glass (transparent) and
  * light sources (emissive) are left as they are.
  */
-export function settleMaterials(scene: Scene) {
+export function settleMaterials(scene: Object3D) {
   const seen = new Set<Material>();
   scene.traverse((o) => {
     const mesh = o as Mesh;
@@ -344,8 +344,8 @@ export function postSupported(renderer: WebGLRenderer) {
 }
 
 /** The default desk capture is already filtered into Three's cube-UV roughness levels. */
-export async function loadDeskReflections() {
-  const response = await fetch("/textures/desk-dusk.bin");
+export async function loadDeskReflections(time: "dusk" | "night", priority: "auto" | "low" = "auto") {
+  const response = await fetch(`/textures/desk-${time}.bin`, { priority } as RequestInit);
   if (!response.ok || !response.body) throw new Error("Missing desk reflection map");
   const data = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const header = new DataView(data);

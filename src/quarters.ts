@@ -1,8 +1,10 @@
+import { compactTouch } from "./device";
 // Fixed fittings in hull coordinates, measured up from the deck. Each bay batches its hardware
 // into a single coloured mesh, so bolts, crops and straps don't each cost a draw call.
 import {
   BoxGeometry,
   BufferAttribute,
+  Cache,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
@@ -769,7 +771,7 @@ function surfaceMaterial(map: Texture | null, tiles: [number, number][]) {
   });
 }
 async function bayMaterials(atlas: Texture | null): Promise<[MeshStandardMaterial, MeshStandardMaterial]> {
-  const small = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+  const small = compactTouch();
   const map = await new TextureLoader().loadAsync(`/textures/${small ? "half/" : ""}cabin-trim.webp`).catch(() => null);
   if (map) {
     map.colorSpace = SRGBColorSpace;
@@ -789,7 +791,7 @@ const closeMaterials = new Map<CloseFinish, Promise<MeshStandardMaterial>>();
 function closeMaterial(finish: CloseFinish) {
   const cached = closeMaterials.get(finish);
   if (cached) return cached;
-  const small = matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+  const small = compactTouch();
   const prefix = `/textures/${small ? "half/" : ""}cabin-${finish}`;
   const loader = new TextureLoader();
   const result = Promise.all(["color", "normal", "response"].map(async channel => {
@@ -812,7 +814,7 @@ function closeMaterial(finish: CloseFinish) {
 
 export async function buildBay(name: keyof typeof builders, atlas: Texture | null, hasPower: () => boolean) {
   materials ??= bayMaterials(atlas);
-  const path = name === "service" && matchMedia("(max-width: 640px) and (pointer: coarse)").matches
+  const path = name === "service" && compactTouch()
     ? "/models/relay-cargo-small.glb" : modelPaths[name];
   const paintedBay = name === "wheelhouse" || name === "galley" || name === "garden";
   const [finishes, asset, enamel, hide] = await Promise.all([
@@ -821,6 +823,7 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
     paintedBay ? closeMaterial("enamel").catch(() => undefined) : undefined,
     name === "wheelhouse" ? closeMaterial("upholstery").catch(() => undefined) : undefined,
   ]);
+  if (path) Cache.remove(`file:${path}`);
   const bay = new Bay(...finishes);
   if (name === "garden") {
     if (asset) garden(bay, asset.scene, hasPower, enamel);

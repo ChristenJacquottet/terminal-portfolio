@@ -77,15 +77,19 @@ function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
 }
 
 /** Soft blob shadow under a prop (no realtime shadows anywhere). */
-function blob(width: number, depth: number, strength = 0.42): Mesh {
+function blobMaterial() {
   const map = canvas(64, 64, (g) => {
     const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grad.addColorStop(0, `rgba(0,0,0,${strength})`);
+    grad.addColorStop(0, "rgba(0,0,0,0.42)");
     grad.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
   });
-  const m = new Mesh(new PlaneGeometry(width, depth), new MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...decal }));
+  return new MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...decal });
+}
+let contactMaterial: MeshBasicMaterial | undefined;
+function blob(width: number, depth: number): Mesh {
+  const m = new Mesh(new PlaneGeometry(width, depth), contactMaterial ??= blobMaterial());
   m.rotation.x = -Math.PI / 2;
   m.raycast = () => {};
   m.position.y = 0.0006;
