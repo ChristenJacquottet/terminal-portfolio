@@ -193,3 +193,10 @@ The red mug used to have a visible handle inside the coffee. Both mugs now have 
 ![Matched galley close-ups of mug interiors and utensils beside the stove lid](progression/12-galley-clearances.jpg)
 
 The desktop cup and spoon views each used 26 draw calls and 154 resident textures before and after. The portrait spoon view went from 22 to 23 calls with 77 resident textures. The spoon view went from 43,282 to 45,798 triangles. The galley GLB grew by 24,224 bytes and still loads with its bay. A Blender triangle-intersection check found zero crossings across 99 pairs of spoon and fixture meshes. The desktop and emulated-touch routes passed through all five stations and returned from the exterior to the saved cabin pose.
+
+
+## Fitting the map to the radio bench
+
+The map and its six postcards fit between the porthole and bookshelf. The sheet has 41 mm of clearance to each side. These crops use the same 1200 × 800 opening desk camera before and after.
+
+![Before and after showing the exposed porthole flange and the gap between the map and the bookshelf](progression/13-desk-map.jpg)

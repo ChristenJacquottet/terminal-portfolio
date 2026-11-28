@@ -935,8 +935,10 @@ export async function addProps(
   put("ball", place(tennisBall(), room.desk.maxX - 0.3, back + 0.12, { height: 0.067 }));
   // The cutting mat under the computer, and the big world map behind it, like the one in my room.
   scene.add(cuttingMat(min.x - 0.12, max.x + 0.16, back + 0.03, max.z + 0.05));
-  const map = hang(wallMap(onChange), (min.x + max.x) / 2 - 0.02, 0.58, wall, 0.56);
+  // Size the paper, postcards and threads together to clear the flange and the bookshelf.
+  const map = hang(wallMap(onChange), 0.005, 0.58, wall, 0.56);
   addMapPostcards(map);
+  map.scale.setScalar(0.81);
   put("worldmap", map);
   put("cube", place(rubik(), min.x - 0.25, max.z + 0.2, { height: 0.057, rotY: 0.5 }));
   put("bitcoin", place(bitcoin(), max.x + 0.16, max.z + 0.03, { width: 0.04 }));

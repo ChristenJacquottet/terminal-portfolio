@@ -1281,22 +1281,32 @@ export async function createDesk(opts: {
     if (e.key === "Escape" && !outside?.active && framedNow && !seated && !transitioning) void unframe();
   });
 
-  const fly = (to: { position: Vector3; target: Vector3 }, ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease, fov = FOV, alongAisle = false) =>
+  type CameraPose = { position: Vector3; target: Vector3 };
+  const fly = (destination: CameraPose | (() => CameraPose), ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease, fov = FOV, alongAisle = false) =>
     new Promise<void>((done) => {
       const glassFrom = glass.uniforms.uStrength.value as number;
       const startFov = camera.fov;
       const fromPos = camera.position.clone();
       const fromTarget = (controls ? controls.target : camTarget).clone();
       const fromOffset = fromPos.clone().sub(fromTarget);
+      let to = typeof destination === "function" ? destination() : destination;
+      let aspect = camera.aspect;
       const toOffset = to.position.clone().sub(to.target);
       const fromDistance = fromOffset.length();
-      const toDistance = toOffset.length();
+      let toDistance = toOffset.length();
       const direction = new Vector3();
       const start = performance.now();
       const duration = reduced() ? 0 : ms;
       tween = (now) => {
-        const t = duration ? Math.min(1, (now - start) / duration) : 1;
+        // An rAF timestamp can precede a tween started by another callback in this frame.
+        const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
         const e = curve(t);
+        if (typeof destination === "function" && aspect !== camera.aspect) {
+          to = destination();
+          toOffset.subVectors(to.position, to.target);
+          toDistance = toOffset.length();
+          aspect = camera.aspect;
+        }
         // Distance changes by the same ratio each moment (not the same metres), so the screen
         // shrinks or grows at an even rate instead of lurching while the camera is close to it.
         camTarget.lerpVectors(fromTarget, to.target, e);
@@ -1329,46 +1339,45 @@ export async function createDesk(opts: {
   };
 
   type Rect = { x: number; y: number; w: number; h: number };
-  const fullWindow = (): Rect => ({ x: 0, y: 0, w: vw, h: vh });
-  /**
-   * Puts the fixed terminal on `rect` (window pixels). The fullscreen rect lays it out at the
-   * window's size; the tube rect at the tube's size, scaled to fit (1 unless the window is tiny).
-   */
-  const pin = (rect: Rect) => {
-    const full = rect.w === vw && rect.h === vh && rect.x === 0 && rect.y === 0;
-    const w = full ? vw : tubeW;
-    const h = full ? vh : tubeH;
-    screenEl.style.width = `${w}px`;
-    screenEl.style.height = `${h}px`;
-    screenEl.style.inset = "0 auto auto 0";
-    screenEl.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${rect.h / h})`;
-  };
-  /**
-   * Morphs the screen between the window and the tube: its box narrows (the text rewraps, like a
-   * window being resized) while it keeps the scrollback where it was.
-   */
-  const animateScreen = async (rect: Rect, ms: number, curve: string) => {
+  // Keep the terminal centred throughout the hand-off, including when a phone rotates.
+  // Interpolate layout and projected size separately to preserve text proportions.
+  async function morphScreen(intoTube: boolean) {
     const term = screenEl.querySelector<HTMLElement>(".term");
-    const bottom = term ? term.scrollHeight - term.scrollTop - term.clientHeight < 4 : false;
-    const time = reduced() ? 0 : ms;
-    screenEl.style.transition = time ? ["transform", "width", "height"].map((p) => `${p} ${time}ms ${curve}`).join(", ") : "none";
-    pin(rect);
-    const end = performance.now() + time;
-    while (performance.now() < end) {
-      if (term && bottom) term.scrollTop = term.scrollHeight;
+    const bottom = term && term.scrollHeight - term.scrollTop - term.clientHeight < 4;
+    const duration = reduced() ? 0 : 260;
+    const start = performance.now();
+    let width = 0, height = 0, glassHeight = 0, mask: string | null = null;
+    for (;;) {
+      if (width !== vw || height !== vh) {
+        width = vw;
+        height = vh;
+        const close = closeUp();
+        place(close);
+        mask = glassMask(close.rect);
+        glassHeight = close.rect.h;
+        request();
+      }
+      const t = duration ? clamp((performance.now() - start) / duration, 0, 1) : 1;
+      const k = intoTube ? easeIn(t) : easeIn(1 - t);
+      const h = lerp(vh, tubeH, k);
+      const projectedHeight = lerp(vh, glassHeight, k);
+      screenEl.style.width = `${lerp(vw, tubeW, k)}px`;
+      screenEl.style.height = `${h}px`;
+      screenEl.style.inset = "50% auto auto 50%";
+      screenEl.style.transformOrigin = "center";
+      screenEl.style.transform = `translate(-50%, -50%) scale(${projectedHeight / h})`;
+      setMask(mask, 1 - k);
+      if (bottom) term.scrollTop = term.scrollHeight;
+      if (t === 1) return;
       await nextFrame();
     }
-    if (term && bottom) term.scrollTop = term.scrollHeight;
-    screenEl.style.transition = "";
-  };
+  }
   /** Moving the element to another parent resets its scroll; this carries it across. */
   const moveScreen = (to: HTMLElement) => {
     const term = screenEl.querySelector<HTMLElement>(".term");
     const top = term?.scrollTop ?? 0;
     to.append(screenEl);
     if (term) term.scrollTop = top;
-    // A freshly inserted element has no "before" style, so flush one or its first transition is skipped.
-    void screenEl.getBoundingClientRect();
   };
   /**
    * The glass as it's seen at the close-up pose (the hole the bezel leaves), as a mask image in the
@@ -1428,21 +1437,9 @@ export async function createDesk(opts: {
       screenEl.style.setProperty(`${prefix}mask-size`, "100% 100%");
     }
   };
-  const fadeMask = (url: string | null, from: number, to: number, ms: number) =>
-    new Promise<void>((done) => {
-      if (!url) return done();
-      const start = performance.now();
-      const step = (now: number) => {
-        const t = reduced() ? 1 : Math.min(1, (now - start) / ms);
-        setMask(url, from + (to - from) * ease(t));
-        if (t < 1) requestAnimationFrame(step);
-        else done();
-      };
-      requestAnimationFrame(step);
-    });
   const release = () => {
     setMask(null, 1);
-    for (const p of ["width", "height", "inset", "transform", "transition", "opacity"] as const) screenEl.style.removeProperty(p === "inset" ? "inset" : p);
+    for (const p of ["width", "height", "inset", "transform", "transform-origin"]) screenEl.style.removeProperty(p);
   };
 
   opts.sound?.mount(host); // the mute button, shown with the desk once stepped back
@@ -1578,7 +1575,7 @@ export async function createDesk(opts: {
     framedNow = true;
     touch.leave();
     bus.emit("desk:focus", { name: "computer" });
-    await fly(monitorPose(), 800, 1);
+    await fly(monitorPose, 650, 1, ease, FOV, true);
     place(monitorPose()); // account for a resize during the flight
     transitioning = false;
     setMonitorFocus(true);
@@ -1789,18 +1786,12 @@ export async function createDesk(opts: {
       seated = false;
       host.hidden = false;
       resize();
-      const close = closeUp();
-      place(close);
       relight(); // the shadow maps must be current before the first frame anyone sees
 
       // Fullscreen → the tube rect, still as a plain fixed element above the canvas, taking on the
       // shape of the glass as it goes. It speeds up into the hand-off and the camera carries the
       // motion on, so it reads as one move back from the screen.
-      const mask = glassMask(close.rect);
-      pin(fullWindow());
-      setMask(mask, 1);
-      await nextFrame();
-      await Promise.all([animateScreen(close.rect, 380, "cubic-bezier(.45,0,.8,.5)"), fadeMask(mask, 1, 0, 380)]);
+      await morphScreen(true);
 
       // Hand the element to CSS3D; at the close-up pose it projects onto the same rect. The room's
       // sound opens up as you lean back.
@@ -1809,11 +1800,10 @@ export async function createDesk(opts: {
       opts.sound?.loop("room", true);
       opts.sound?.loop("hum", true);
       opts.sound?.setInside(0);
-      const wide = widePose();
-      await fly(wide, 1700, 1, easeOut);
+      await fly(widePose, 1050, 1, easeOut);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
       else {
-        sitAt(wide);
+        sitAt(widePose());
         Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
         updateLook(true);
       }
@@ -1849,17 +1839,13 @@ export async function createDesk(opts: {
       if (credit) credit.hidden = true;
       if (soundToggle) soundToggle.hidden = true;
       captionEl.hidden = true;
-      const close = closeUp();
       opts.sound?.setInside(1);
-      await fly(close, 1200, 0, easeIn);
+      await fly(closeUp, 800, 0, easeIn);
 
       // Back out of CSS3D onto the same rect, in the glass's shape, then grow to fill the window,
       // still moving, so the camera's push in carries straight through.
-      const mask = glassMask(close.rect);
-      pin(close.rect);
-      setMask(mask, 0);
       moveScreen(document.body);
-      await Promise.all([animateScreen(fullWindow(), 380, "cubic-bezier(.2,.5,.55,1)"), fadeMask(mask, 0, 1, 380)]);
+      await morphScreen(false);
       release();
       host.hidden = true;
       seated = true;
