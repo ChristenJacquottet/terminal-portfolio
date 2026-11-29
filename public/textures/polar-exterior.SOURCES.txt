@@ -1,0 +1,37 @@
+Relay 23 exterior photography
+
+Winter Lake 01
+Photographer: Sergej Majboroda
+Source: https://polyhaven.com/a/winter_lake_01
+License: Creative Commons CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+traverse-dusk.webp uses the continuous sky from the photographer's tone-mapped
+360-degree winter-lake panorama. The distant ridge, relay hut and last stretch
+of windblown ice come from this project's fictional polar-relay.webp landscape.
+Trees and buildings on the lake shore were replaced to keep the traverse
+consistent with the view from the wheelhouse. The lake photograph is a winter
+landscape reference and does not document an Antarctic expedition.
+
+traverse-light.hdr uses the matching 1K linear-radiance capture, resampled
+at the same polar coordinates as the sky. Glass and steel reflect the original
+brightness range of the sun. Desktop and phone use 192 and 128 pixels across.
+
+Snow 02
+Photographer / material artist: Rob Tuytel
+Source: https://polyhaven.com/a/snow_02
+License: Creative Commons CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+pack-snow.webp and pack-snow-normal.webp derive from the published 1K diffuse
+and OpenGL normal maps of this two-metre scan. Three rotated samples form a
+larger six-metre tile. The muted diffuse texture and directional normals
+cover both the ice field and the displaced snow beside the tracks.
+
+Rebuild the desktop and half-size WebP assets with Node and the project's
+installed Sharp dependency, from the repository root:
+
+    node scripts/build-polar-exterior.mjs
+
+The script downloads the exact sources, checks their SHA-256 hashes, and keeps
+them in the ignored art/sources/polar-exterior directory.

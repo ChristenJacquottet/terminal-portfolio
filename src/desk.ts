@@ -1,10 +1,11 @@
+import { compactTouch } from "./device";
 // The desk scene: the computer on a desk in a room, with the live terminal mounted on the monitor.
 // Loaded on demand by `exit`, so the terminal itself never pays for three.js.
 //
 // Performance rules: render only while something moves (camera tween or orbit damping), at most
 // 60 fps, cap the pixel ratio (and drop it while the camera moves), shadow maps redrawn only when a
-// shadow caster or light really moved, the environment captured from the room only when its light
-// changes, and the terminal stays DOM (CSS3D), so text is never re-uploaded as a texture. Desktops finish each frame in post.ts (AO, bloom, grade); phones don't.
+// shadow caster or light really moved, baked reflections for dusk and night, and a DOM terminal
+// (CSS3D) so typing never re-uploads text as a texture.
 //
 // The CSS3D layer sits *under* the WebGL canvas. The tube is drawn as a transparent hole, so the
 // terminal shows through exactly where the curved glass is: the bezel crops it, and the glass
@@ -18,6 +19,7 @@ import {
   CanvasTexture,
   Color,
   Float32BufferAttribute,
+  Frustum,
   Group,
   HemisphereLight,
   type Material,
@@ -54,6 +56,8 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { cabinWalk, clearToStand } from "./cabin-walk";
+import { cabinStations, stations, type CabinStation } from "./cabin-stations";
 import { bus } from "./bus";
 import { MODEL_CREDIT } from "./credit";
 import { editing, locked } from "./layout";
@@ -61,13 +65,12 @@ import { fileName, projects } from "./content";
 import { display, findFile } from "./fs";
 import type { Cue } from "./audio";
 import { createInteractions, type Drive } from "./interact";
-import { addProps, type Disk } from "./props";
+import { addProps, BENCH_URL, type Disk } from "./props";
 import { ROOM_TEXTURES, buildRoom, loadRoom, type Time } from "./room";
 import { pulses } from "./alive";
 import { features } from "./features";
 import type { DeskApi, PvmScreen } from "./features/types";
-import { createPost, createRoomProbe, postSupported, prepareGlow, settleMaterials, type Post } from "./post";
-import { createAtmosphere } from "./atmosphere";
+import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } from "./post";
 
 /** The tube's shape (4:3). In the monitor the terminal keeps the window's text size, see `fitTube`. */
 const SCREEN_W = 800;
@@ -92,8 +95,6 @@ export const MODEL = {
   /** Fraction of the glass the terminal covers; the rest is theme background under the glass. */
   inset: 0.93,
 };
-
-const PROPS_URL = "/models/props.glb";
 
 // Shared in-flight prefetches populate THREE.Cache so an `exit` mid-prefetch reuses the download.
 Cache.enabled = true;
@@ -160,11 +161,12 @@ function parseGltfCached(url: string, lowPriority: boolean): Promise<GLTF | null
   });
 }
 
-/** Starts downloading the desk's files at low priority (network only; parsing waits for idle). */
-export function preloadDeskFiles() {
-  void fetchBinaryCached(MODEL.url, true);
-  void fetchBinaryCached(PROPS_URL, true);
-  for (const url of ROOM_TEXTURES) void fetchImageCached(url, true);
+let duskReflections: ReturnType<typeof loadDeskReflections> | undefined;
+function loadDusk(priority: "auto" | "low" = "auto") {
+  return duskReflections ??= loadDeskReflections("dusk", priority).catch(err => {
+    duskReflections = undefined;
+    throw err;
+  });
 }
 
 let warmJob: Promise<void> | null = null;
@@ -180,9 +182,10 @@ export function prefetchDesk(onProgress?: (fraction: number) => void): Promise<v
   };
   const texWeight = 0.11 / ROOM_TEXTURES.length;
   parsedModelJob ??= parseGltfCached(MODEL.url, true);
-  parsedPropsJob ??= parseGltfCached(PROPS_URL, true);
+  parsedPropsJob ??= parseGltfCached(BENCH_URL, true);
   warmJob = Promise.all([
     MeshoptDecoder.ready,
+    loadDusk("low").catch(() => null),
     parsedModelJob.then(() => step(0.28)),
     parsedPropsJob.then(() => step(0.61)),
     ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true).then(() => step(texWeight))),
@@ -199,7 +202,7 @@ export type Desk = {
   sitDown(): Promise<void>;
   setGlow(fg: string): void;
   hasModel: boolean;
-  /** Everything on the desk loaded and prepared: step back only after this, so nothing pops in. */
+  /** The opening view is ready to show. */
   ready: Promise<void>;
 };
 
@@ -215,9 +218,10 @@ function featuredDisks(): Disk[] {
 }
 
 /** Every texture on the materials under `root`, to upload before they are first drawn. */
-function textures(root: Object3D) {
+function textures(root: Object3D, view?: Frustum) {
   const found = new Set<Texture>();
-  root.traverse((o) => {
+  root.traverseVisible((o) => {
+    if (view && (o as Mesh).isMesh && !view.intersectsObject(o)) return;
     const material = (o as Mesh).material;
     for (const m of Array.isArray(material) ? material : material ? [material] : []) {
       for (const value of Object.values(m)) if ((value as Texture | null)?.isTexture) found.add(value as Texture);
@@ -459,6 +463,7 @@ async function loadModel(onProgress: (f: number) => void): Promise<{ root: Group
       return null;
     }
   }
+  Cache.remove(`file:${MODEL.url}`);
   if (!gltf) return null;
   onProgress(1);
   const model = gltf.scene;
@@ -611,13 +616,13 @@ export async function createDesk(opts: {
 }): Promise<Desk> {
   const { host, screenEl } = opts;
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-  const isPhone = window.matchMedia("(max-width: 640px) and (pointer: coarse)").matches;
+  const isPhone = compactTouch();
 
-  // Desktops draw through the finishing pass (post.ts: AO, bloom, grade), which anti-aliases its own
-  // scene target, so the canvas needs none; phones keep the plain path and the canvas's MSAA.
-  const renderer = new WebGLRenderer({ antialias: isPhone, alpha: true, powerPreference: "high-performance" });
-  // A stable render grid avoids resampling fine lines and reallocating the HDR targets on each drag.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isPhone ? 1.25 : 1.5));
+  // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  // Start at full detail. Sustained slow navigation can reduce just the 3D drawing buffer.
+  const nativeRatio = Math.min(window.devicePixelRatio, isPhone ? 1.25 : 1.5);
+  renderer.setPixelRatio(nativeRatio);
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -636,10 +641,14 @@ export async function createDesk(opts: {
   scene.background = new Color("#05060a");
   // Desktop: the environment is the room itself, captured once it's built and lit (see
   // `captureRoom` below). Phones keep the cheap path: a generic studio environment, no post.
-  const post: Post | null = !isPhone && postSupported(renderer) ? createPost(renderer, scene) : null;
-  if (!post) {
+  const roomReflections = !isPhone && postSupported(renderer);
+  const baking = import.meta.env.DEV && new URLSearchParams(location.search).has("bake-room");
+  const duskJob = roomReflections && !editing && !baking ? loadDusk().catch(() => null) : null;
+  if (!roomReflections) {
     const pmrem = new PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const studio = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(studio, 0.04).texture;
+    studio.dispose();
     pmrem.dispose();
   }
 
@@ -669,38 +678,38 @@ export async function createDesk(opts: {
   const roomLoader = new GLTFLoader();
   roomLoader.setMeshoptDecoder(MeshoptDecoder);
   MeshoptDecoder.useWorkers?.(2); // decode the models off the main thread
-  // Start props.glb in parallel if idle prefetch hasn't pre-parsed it yet, and reuse any in-flight work.
+  // Start the bench pack in parallel if idle prefetch hasn't pre-parsed it yet, and reuse any in-flight work.
   const preParsedProps = parsedPropsJob;
   parsedPropsJob = null;
-  const propsPrefetch = preParsedProps ? null : fetchBinaryCached(PROPS_URL, false);
+  const propsPrefetch = preParsedProps ? null : fetchBinaryCached(BENCH_URL, false);
   const rawLoadAsync = roomLoader.loadAsync.bind(roomLoader);
   roomLoader.loadAsync = async (url, onProgress) => {
-    if (url === PROPS_URL) {
+    if (url === BENCH_URL) {
       if (preParsedProps) {
         const readyGltf = await preParsedProps;
         if (readyGltf) {
           onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
+          Cache.remove(`file:${url}`);
           return readyGltf;
         }
       }
       await propsPrefetch;
     }
     const gltf = await rawLoadAsync(url, onProgress);
+    Cache.remove(`file:${url}`);
     onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
     return gltf;
   };
   Cache.enabled = true;
-  if (imageFlights.size) await Promise.all([...imageFlights.values()]);
-  const roomAssets = loadRoom();
+  const roomAssets = imageFlights.size ? Promise.all([...imageFlights.values()]).then(loadRoom) : loadRoom();
   // Leave room in the progress bar for scene assembly and GPU preparation.
   const loaded = await loadModel((f) => opts.onProgress(f * 0.17, "loading Apple II"));
   const { root, screen, tube } = loaded ?? standIn();
   root.name = "computer"; // the Apple II, for features (the caption names it)
   scene.add(root);
   opts.onProgress(0.18, "building room");
-  const room = buildRoom(scene, await roomAssets, new Box3().setFromObject(root), {
-    initTexture: (t) => renderer.initTexture(t),
-    skyScale: isPhone ? 0.5 : 1,
+  const assets = await roomAssets;
+  const room = buildRoom(scene, assets, new Box3().setFromObject(root), {
     sunMapSize: isPhone ? 1024 : 2048,
   });
   // The home-lab corner, past the right end of the desk, sits in the wall's shadow from the low
@@ -708,13 +717,23 @@ export async function createDesk(opts: {
   const labLight = new PointLight("#ffd19c", 1.65, 4.2, 1.45);
   labLight.position.set(room.desk.maxX + 0.36, 0.62, room.wallZ + 1.05);
   scene.add(labLight);
-  // Dust in the sunbeam (desktop only), and the room's own environment: one capture per time of
-  // day, swapped as the light turns (see `captureRoom`). Until the first capture it's black, at
-  // the capture's size, so the shaders compile once.
-  const atmosphere = post ? createAtmosphere(scene, room, lamp, renderer.getPixelRatio()) : null;
-  const probe = post ? createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3)) : null;
-  const envs: Record<Time, WebGLRenderTarget | null> = { dusk: probe?.blank() ?? null, night: null };
-  if (envs.dusk) scene.environment = envs.dusk.texture;
+  // The shipped lighting uses filtered room captures. The editor can capture changed geometry.
+  let probe: ReturnType<typeof createRoomProbe> | undefined;
+  const liveProbe = () => probe ??= createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64);
+  const bakedDusk = await duskJob;
+  const authoredLighting = editing || baking;
+  let bakedNight: Texture | null = null;
+  let nightJob: Promise<void> | undefined;
+  function loadNight() {
+    return nightJob ??= loadDeskReflections("night").then(texture => { bakedNight = texture; }).catch(() => {
+      nightJob = undefined; // the next visit can retry
+    });
+  }
+  const envs: Record<Time, WebGLRenderTarget | null> = {
+    dusk: roomReflections && !bakedDusk ? liveProbe().blank() : null, night: null,
+  };
+  const duskTexture = () => envs.dusk?.texture ?? bakedDusk;
+  if (roomReflections) scene.environment = duskTexture();
   /** Dusk (the default: warm, everything reads) or the middle of the night (the window toggles it). */
   let time: Time = "dusk";
   let darken: (() => void) | null = null;
@@ -722,9 +741,16 @@ export async function createDesk(opts: {
   let timeK = 0; // 0 dusk … 1 night, where the light is right now
   let screenGlow: PointLight | null = null; // made below, with the screen
   const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-  const fillDusk = new Color("#e6d5bf"), fillNight = new Color("#4d6fb8");
+  const fillDusk = new Color("#cee1e1"), fillNight = new Color("#4d6fb8");
   const groundDusk = new Color("#2e1d12"), groundNight = new Color("#101524");
   const labDusk = new Color("#e9dece"), labNight = new Color("#5f83cc");
+  function applyReflections(k: number) {
+    const nightEnv = envs.night?.texture ?? bakedNight;
+    const env = (k >= 0.5 ? nightEnv : null) ?? duskTexture();
+    if (env) scene.environment = env;
+    scene.environmentIntensity = roomReflections ? lerp(0.75, nightEnv || authoredLighting ? 1 : 0.22, k) : lerp(0.11, 0.08, k);
+    if (bakedDusk && !lamp.intensity) scene.environmentIntensity *= 0.66;
+  }
   /** Puts every light at `k` of the way from dusk to night. */
   const applyTime = (k: number) => {
     if (darken) return;
@@ -734,31 +760,26 @@ export async function createDesk(opts: {
     fill.groundColor.copy(groundDusk).lerp(groundNight, k);
     // The captured room is its own bounce light (so the flat fill can drop); the swap happens half
     // way, when the sky dips.
-    fill.intensity = probe ? lerp(0.12, 0.2, k) : lerp(0.21, 0.2, k);
-    const env = (k >= 0.5 ? envs.night : envs.dusk) ?? envs.dusk ?? envs.night;
-    if (env && scene.environment !== env.texture) scene.environment = env.texture;
-    scene.environmentIntensity = probe ? lerp(0.75, 1.0, k) : lerp(0.11, 0.08, k);
+    fill.intensity = roomReflections ? lerp(0.12, 0.2, k) : lerp(0.21, 0.2, k);
+    applyReflections(k);
     renderer.toneMappingExposure = lerp(0.94, 0.88, k);
     labLight.color.copy(labDusk).lerp(labNight, k);
     labLight.intensity = lerp(1.65, 0.62, k);
     if (screenGlow) screenGlow.intensity = lerp(0.25, 0.55, k);
-    atmosphere?.blend(k);
   };
   /**
    * Captures the room into the environment for `which` time of day, as lit right now (twice: the
-   * second sees the first one's bounce). After load, at the end of a change of light, on idle for
-   * the other time of day. A few small renders, never per frame.
+   * second sees the first bounce). Startup uses one pass. Subsequent light changes use two.
    */
   let capturedKey = "";
   const stale: Record<Time, boolean> = { dusk: true, night: true };
   const lightKey = () => `${lamp.intensity.toFixed(2)}|${spill.intensity.toFixed(2)}`;
-  const captureRoom = (which: Time) => {
-    if (!probe || darken) return;
+  const captureRoom = (which: Time, passes = 2) => {
+    if (!roomReflections || darken) return;
     const was = timeK;
     applyTime(which === "night" ? 1 : 0);
-    const hide = atmosphere ? [atmosphere.object] : [];
-    for (let i = 0; i < 2; i++) {
-      envs[which] = probe.capture(envs[which], hide);
+    for (let i = 0; i < passes; i++) {
+      envs[which] = liveProbe().capture(envs[which]);
       scene.environment = envs[which]!.texture;
     }
     stale[which] = false;
@@ -768,6 +789,10 @@ export async function createDesk(opts: {
   /** The lamp went on or off: the room it lights is a different room. Recaptured once it settles. */
   let recaptureTimer = 0;
   const lightChanged = () => {
+    if (!authoredLighting) {
+      if (!darken) applyReflections(timeK);
+      return;
+    }
     if (!capturedKey || lightKey() === capturedKey) return;
     clearTimeout(recaptureTimer);
     recaptureTimer = window.setTimeout(() => {
@@ -782,12 +807,16 @@ export async function createDesk(opts: {
     applyTime(next === "night" ? 1 : 0);
   };
   /** The window clicked: the sky turns and the light slides over, a second or so, not a cut. */
-  const fadeTime = (next: Time) => {
+  const fadeTime = async (next: Time) => {
     time = next;
+    if (roomReflections && !authoredLighting && next === "night" && !bakedNight) {
+      await loadNight();
+      if (time !== next) return;
+    }
     const from = timeK;
     const to = next === "night" ? 1 : 0;
     return animate(1100, (t) => applyTime(lerp(from, to, ease(t)))).then(() => {
-      if (time === next && (stale[next] || !envs[next])) captureRoom(next);
+      if (authoredLighting && time === next && stale[next]) captureRoom(next);
     });
   };
   setTime(time);
@@ -806,7 +835,7 @@ export async function createDesk(opts: {
         if (!mat.color || /screen/i.test(mat.name)) continue;
         mat.color.multiply(new Color("#f4f1ec"));
         mat.roughness = Math.min(Math.max(mat.roughness, 0.5), 0.6);
-        mat.envMapIntensity = post ? 1.15 : 1.6; // a little of the room (captured, see captureRoom) in the plastic's sheen
+        mat.envMapIntensity = roomReflections ? 1.15 : 1.6; // a little of the room (captured, see captureRoom) in the plastic's sheen
       }
     });
   }
@@ -829,11 +858,20 @@ export async function createDesk(opts: {
   const right = new Vector3().crossVectors(screen.up, screen.normal);
   screenObject.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, screen.up, screen.normal));
   screenObject.scale.setScalar(scale);
-  scene.add(screenObject);
+  const terminalScene = new Scene();
+  terminalScene.add(screenObject);
   const worldW = SCREEN_W * scale;
   const worldH = SCREEN_H * scale;
 
   // A near plane of 5 cm (the close-up is ~30 cm away) keeps depth precision for the flat props.
+  const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request, () => !darken);
+  let walking = false;
+  let walkReturn: { position: Vector3; target: Vector3 } | null = null;
+  const canWalkOnSupply = () => !darken || !!restoreStrip;
+  const walk = cabinWalk(() => !outside?.active && walking && look.active && !seated && !transitioning && canWalkOnSupply() && !document.hidden, request);
+  host.append(walk.pad);
+  let station: CabinStation | null = null;
+  let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
@@ -851,10 +889,12 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
+  const stationFov = () => camera.aspect < 1 ? 72 : 61;
   const resize = () => {
     vw = window.innerWidth;
     vh = window.innerHeight;
     camera.aspect = vw / vh;
+    if ((station || walking) && !transitioning) camera.fov = stationFov();
     camera.updateProjectionMatrix();
     renderer.setSize(vw, vh);
     css.setSize(vw, vh);
@@ -863,8 +903,8 @@ export async function createDesk(opts: {
     // (The layout editor frees the camera and sets its own limits.)
     // At the desk, keep where you're looking but sit where the new window shape puts you.
     if (monitorFocused && !transitioning) place(monitorPose());
-    if (!seated && !transitioning && !editing && look.active) {
-      sitAt(widePose());
+    if (!seated && !transitioning && !editing && look.active && !walking) {
+      sitAt(station ? quarters.pose(station) : widePose());
       const [minYaw, maxYaw] = yawBounds();
       look.toYaw = clamp(look.toYaw, minYaw, maxYaw);
       updateLook(true);
@@ -922,9 +962,15 @@ export async function createDesk(opts: {
   const widePose = () => {
     const dir = new Vector3(...((savedView?.dir ?? [0.7, 0.57, 2.05]) as [number, number, number])).normalize();
     const at = savedView ? new Vector3(...(savedView.target as [number, number, number])) : target.clone();
-    // Tall screens crop the sides: centre on the machine so it isn't cut off.
-    if (camera.aspect < 1) at.x = bounds.getCenter(new Vector3()).x;
-    return { position: at.clone().addScaledVector(dir, wideDistance() * (savedView?.k ?? 1)), target: at };
+    // Leave some of the radio bench visible alongside the Apple II in portrait.
+    if (camera.aspect < 1) at.x = bounds.getCenter(new Vector3()).x - 0.09;
+    let distance = wideDistance() * (savedView?.k ?? 1);
+    if (camera.aspect < 1 && dir.z > 0) {
+      // A narrow screen can otherwise put the operator behind the opposite wall.
+      // Keep the chair on the aisle side of the galley, with room to lean back.
+      distance = Math.min(distance, (room.wallZ + 2.12 - at.z) / dir.z);
+    }
+    return { position: at.clone().addScaledVector(dir, distance), target: at };
   };
 
   // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
@@ -941,14 +987,14 @@ export async function createDesk(opts: {
     look.basePitch = Math.asin(dir.y);
   }
   /** Eases the head towards where you're pulling it; true while it's still moving. */
-  function updateLook(snap = false) {
+  function updateLook(snap = false, elapsed = FRAME_MS) {
     if (!look.active) return false;
-    const k = snap ? 1 : 0.16;
+    const k = snap ? 1 : 1 - Math.pow(0.84, elapsed / FRAME_MS);
     look.yaw += (look.toYaw - look.yaw) * k;
     look.pitch += (look.toPitch - look.pitch) * k;
     look.lean += (look.toLean - look.lean) * k;
     // Lift the sightline from the keyboard to the equipment as the chair turns right.
-    const rackTurn = clamp(-look.yaw / 0.9, 0, 1);
+    const rackTurn = station || walking ? 0 : clamp(-look.yaw / 0.9, 0, 1);
     lookEuler.set(look.basePitch + look.pitch + 0.15 * rackTurn * rackTurn, look.baseYaw + look.yaw, 0);
     camera.quaternion.setFromEuler(lookEuler);
     forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -958,17 +1004,25 @@ export async function createDesk(opts: {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   // Portrait screens crop horizontally, so let the head turn a bit further left to the window and right to the rack.
   const yawBounds = () => {
+    if (station) return [-1.3, 1.3] as const;
     const yawToRack = Math.atan2(room.desk.maxX + 0.5 - look.head.x, look.head.z - (room.wallZ + 0.22));
     return [-Math.max(LIMITS.yaw, yawToRack + look.baseYaw), camera.aspect < 1 ? 0.72 : LIMITS.yaw] as const;
   };
   function turnHead(dx: number, dy: number) {
     // a full drag across the window turns the head about as far as it goes
+    if (walking) {
+      look.toYaw += dx / vw * Math.PI;
+      look.toPitch = clamp(look.toPitch + dy / vh * 2.1, -1.4 - look.basePitch, 1.4 - look.basePitch);
+      request();
+      return;
+    }
     const [minYaw, maxYaw] = yawBounds();
     look.toYaw = clamp(look.toYaw + (dx / vw) * 1.6, minYaw, maxYaw);
     look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down, LIMITS.up);
     request();
   }
   function leanBy(amount: number) {
+    if (walking) return;
     look.toLean = clamp(look.toLean + amount, LIMITS.lean[0], LIMITS.lean[1]);
     request();
   }
@@ -986,11 +1040,32 @@ export async function createDesk(opts: {
   const motions = new Set<(now: number) => boolean>();
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
+  let lastMotionFrame = 0;
+  let sampledFrames = 0;
+  let slowFrames = 0;
+  let fastFrames = 0;
+  function sampleNavigation(elapsed: number, drawMs: number) {
+    if (editing) return;
+    const ratio = renderer.getPixelRatio();
+    // A 30 Hz display with a cheap draw can keep its native resolution.
+    const slow = elapsed > 45 || (elapsed > 29 && drawMs > 20);
+    fastFrames = elapsed < 37 && drawMs < 12 ? fastFrames + 1 : 0;
+    if (ratio < nativeRatio && fastFrames >= 120) {
+      renderer.setPixelRatio(Math.min(nativeRatio, ratio < 1 ? 1 : nativeRatio));
+      fastFrames = sampledFrames = slowFrames = 0;
+      return;
+    }
+    sampledFrames++;
+    if (slow) slowFrames++;
+    if (sampledFrames < 16) return;
+    if (slowFrames >= 12 && ratio > 0.75) renderer.setPixelRatio(ratio > 1 ? 1 : 0.75);
+    sampledFrames = slowFrames = 0;
+  }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
   const stats = { frames: 0, shadowFrames: 0, capped: 0 };
   const frame = (now: number) => {
     // At most ~60 frames a second. ProMotion and other 120/144 Hz displays call rAF twice as often,
-    // and each frame here is a full HDR render with AO and bloom: the extra frames only make heat.
+    // and every additional frame redraws the whole cabin.
     // Every tween and motion is timed by the clock, not by frames, so skipping one changes nothing.
     // Frames are due every 1/60 s (with 2 ms of slack for jitter), so 90, 100, 120 and 144 Hz all
     // average 60; after a pause the schedule restarts from now.
@@ -1005,17 +1080,27 @@ export async function createDesk(opts: {
     for (const m of motions) if (!m(now)) motions.delete(m);
     // An in-flight animation can change a lamp after the strip was switched off.
     darken?.();
-    const moving = controls?.enabled ? controls.update() : updateLook();
-    // Moving things move their shadows; light-only changes (the time of day, the lamp's flicker, a
-    // flash, steam) and the camera don't, so the shadow maps are redrawn only when a caster or a
-    // shadow-casting light really moved (including the last step of an animation).
-    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
-    if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
+    const striding = walk.step(now, look.head, room.wallZ, look.baseYaw + look.yaw, angle => {
+      look.toYaw += angle;
+    });
+    const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
+    const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
+    if ((striding || moving) && !transitioning && !seated && !outside?.active && !document.hidden) {
+      if (lastMotionFrame) sampleNavigation(elapsed, frameMs);
+      lastMotionFrame = now;
+    } else {
+      lastMotionFrame = sampledFrames = slowFrames = 0;
+    }
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
-    if (!host.hidden) {
+    if (outside?.active) outside.draw();
+    else if (!host.hidden) {
       const t0 = performance.now();
+      // At the radio bench the galley bounds can graze the camera even though
+      // the worktop is behind the chair. Fetch bay fittings once we look away.
+      const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
+      if (exploring && !transitioning && !seated && canWalkOnSupply()) quarters.visible(camera);
       renderer.render(scene, camera);
-      css.render(scene, camera);
+      css.render(terminalScene, camera);
       const server = props.get("server");
       if (server && opts.sound) {
         camera.worldToLocal(server.getWorldPosition(fanPosition));
@@ -1026,7 +1111,7 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    if (tweening || moving || motions.size) requestAnimationFrame(frame);
+    if (tweening || moving || striding || motions.size) requestAnimationFrame(frame);
     else running = false;
   };
 
@@ -1041,7 +1126,6 @@ export async function createDesk(opts: {
   let nextSig = new Float64Array(4096);
   let shadowLen = -1;
   function shadowsMoved() {
-    scene.updateMatrixWorld();
     let n = 0;
     const put = (v: number) => {
       if (n === nextSig.length) {
@@ -1088,6 +1172,14 @@ export async function createDesk(opts: {
     shadowLen = n;
     return changed;
   }
+
+  // Three has already updated world transforms at this point, and has yet
+  // to draw shadows. Orbiting outside never needs a walk through cabin props.
+  scene.onBeforeRender = () => {
+    if (renderer.getRenderTarget()) return;
+    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
+  };
 
   // A light that's off (the lamp switched off, the blackout) lights nothing, so its shadow map
   // isn't redrawn while it's off; it's redrawn the moment it comes back on if anything moved
@@ -1145,15 +1237,58 @@ export async function createDesk(opts: {
   // The heartbeat: about once a second while the desk is in view, the lab's activity lights
   // re-roll and one frame is drawn. Nothing else runs between frames.
   window.setInterval(() => {
-    if (host.hidden || seated || transitioning || darken || document.hidden || reduced() || !pulses.size || running || frameMs > 40) return;
+    if (outside?.active || host.hidden || seated || transitioning || darken || document.hidden || reduced() || !pulses.size || running || frameMs > 40) return;
     for (const pulse of pulses) pulse();
     request();
   }, 1100);
 
   // ── framing a prop up close (DeskApi.frame), and coming back to the seat ─────────────────────
   let framedNow = false;
+  function leaveWalk(remember = false) {
+    if (remember && walking) walkReturn = { position: camera.position.clone(), target: lookTarget() };
+    if (!remember) walkReturn = null;
+    walking = false;
+    walk.clear();
+    walk.pad.hidden = true;
+  }
+
+  function stand(pose: { position: Vector3; target: Vector3 }) {
+    sitAt(pose);
+    Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
+    updateLook(true);
+  }
+
+  async function startWalk(pose?: { position: Vector3; target: Vector3 }) {
+    if (seated || transitioning || !canWalkOnSupply()) return;
+    const eye = camera.position.clone();
+    // Leaning over a fitting can place the eye closer than a standing body's radius.
+    if (!clearToStand(eye.x, eye.z - room.wallZ)) {
+      if (station) eye.copy(quarters.pose(station).position);
+      else eye.set(0, 0, room.wallZ + 1.75);
+    }
+    eye.y = room.floorY + 1.56;
+    const destination = pose ?? { position: eye, target: station ? quarters.pose(station).target :
+      new Vector3(-3.6, room.floorY + 1.28, room.wallZ + 1.75) };
+    if (look.active) camTarget.copy(lookTarget());
+    look.active = false;
+    station = null;
+    walkReturn = null;
+    setTransitioning(true);
+    framedNow = true;
+    touch.leave();
+    await fly(destination, 460, 1, ease, stationFov, true);
+    walking = true;
+    stand(destination);
+    setTransitioning(false);
+    updateHint();
+    renderer.domElement.focus({ preventScroll: true });
+    request();
+  }
+
   const frameOn = async (target: Object3D | Box3, o: { dir?: Vector3; fill?: number; ms?: number } = {}) => {
     if (seated || transitioning) return;
+    leaveWalk(true);
+    station = null;
     setMonitorFocus(false);
     const box = target instanceof Box3 ? target.clone() : new Box3().setFromObject(target);
     const centre = box.getCenter(new Vector3());
@@ -1165,52 +1300,81 @@ export async function createDesk(opts: {
     const dir = (o.dir?.clone() ?? camera.position.clone().sub(centre)).normalize();
     const distance = radius / Math.tan(((FOV * Math.PI) / 360) * (o.fill ?? 0.6));
     framedNow = true;
-    transitioning = true;
+    setTransitioning(true);
     if (touch.leave()) request();
-    await fly({ position: centre.clone().addScaledVector(dir, distance), target: centre }, o.ms ?? 900, glass.uniforms.uStrength.value as number, ease);
-    transitioning = false;
+    await fly({ position: centre.clone().addScaledVector(dir, distance), target: centre }, o.ms ?? 900, glass.uniforms.uStrength.value as number, ease, FOV, true);
+    setTransitioning(false);
     updateHint();
   };
   const unframe = async (ms = 900) => {
     if (!framedNow || seated || transitioning) return;
+    if (walkReturn) { setMonitorFocus(false); return startWalk(walkReturn); }
+    leaveWalk();
+    if (look.active) camTarget.copy(lookTarget());
+    look.active = false;
+    station = null;
     setMonitorFocus(false);
-    transitioning = true;
-    const wide = widePose();
-    await fly(wide, ms, glass.uniforms.uStrength.value as number, ease);
-    sitAt(wide);
+    setTransitioning(true);
+    await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, FOV, true);
+    sitAt(widePose());
     Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
     updateLook(true);
     framedNow = false;
     updateHint();
-    transitioning = false;
+    setTransitioning(false);
     request();
   };
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && framedNow && !seated && !transitioning) void unframe();
+    if (e.key === "Escape" && !outside?.active && framedNow && !seated && !transitioning) void unframe();
   });
 
-  const fly = (to: { position: Vector3; target: Vector3 }, ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease) =>
+  type CameraPose = { position: Vector3; target: Vector3 };
+  const fly = (destination: CameraPose | (() => CameraPose), ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease, fov: number | (() => number) = FOV, alongAisle = false) =>
     new Promise<void>((done) => {
       const glassFrom = glass.uniforms.uStrength.value as number;
+      const startFov = camera.fov;
       const fromPos = camera.position.clone();
       const fromTarget = (controls ? controls.target : camTarget).clone();
       const fromOffset = fromPos.clone().sub(fromTarget);
+      let to = typeof destination === "function" ? destination() : destination;
+      let aspect = camera.aspect;
       const toOffset = to.position.clone().sub(to.target);
+      const fromRotation = camera.quaternion.clone();
+      const endRotation = () => new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(to.position, to.target, camera.up));
+      let toRotation = endRotation();
       const fromDistance = fromOffset.length();
-      const toDistance = toOffset.length();
+      let toDistance = toOffset.length();
       const direction = new Vector3();
       const start = performance.now();
       const duration = reduced() ? 0 : ms;
       tween = (now) => {
-        const t = duration ? Math.min(1, (now - start) / duration) : 1;
+        // An rAF timestamp can precede a tween started by another callback in this frame.
+        const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
         const e = curve(t);
+        if (typeof destination === "function" && aspect !== camera.aspect) {
+          to = destination();
+          toOffset.subVectors(to.position, to.target);
+          toDistance = toOffset.length();
+          toRotation = endRotation();
+          aspect = camera.aspect;
+        }
         // Distance changes by the same ratio each moment (not the same metres), so the screen
         // shrinks or grows at an even rate instead of lurching while the camera is close to it.
         camTarget.lerpVectors(fromTarget, to.target, e);
         controls?.target.copy(camTarget);
-        direction.lerpVectors(fromOffset, toOffset, e).normalize();
-        camera.position.copy(camTarget).addScaledVector(direction, fromDistance * (toDistance / fromDistance) ** e);
-        camera.lookAt(camTarget);
+        if (alongAisle) {
+          camera.position.lerpVectors(fromPos, to.position, e);
+          camera.quaternion.slerpQuaternions(fromRotation, toRotation, e);
+        } else {
+          direction.lerpVectors(fromOffset, toOffset, e).normalize();
+          camera.position.copy(camTarget).addScaledVector(direction, fromDistance * (toDistance / fromDistance) ** e);
+          camera.lookAt(camTarget);
+        }
+        const currentFov = lerp(startFov, typeof fov === "function" ? fov() : fov, e);
+        if (camera.fov !== currentFov) {
+          camera.fov = currentFov;
+          camera.updateProjectionMatrix();
+        }
         // The glass comes in over the first third of the flight out, and goes in the last third back.
         const g = glassTo > glassFrom ? Math.min(1, t * 3) : Math.max(0, (t - 2 / 3) * 3);
         glass.uniforms.uStrength.value = glassFrom + (glassTo - glassFrom) * g;
@@ -1231,46 +1395,46 @@ export async function createDesk(opts: {
   };
 
   type Rect = { x: number; y: number; w: number; h: number };
-  const fullWindow = (): Rect => ({ x: 0, y: 0, w: vw, h: vh });
-  /**
-   * Puts the fixed terminal on `rect` (window pixels). The fullscreen rect lays it out at the
-   * window's size; the tube rect at the tube's size, scaled to fit (1 unless the window is tiny).
-   */
-  const pin = (rect: Rect) => {
-    const full = rect.w === vw && rect.h === vh && rect.x === 0 && rect.y === 0;
-    const w = full ? vw : tubeW;
-    const h = full ? vh : tubeH;
-    screenEl.style.width = `${w}px`;
-    screenEl.style.height = `${h}px`;
-    screenEl.style.inset = "0 auto auto 0";
-    screenEl.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${rect.h / h})`;
-  };
-  /**
-   * Morphs the screen between the window and the tube: its box narrows (the text rewraps, like a
-   * window being resized) while it keeps the scrollback where it was.
-   */
-  const animateScreen = async (rect: Rect, ms: number, curve: string) => {
+  // Keep the terminal centred throughout the hand-off, including when a phone rotates.
+  // Interpolate layout and projected size separately to preserve text proportions.
+  async function morphScreen(intoTube: boolean) {
     const term = screenEl.querySelector<HTMLElement>(".term");
-    const bottom = term ? term.scrollHeight - term.scrollTop - term.clientHeight < 4 : false;
-    const time = reduced() ? 0 : ms;
-    screenEl.style.transition = time ? ["transform", "width", "height"].map((p) => `${p} ${time}ms ${curve}`).join(", ") : "none";
-    pin(rect);
-    const end = performance.now() + time;
-    while (performance.now() < end) {
-      if (term && bottom) term.scrollTop = term.scrollHeight;
+    const bottom = term && term.scrollHeight - term.scrollTop - term.clientHeight < 4;
+    const duration = reduced() ? 0 : 260;
+    let start: number | undefined;
+    let width = 0, height = 0, glassHeight = 0, mask: string | null = null;
+    for (;;) {
+      if (width !== vw || height !== vh) {
+        width = vw;
+        height = vh;
+        const close = closeUp();
+        place(close);
+        mask = glassMask(close.rect);
+        glassHeight = close.rect.h;
+        request();
+      }
+      start ??= performance.now();
+      const t = duration ? clamp((performance.now() - start) / duration, 0, 1) : 1;
+      const k = intoTube ? easeIn(t) : easeIn(1 - t);
+      const h = lerp(vh, tubeH, k);
+      const projectedHeight = lerp(vh, glassHeight, k);
+      screenEl.style.width = `${lerp(vw, tubeW, k)}px`;
+      screenEl.style.height = `${h}px`;
+      screenEl.style.inset = "50% auto auto 50%";
+      screenEl.style.transformOrigin = "center";
+      screenEl.style.transform = `translate(-50%, -50%) scale(${projectedHeight / h})`;
+      setMask(mask, 1 - k);
+      if (bottom) term.scrollTop = term.scrollHeight;
+      if (t === 1) return;
       await nextFrame();
     }
-    if (term && bottom) term.scrollTop = term.scrollHeight;
-    screenEl.style.transition = "";
-  };
+  }
   /** Moving the element to another parent resets its scroll; this carries it across. */
   const moveScreen = (to: HTMLElement) => {
     const term = screenEl.querySelector<HTMLElement>(".term");
     const top = term?.scrollTop ?? 0;
     to.append(screenEl);
     if (term) term.scrollTop = top;
-    // A freshly inserted element has no "before" style, so flush one or its first transition is skipped.
-    void screenEl.getBoundingClientRect();
   };
   /**
    * The glass as it's seen at the close-up pose (the hole the bezel leaves), as a mask image in the
@@ -1286,24 +1450,37 @@ export async function createDesk(opts: {
     const W = 400;
     const H = 300;
     const rt = new WebGLRenderTarget(W, H);
-    const strength = glass.uniforms.uStrength.value as number;
-    glass.uniforms.uStrength.value = 0;
+    // Only the Apple II's shell can cover the tube at this camera pose. A
+    // silhouette pass avoids shading the entire room before the GPU readback.
+    const silhouette = new Scene();
+    silhouette.background = new Color(0);
+    const frameMaterial = new MeshBasicMaterial({ color: 0, toneMapped: false });
+    const tubeMaterial = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    root.updateWorldMatrix(true, true);
+    root.traverseVisible(o => {
+      if (!(o instanceof Mesh)) return;
+      const face = new Mesh(o.geometry, o === tube ? tubeMaterial : frameMaterial);
+      face.matrixAutoUpdate = false;
+      face.matrix.copy(o.matrixWorld);
+      silhouette.add(face);
+    });
     camera.setViewOffset(vw, vh, rect.x, rect.y, rect.w, rect.h);
     renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
+    renderer.render(silhouette, camera);
     const px = new Uint8Array(W * H * 4);
     renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
     renderer.setRenderTarget(null);
     camera.clearViewOffset();
     rt.dispose();
-    glass.uniforms.uStrength.value = strength;
+    frameMaterial.dispose();
+    tubeMaterial.dispose();
     const c = document.createElement("canvas");
     c.width = W;
     c.height = H;
     const g = c.getContext("2d")!;
     const img = g.createImageData(W, H);
     for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) img.data[(y * W + x) * 4 + 3] = px[((H - 1 - y) * W + x) * 4 + 3] < 128 ? 255 : 0;
+      for (let x = 0; x < W; x++) img.data[(y * W + x) * 4 + 3] = px[((H - 1 - y) * W + x) * 4] >= 128 ? 255 : 0;
     }
     g.putImageData(img, 0, 0);
     maskCache = { key, url: c.toDataURL() };
@@ -1314,24 +1491,12 @@ export async function createDesk(opts: {
     const image = url ? `linear-gradient(rgba(0,0,0,${open}), rgba(0,0,0,${open})), url(${url})` : "";
     for (const prefix of ["", "-webkit-"]) {
       screenEl.style.setProperty(`${prefix}mask-image`, image);
-      screenEl.style.setProperty(`${prefix}mask-size`, "100% 100%");
+      screenEl.style.setProperty(`${prefix}mask-size`, url ? "100% 100%" : "");
     }
   };
-  const fadeMask = (url: string | null, from: number, to: number, ms: number) =>
-    new Promise<void>((done) => {
-      if (!url) return done();
-      const start = performance.now();
-      const step = (now: number) => {
-        const t = reduced() ? 1 : Math.min(1, (now - start) / ms);
-        setMask(url, from + (to - from) * ease(t));
-        if (t < 1) requestAnimationFrame(step);
-        else done();
-      };
-      requestAnimationFrame(step);
-    });
   const release = () => {
     setMask(null, 1);
-    for (const p of ["width", "height", "inset", "transform", "transition", "opacity"] as const) screenEl.style.removeProperty(p === "inset" ? "inset" : p);
+    for (const p of ["width", "height", "inset", "transform", "transform-origin"]) screenEl.style.removeProperty(p);
   };
 
   opts.sound?.mount(host); // the mute button, shown with the desk once stepped back
@@ -1367,9 +1532,74 @@ export async function createDesk(opts: {
   const backButton = document.createElement("button");
   backButton.textContent = "Back to desk";
   backButton.onclick = () => void unframe();
+  const stationSelect = document.createElement("select");
+  stationSelect.setAttribute("aria-label", "Explore cabin");
+  stationSelect.add(new Option("Explore cabin", ""));
+  stationSelect.options[0].disabled = true;
+  for (const [key, view] of Object.entries(stations)) stationSelect.add(new Option(view.label, key));
+  const walkButton = document.createElement("button");
+  walkButton.textContent = "Walk";
+  walkButton.onclick = () => void startWalk();
+  stationSelect.add(new Option("Vehicle exterior", "exterior"));
+  stationSelect.onchange = () => stationSelect.value === "exterior" ? void openExterior() : void visitStation(stationSelect.value as CabinStation);
+  let openingExterior = false;
+  async function openExterior(wheel?: Object3D) {
+    if (openingExterior || outside?.active || transitioning || seated || !canWalkOnSupply()) return;
+    openingExterior = true;
+    walk.clear();
+    stationSelect.value = station ?? "";
+    stationSelect.disabled = true;
+    try {
+      const [{ crawlerExterior }] = await Promise.all([
+        import("./crawler-exterior"),
+        wheel && animate(360, t => { wheel.rotation.z = -.5 * Math.PI * ease(t); }),
+      ]);
+      outside ??= crawlerExterior(renderer, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
+      if (!transitioning && !seated && canWalkOnSupply()) {
+        touch.leave();
+        outside.open(time === "night");
+      }
+    } catch {
+      hint?.prepend(document.createTextNode("Exterior unavailable. Select it again to retry. "));
+    } finally {
+      if (wheel) { wheel.rotation.z = 0; request(); }
+      openingExterior = false;
+      stationSelect.disabled = false;
+    }
+  }
+  async function visitStation(key: CabinStation) {
+    if (!stations[key] || transitioning || seated || darken) return;
+    setTransitioning(true);
+    stationSelect.disabled = true;
+    leaveWalk();
+    try {
+      await quarters.load(key);
+      if (look.active) camTarget.copy(lookTarget());
+      look.active = false;
+      framedNow = true;
+      station = key;
+      touch.leave();
+      setMonitorFocus(false);
+      await fly(() => quarters.pose(key), 1050, 1, ease, stationFov, true);
+      sitAt(quarters.pose(key));
+      Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
+      updateLook(true);
+    } catch (err) {
+      console.warn("Could not open cabin station", err);
+    } finally {
+      setTransitioning(false);
+      stationSelect.disabled = false;
+      updateHint();
+      request();
+    }
+  }
   const enterButton = document.createElement("button");
   enterButton.textContent = "Enter terminal";
   enterButton.onclick = () => void api.sitDown();
+  function setTransitioning(active: boolean) {
+    transitioning = active;
+    for (const button of [backButton, walkButton, enterButton, stationSelect]) button.disabled = active;
+  }
   function setMonitorFocus(focused: boolean) {
     const changed = monitorFocused !== focused;
     monitorFocused = focused;
@@ -1377,11 +1607,21 @@ export async function createDesk(opts: {
     updateHint();
   }
   function updateHint() {
+    screenEl.inert = !!restoreStrip || (!seated && !monitorFocused);
     if (!hint) return;
-    if (restoreStrip) hint.replaceChildren(restoreButton);
+    stationSelect.value = station ?? "";
+    backButton.textContent = walkReturn ? "Resume walk" : "Back to desk";
+    walk.pad.hidden = !walking;
+    if (restoreStrip) {
+      hint.replaceChildren(restoreButton);
+      if (framedNow || walking) hint.append(backButton);
+      if (!walking && !walkReturn) hint.append(walkButton);
+    }
     else if (monitorFocused) hint.replaceChildren(backButton, enterButton);
+    else if (walking) hint.replaceChildren(document.createTextNode(coarsePointer ? "Drag to look · tap a plate to inspect " : "WASD to walk · drag to look · click a plate to inspect "), backButton);
+    else if (station) hint.replaceChildren(stationSelect, walkButton, backButton);
     else if (framedNow) hint.replaceChildren(backButton);
-    else hint.textContent = wideHint;
+    else hint.replaceChildren(document.createTextNode(wideHint + " "), stationSelect, walkButton);
   }
   setMonitorFocus(false);
 
@@ -1391,13 +1631,15 @@ export async function createDesk(opts: {
       camTarget.copy(lookTarget());
       look.active = false;
     }
-    transitioning = true;
+    leaveWalk(true);
+    station = null;
+    setTransitioning(true);
     framedNow = true;
     touch.leave();
     bus.emit("desk:focus", { name: "computer" });
-    await fly(monitorPose(), 800, 1);
+    await fly(monitorPose, 650, 1, ease, FOV, true);
     place(monitorPose()); // account for a resize during the flight
-    transitioning = false;
+    setTransitioning(false);
     setMonitorFocus(true);
     request();
   }
@@ -1410,6 +1652,7 @@ export async function createDesk(opts: {
 
   // The canvas is on top, so clicks on the glass are found by ray: a click (not a drag) sits you down.
   const canvas = renderer.domElement;
+  canvas.tabIndex = -1;
   const activePointers = new Map<number, { x: number; y: number }>();
   let down: { id: number; x: number; y: number } | null = null;
   let gestureMoved = false;
@@ -1467,14 +1710,14 @@ export async function createDesk(opts: {
       void (monitorFocused ? api.sitDown() : focusMonitor());
     } else if (target) {
       touch.click(target);
-      if (e.pointerType === "touch" && !target.spot.nav) {
+      if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
         if (touch.hover(target, e)) request(); // the bubble sits over the prop itself
         touchChipTimer = window.setTimeout(() => {
           touchChipTimer = 0;
           if (touch.leave()) request();
         }, 1800);
       }
-    } else if (framedNow) void unframe(); // a click on nothing comes back from a close-up
+    } else if (framedNow && !station && !walking) void unframe(); // a click on nothing comes back from a close-up
   });
   // Hover: one raycast per frame at most, however fast the pointer moves.
   let hoverEvent: PointerEvent | null = null;
@@ -1558,10 +1801,11 @@ export async function createDesk(opts: {
   }
 
   // for poking at it from devtools; `draw()` is one full frame (scene, post, terminal), `api()` the DeskApi
-  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(scene, camera); }, api: () => deskApi, post, captureRoom } });
+  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(terminalScene, camera); }, api: () => deskApi, captureRoom } });
   let deskApi: DeskApi | null = null;
   const touch = createInteractions({
     desk: () => deskApi,
+    openExterior,
     scene,
     camera,
     host,
@@ -1585,7 +1829,6 @@ export async function createDesk(opts: {
     },
   });
 
-  let nightWarmed = false;
   const api: Desk = {
     hasModel: Boolean(loaded),
     get ready() {
@@ -1601,22 +1844,17 @@ export async function createDesk(opts: {
       if (!seated || transitioning) return;
       await ready;
       if (!seated || transitioning) return;
-      transitioning = true;
+      setTransitioning(true);
       seated = false;
+      screenEl.inert = true;
       host.hidden = false;
       resize();
-      const close = closeUp();
-      place(close);
       relight(); // the shadow maps must be current before the first frame anyone sees
 
       // Fullscreen → the tube rect, still as a plain fixed element above the canvas, taking on the
       // shape of the glass as it goes. It speeds up into the hand-off and the camera carries the
       // motion on, so it reads as one move back from the screen.
-      const mask = glassMask(close.rect);
-      pin(fullWindow());
-      setMask(mask, 1);
-      await nextFrame();
-      await Promise.all([animateScreen(close.rect, 380, "cubic-bezier(.45,0,.8,.5)"), fadeMask(mask, 1, 0, 380)]);
+      await morphScreen(true);
 
       // Hand the element to CSS3D; at the close-up pose it projects onto the same rect. The room's
       // sound opens up as you lean back.
@@ -1625,41 +1863,30 @@ export async function createDesk(opts: {
       opts.sound?.loop("room", true);
       opts.sound?.loop("hum", true);
       opts.sound?.setInside(0);
-      const wide = widePose();
-      await fly(wide, 1700, 1, easeOut);
+      await fly(widePose, 1050, 1, easeOut);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
       else {
-        sitAt(wide);
+        sitAt(widePose());
         Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
         updateLook(true);
       }
       if (hint) hint.hidden = editing; // the editor panel has its own help
       if (credit && loaded) credit.hidden = false;
       if (soundToggle) soundToggle.hidden = false;
-      transitioning = false;
+      setTransitioning(false);
       showCaption();
       void touch.warm(6000); // the coffee's still warm
-      if (!nightWarmed) {
-        nightWarmed = true;
-        const scheduleWarmNight = () => {
-          const onIdle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 900));
-          onIdle(() => {
-            if (running || transitioning) scheduleWarmNight();
-            else {
-              room.warmNight();
-              if (!envs.night || stale.night) captureRoom("night"); // so the first click on the window doesn't pop
-            }
-          });
-        };
-        scheduleWarmNight();
-      }
+      (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
+
     },
 
     async sitDown() {
       if (restoreStrip || seated || transitioning) return;
-      transitioning = true;
+      setTransitioning(true);
+      leaveWalk();
+      station = null;
       framedNow = false;
-      setMonitorFocus(false);
+      screenEl.inert = true;
       touch.leave();
       clearTouchChip();
       activePointers.clear();
@@ -1675,21 +1902,19 @@ export async function createDesk(opts: {
       if (credit) credit.hidden = true;
       if (soundToggle) soundToggle.hidden = true;
       captionEl.hidden = true;
-      const close = closeUp();
       opts.sound?.setInside(1);
-      await fly(close, 1200, 0, easeIn);
+      await fly(closeUp, 800, 0, easeIn);
 
       // Back out of CSS3D onto the same rect, in the glass's shape, then grow to fill the window,
       // still moving, so the camera's push in carries straight through.
-      const mask = glassMask(close.rect);
-      pin(close.rect);
-      setMask(mask, 0);
       moveScreen(document.body);
-      await Promise.all([animateScreen(fullWindow(), 380, "cubic-bezier(.2,.5,.55,1)"), fadeMask(mask, 0, 1, 380)]);
+      await morphScreen(false);
       release();
       host.hidden = true;
       seated = true;
-      transitioning = false;
+      setMonitorFocus(false);
+      screenEl.inert = false;
+      setTransitioning(false);
       opts.onSitDown();
     },
   };
@@ -1699,12 +1924,14 @@ export async function createDesk(opts: {
   const beginBlackout = (keep: Object3D[], terminal: boolean, standby: boolean) => {
     const kept = new Set<Object3D>();
     for (const k of keep) k.traverse((o) => kept.add(o));
-    const lights: { light: { intensity: number }; was: number }[] = [];
+    const lights: { light: { intensity: number }; was: number; off: number }[] = [];
     const emissives = new Map<MeshStandardMaterial, number>();
     const hidden: Object3D[] = [];
     scene.traverse((o) => {
       const l = o as unknown as { isLight?: boolean; intensity: number };
-      if (l.isLight && !kept.has(o)) lights.push({ light: l, was: l.intensity });
+      if (l.isLight && !kept.has(o)) lights.push({
+        light: l, was: l.intensity, off: standby ? o.userData.standbyIntensity ?? 0 : 0,
+      });
       const mesh = o as Mesh;
       if (!mesh.isMesh || kept.has(o)) return;
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
@@ -1720,8 +1947,8 @@ export async function createDesk(opts: {
       }
     });
     darken = () => {
-      for (const l of lights) l.light.intensity = 0;
-      for (const material of emissives.keys()) material.emissiveIntensity = 0;
+      for (const l of lights) l.light.intensity = l.off;
+      for (const material of emissives.keys()) material.emissiveIntensity = standby ? material.userData.standbyIntensity ?? 0 : 0;
       for (const h of hidden) h.visible = false;
     };
     darken();
@@ -1784,14 +2011,14 @@ export async function createDesk(opts: {
   };
 
   /** Uploads textures to WebGL in <= 6 ms slices so the fullscreen terminal stays responsive without burning 140 frames. */
-  const uploadTextures = async (set: Set<Texture>) => {
+  const uploadTextures = async (set: Set<Texture>, reportProgress = true) => {
     let uploaded = 0;
     let slice = performance.now();
     for (const t of set) {
       renderer.initTexture(t);
       uploaded++;
       if (performance.now() - slice > 6) {
-        opts.onProgress(0.83 + 0.13 * uploaded / set.size, "uploading textures");
+        if (reportProgress) opts.onProgress(0.83 + 0.13 * uploaded / set.size, "uploading textures");
         await nextFrame();
         slice = performance.now();
       }
@@ -1802,48 +2029,54 @@ export async function createDesk(opts: {
   const props = new Map<string, Object3D>();
   resize();
   place(closeUp());
-  const prepare = async (_arrivals: Object3D) => {
+  let fittingsStarted = false;
+  function tuneTextures(maps: Set<Texture>) {
+    for (const t of maps) {
+      if (t.anisotropy < maxAniso && t.generateMipmaps) {
+        t.anisotropy = maxAniso;
+        t.needsUpdate = true;
+      }
+    }
+  }
+  const prepare = async (arrivals: Object3D) => {
     let count = 0;
     let slice = performance.now();
-    for (const [name, prop] of props) {
-      mergeStaticLeaves(name, prop);
+    for (const prop of arrivals.children) {
+      mergeStaticLeaves(prop.name, prop);
       count++;
       if (performance.now() - slice > 8) {
-        opts.onProgress(0.55 + 0.14 * count / props.size, "assembling props");
+        if (!fittingsStarted) opts.onProgress(0.55 + 0.14 * count / arrivals.children.length, "assembling props");
         await nextFrame();
         slice = performance.now();
       }
     }
+    if (fittingsStarted) {
+      settleMaterials(arrivals);
+      const maps = textures(arrivals);
+      tuneTextures(maps);
+      await uploadTextures(maps, false);
+    }
   };
   const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), (f) => opts.onProgress(0.18 + f * 0.37, f >= 1 ? "assembling props" : "loading props")) : Promise.resolve();
+  let fittingsJob: Promise<void> | undefined;
+  function loadFittings() {
+    fittingsStarted = true;
+    return fittingsJob ??= propsReady.then(load => load?.()).catch(err => {
+      fittingsJob = undefined;
+      console.warn("Cabin fittings could not load", err);
+    });
+  }
   // `?edit`: the layout editor, for arranging the props (never loaded otherwise).
   if (editing && loaded && controls) {
     const editorControls = controls;
-    void Promise.all([import("./editor"), propsReady]).then(([{ startEditor }]) =>
+    void Promise.all([import("./editor"), loadFittings()]).then(([{ startEditor }]) =>
       startEditor({ scene, camera, canvas, controls: editorControls, props, request: relight, sitDown: () => api.sitDown(), wideDistance }),
     );
   }
 
   const ready = propsReady.then(async () => {
     opts.onProgress(0.69, "preparing materials");
-    // Share one 64x64 radial-gradient blob shadow material across all placed props instead of 38 identical textures.
-    let sharedBlobMat: MeshBasicMaterial | null = null;
-    for (const [name, prop] of props) {
-      mergeStaticLeaves(name, prop);
-      for (const child of prop.children) {
-        const m = child as Mesh;
-        const mat = m.material as MeshBasicMaterial | undefined;
-        const img = mat?.map?.image as { width?: number; height?: number } | undefined;
-        if (m.isMesh && mat?.isMeshBasicMaterial && mat.transparent && mat.polygonOffset && img?.width === 64 && img?.height === 64 && Math.abs(m.position.y - 0.0006) < 1e-4) {
-          if (!sharedBlobMat) sharedBlobMat = mat;
-          else if (mat !== sharedBlobMat) {
-            mat.map?.dispose();
-            mat.dispose();
-            m.material = sharedBlobMat;
-          }
-        }
-      }
-    }
+    for (const [name, prop] of props) mergeStaticLeaves(name, prop);
     deskApi = {
       scene,
       camera,
@@ -1895,31 +2128,29 @@ export async function createDesk(opts: {
     await new Promise((r) => setTimeout(r, 0));
     // Anisotropic filtering on everything seen at a grazing angle (the mat, the desk, the map, labels):
     // the one cheap setting that separates a blurry render from a sharp one.
-    const all = textures(scene);
-    for (const t of all) {
-      if (t.anisotropy < maxAniso && t.generateMipmaps) {
-        t.anisotropy = maxAniso;
-        t.needsUpdate = true;
-      }
-    }
-    if (post) {
-      settleMaterials(scene); // roughness bands, reflections for the captured room (post.ts)
-      prepareGlow(scene); // what glows keys the bloom (post.ts); before the shaders compile
-    }
-    // With post the scene draws into a target (linear, tone mapped later), so compile for that.
+    tuneTextures(textures(scene));
+    settleMaterials(scene);
     opts.onProgress(0.75, "compiling shaders");
     await nextFrame();
-    const bound = renderer.getRenderTarget();
-    if (post) renderer.setRenderTarget(post.target);
-    const compiling = renderer.compileAsync(scene, camera);
-    renderer.setRenderTarget(bound);
-    await compiling;
+    await renderer.compileAsync(scene, camera);
     opts.onProgress(0.83, "uploading textures");
-    await uploadTextures(all);
+    const firstView = camera.clone();
+    const wide = widePose();
+    firstView.position.copy(wide.position);
+    firstView.lookAt(wide.target);
+    firstView.updateMatrixWorld();
+    const firstFrustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(firstView.projectionMatrix, firstView.matrixWorldInverse),
+    );
+    scene.updateMatrixWorld();
+    await uploadTextures(textures(scene, firstFrustum));
     opts.onProgress(0.97, "lighting room");
     await nextFrame();
     renderer.shadowMap.needsUpdate = true;
-    captureRoom(time); // the room, lit, as its own environment
+    if (bakedDusk && time === "dusk") {
+      capturedKey = lightKey();
+      stale.dusk = false;
+    } else captureRoom(time, 1);
     while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!);
     opts.onProgress(1, "ready");
   });

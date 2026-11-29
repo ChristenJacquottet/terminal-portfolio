@@ -448,6 +448,7 @@ export class Terminal {
     });
 
     document.addEventListener("keydown", (e) => {
+      if (this.input.closest("[inert]")) return;
       if (this.busy) this.skip = true;
       if (
         document.activeElement !== input &&

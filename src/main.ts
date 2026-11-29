@@ -1,3 +1,4 @@
+import { compactTouch } from "./device";
 import "./style.css";
 import { audio, mountSoundToggle } from "./audio";
 import { EMPLOYER, art, profile } from "./content";
@@ -101,7 +102,7 @@ function shouldPrefetchDesk(): boolean {
   if (typeof conn?.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5) return false;
   if (new URLSearchParams(location.search).has("edit")) return false;
   // Phones stay terminal-first: zero background 3D download unless the visitor runs `exit`.
-  if (window.matchMedia("(max-width: 640px) and (pointer: coarse)").matches) return false;
+  if (compactTouch()) return false;
   return true;
 }
 
@@ -112,11 +113,12 @@ function scheduleDeskPrefetch() {
     () => {
       if (desk) return;
       void loadDesk()
-        .then(({ prefetchDesk }) =>
-          prefetchDesk((f) => {
+        .then(({ prefetchDesk }) => {
+          if (desk) return;
+          return prefetchDesk((f) => {
             if (!desk) fraction = Math.max(fraction, f * 0.45);
-          }),
-        )
+          });
+        })
         .catch(() => {});
     },
     { timeout: 2400 },
@@ -126,8 +128,6 @@ function scheduleDeskPrefetch() {
 async function boot(initialLaunch = true) {
   const promptLine = $("prompt-line");
   promptLine.hidden = true;
-  // Start the desk's downloads while the banner draws, so slow connections are done sooner.
-  if (initialLaunch && shouldPrefetchDesk()) void loadDesk().then((m) => m.preloadDeskFiles()).catch(() => {});
   const skip = () => (term.skip = true);
   window.addEventListener("pointerdown", skip, { once: true });
   window.addEventListener("keydown", skip, { once: true });
