@@ -200,3 +200,38 @@ The desktop cup and spoon views each used 26 draw calls and 154 resident texture
 The map and its six postcards fit between the porthole and bookshelf. The sheet has 41 mm of clearance to each side. These crops use the same 1200 × 800 opening desk camera before and after.
 
 ![Before and after showing the exposed porthole flange and the gap between the map and the bookshelf](progression/13-desk-map.jpg)
+
+
+## Expedition layout refit
+
+From the wet entrance, you can see the old expedition layout under the changes the crew made. The Apple II and galley occupy the former radio side. Opposite them, a seed ledger sits on the workroom table beside the grow rack and two occupied bunks. The new rear hatch and steps align with the interior wheel. The original destination lettering continues across the door.
+
+![Before and after looking forward from the aft passage and orbiting the rear of the crawler](progression/14-expedition-refit.jpg)
+
+The interior photographs use the same 1.55 m eye height and facing relative to the hull. The exterior photographs use identical world-space cameras. The finished dimensions, original compartment order and crew modifications are marked on the [deck plan](progression/14-expedition-plan.svg).
+
+### Rendering costs
+
+Cold local production builds of the merged PR #4 and this refit ran the same route in Chromium at DPR 1. Desktop used 1152 × 720. Emulated touch used 390 × 844. Values below are **before → after**. Draws and triangles cover the displayed frame. Transfer is cumulative browser transfer. Texture storage counts observed WebGL allocations and excludes driver overhead. The rooms have moved, so their shortcut cameras frame the same activities from different positions.
+
+| View | Desktop draws | Desktop triangles | Touch draws | Touch triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Opening desk | 443 → 387 | 314,023 → 316,529 | 70 → 76 | 77,221 → 84,684 |
+| Wheelhouse | 30 → 34 | 37,920 → 28,755 | 27 → 32 | 30,242 → 23,255 |
+| Berths | 41 → 38 | 42,860 → 58,265 | 27 → 27 | 37,466 → 33,113 |
+| Galley | 41 → 39 | 78,918 → 53,267 | 27 → 38 | 46,662 → 48,973 |
+| Nursery and mess | 36 → 41 | 63,962 → 66,717 | 31 → 33 | 39,500 → 39,359 |
+| Aft vestibule | 30 → 29 | 31,375 → 34,696 | 24 → 25 | 25,411 → 27,189 |
+| Exterior | 8 → 10 | 60,342 → 62,640 | 8 → 10 | 60,342 → 62,640 |
+
+| Cumulative cost | Desktop | Emulated touch |
+| --- | ---: | ---: |
+| Desk transfer | 5.716 → 5.717 MiB | 5.051 → 5.053 MiB |
+| Transfer after the fifth station | 7.009 → 7.041 MiB | 5.872 → 5.904 MiB |
+| Transfer after exterior orbit | 8.150 → 8.205 MiB | 6.833 → 6.887 MiB |
+| Tracked texture storage at the desk | 356.1 → 320.2 MiB | 157.9 → 157.9 MiB |
+| Tracked texture storage after exterior orbit | 454.7 → 419.4 MiB | 220.6 → 226.3 MiB |
+
+The desk request contains the Apple II, bench and peripheral fittings. The vestibule mesh adds about 31 KiB when the aft bay loads. The exterior hatch adds about 24 KiB on the first trip outside. Its second draw reuses the hull texture for the door paint. The extra desk triangles include the opposite flank's portholes, side-door fittings and raked glazing. The berth and nursery can now appear together from the aisle. Which desk materials reach the GPU depends on the sightline.
+
+Desktop and emulated touch passed station shortcuts, walking, the working hatch, exterior orbit and return to the saved pose. The desktop route also inspected the exchange docket, inserted and ejected a cassette and restored power from standby. Physical laptop and phone frame times remain unmeasured.

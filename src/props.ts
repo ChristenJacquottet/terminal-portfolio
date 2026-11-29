@@ -948,8 +948,8 @@ export async function addProps(
   put("bitcoin", place(bitcoin(), max.x + 0.16, max.z + 0.03, { width: 0.04 }));
   // The right wall: a floating shelf (books, the framed things leaning on it, the grad cap), the cork
   // board of places under it and the pennant beside.
-  const shelfY = 0.6;
-  const shelfX = 0.88;
+  const shelfY = 0.71;
+  const shelfX = 1.58;
   put("shelf", shelf(shelfX, shelfY, wall, 0.76, 0.17));
   const onShelf = (o: Object3D, x: number, opts: PlaceOpts) => place(o, shelfX + x, wall + 0.085, { ...opts, y: shelfY, shadow: true });
   put("books", onShelf(books(9), -0.22, { width: 0.24 }));

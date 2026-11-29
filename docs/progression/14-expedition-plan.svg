@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 644" role="img" aria-labelledby="title desc">
+<title id="title">Relay 23 fitted deck plan</title>
+<desc id="desc">Bow left, starboard at the top. The radio bench and galley face the berths and hydroponic garden. The wet vestibule leads to a crew-cut rear hatch.</desc>
+<rect width="1140" height="644" fill="#f5f1e5"/>
+<text x="64.0" y="47.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="29" font-weight="700" text-anchor="start">Relay 23</text>
+<text x="207.0" y="47.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="24" font-weight="400" text-anchor="start">Fitted deck plan</text>
+<text x="66.0" y="77.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="15" font-weight="700" text-anchor="start">Bow</text>
+<text x="524.0" y="77.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="13" font-weight="400" text-anchor="middle">STARBOARD</text>
+<text x="1060.0" y="77.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="15" font-weight="700" text-anchor="end">Stern</text>
+<rect x="88.0" y="101.0" width="954.7" height="449.3" rx="1" fill="#eae9d9" stroke="#435850" stroke-width="1.2"/>
+<path d="M148.8 105.7 L148.8 545.6" stroke="#8e9588" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/>
+<path d="M93.9 109.2 L93.9 191.1" stroke="#568e9f" stroke-width="5" stroke-dasharray="none" fill="none"/>
+<path d="M93.9 226.2 L93.9 308.1" stroke="#568e9f" stroke-width="5" stroke-dasharray="none" fill="none"/>
+<path d="M93.9 343.2 L93.9 425.1" stroke="#568e9f" stroke-width="5" stroke-dasharray="none" fill="none"/>
+<path d="M93.9 460.2 L93.9 542.1" stroke="#568e9f" stroke-width="5" stroke-dasharray="none" fill="none"/>
+<path d="M296.3 101.0 L353.6 101.0" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M512.1 101.0 L569.5 101.0" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M713.9 101.0 L771.3 101.0" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M925.7 101.0 L983.1 101.0" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M296.3 550.3 L353.6 550.3" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M512.1 550.3 L569.5 550.3" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M713.9 550.3 L771.3 550.3" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M925.7 550.3 L983.1 550.3" stroke="#477e90" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<rect x="103.2" y="122.1" width="76.0" height="379.1" rx="4" fill="#b6c7bc" stroke="#435850" stroke-width="1.2"/>
+<g transform="translate(141.82000000000005 316.28) rotate(-90)">
+<text x="0.0" y="0.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="16" font-weight="700" text-anchor="middle">Engine covers &amp; controls</text>
+</g>
+<rect x="210.9" y="264.8" width="90.1" height="53.8" rx="12" fill="#a3b3a3" stroke="#435850" stroke-width="1.2"/>
+<rect x="210.9" y="385.3" width="90.1" height="53.8" rx="12" fill="#a3b3a3" stroke="#435850" stroke-width="1.2"/>
+<text x="247.1" y="359.6" fill="#233e3b" font-family="Arial,sans-serif" font-size="13" font-weight="700" text-anchor="middle">Wheelhouse</text>
+<rect x="227.2" y="110.4" width="342.8" height="103.0" rx="4" fill="#d9c29f" stroke="#435850" stroke-width="1.2"/>
+<text x="398.6" y="157.3" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Radio bench</text>
+<text x="398.6" y="174.3" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">Apple II and watch receiver</text>
+<rect x="575.9" y="109.2" width="105.3" height="66.7" rx="4" fill="#d9c29f" stroke="#435850" stroke-width="1.2"/>
+<text x="628.5" y="138.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Local</text>
+<text x="628.5" y="155.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">compute</text>
+<rect x="687.0" y="106.8" width="224.6" height="80.7" rx="4" fill="#d9c29f" stroke="#435850" stroke-width="1.2"/>
+<text x="799.4" y="142.7" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Galley</text>
+<text x="799.4" y="159.7" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">stove and sink</text>
+<rect x="929.2" y="116.2" width="108.8" height="121.7" rx="4" fill="#a9bdc1" stroke="#435850" stroke-width="1.2"/>
+<text x="983.6" y="172.5" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Meltwater</text>
+<text x="983.6" y="189.5" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">and heat</text>
+<rect x="292.8" y="449.7" width="209.4" height="93.6" rx="4" fill="#d9c29f" stroke="#435850" stroke-width="1.2"/>
+<text x="397.5" y="492.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Two berths</text>
+<text x="397.5" y="509.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">opposite watches</text>
+<rect x="518.6" y="463.7" width="220.0" height="80.7" rx="4" fill="#bed1ab" stroke="#435850" stroke-width="1.2"/>
+<text x="628.5" y="499.6" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Hydroponics</text>
+<text x="628.5" y="516.6" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">chard and cress</text>
+<rect x="751.4" y="441.5" width="94.8" height="101.8" rx="4" fill="#d9c29f" stroke="#435850" stroke-width="1.2"/>
+<text x="798.8" y="487.9" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Mess</text>
+<text x="798.8" y="504.9" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">table</text>
+<rect x="863.7" y="419.2" width="106.5" height="122.8" rx="4" fill="#a9bdc1" stroke="#435850" stroke-width="1.2"/>
+<text x="916.9" y="476.2" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Wash</text>
+<text x="916.9" y="493.2" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">closet</text>
+<rect x="979.5" y="412.2" width="58.5" height="131.0" rx="4" fill="#a9bdc1" stroke="#435850" stroke-width="1.2"/>
+<text x="1008.8" y="473.2" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="700" text-anchor="middle">Kit &amp;</text>
+<text x="1008.8" y="490.2" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="middle">cargo</text>
+<path d="M221.4 101.0 L221.4 230.9" stroke="#354b47" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<path d="M278.7 447.3 L278.7 550.3" stroke="#354b47" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<path d="M917.5 101.0 L917.5 241.4" stroke="#354b47" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<path d="M859.0 413.4 L859.0 550.3" stroke="#354b47" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<text x="586.4" y="325.6" fill="#233e3b" font-family="Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Central passage</text>
+<text x="977.2" y="326.8" fill="#233e3b" font-family="Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Wet entry</text>
+<path d="M1042.7 271.8 L1042.7 379.5" stroke="#a74b36" stroke-width="7" stroke-dasharray="none" fill="none"/>
+<path d="M926.9 247.3 L926.9 400.5" stroke="#958471" stroke-width="1.5" stroke-dasharray="6 4" fill="none"/>
+<text x="543.0" y="575.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="13" font-weight="400" text-anchor="middle">PORT SIDE</text>
+<path d="M67.0 607.0 L94.0 607.0" stroke="#477e90" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<text x="104.0" y="612.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Hull glazing</text>
+<path d="M242.0 607.0 L269.0 607.0" stroke="#a74b36" stroke-width="6" stroke-dasharray="none" fill="none"/>
+<text x="280.0" y="612.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Crew-cut aft hatch</text>
+<text x="498.0" y="612.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="14" font-weight="400" text-anchor="start">Finished width 3.84 m   /   headroom 2.09 m</text>
+<path d="M924.0 605.0 L1041.0 605.0" stroke="#354b47" stroke-width="2" stroke-dasharray="none" fill="none"/>
+<path d="M924.0 600.0 L924.0 610.0" stroke="#354b47" stroke-width="2" stroke-dasharray="none" fill="none"/>
+<path d="M1041.0 600.0 L1041.0 610.0" stroke="#354b47" stroke-width="2" stroke-dasharray="none" fill="none"/>
+<text x="981.0" y="596.0" fill="#233e3b" font-family="Arial,sans-serif" font-size="13" font-weight="400" text-anchor="middle">1 m</text>
+</svg>

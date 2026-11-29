@@ -1,6 +1,6 @@
 // Metres, with the radio bench top at y=0. +x runs along the vehicle, +z into the aisle.
 import {
-  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group,
+  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, BufferGeometry, Matrix4, Quaternion, Vector3, Group,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, PointLight,
   RepeatWrapping, RingGeometry, Shape, ShapeGeometry, SRGBColorSpace, TorusGeometry,
   type Scene, type Texture,
@@ -9,9 +9,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { mapSurface, type Surface } from "./cabin-surfaces";
 
-const length = 8.5, width = 3.5, height = 2.1;
-const ports = [-1.69, -0.76, 2.38];
-const portY = 0.52, radius = 0.235;
+import { cabinX, hull, noseX, rearX, width } from "./hull-layout";
+const ports = hull.ports.map(cabinX);
+const radius = hull.portRadius;
 const metal = (color: string, roughness = 0.65) => new MeshStandardMaterial({ color, roughness, metalness: 0.24 });
 
 /** Repeatable enamel panel with folded edges, rivet heads and rubbed paint. */
@@ -170,16 +170,16 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
   shell.name = "Kharkivchanka No. 23";
   shell.position.z = wallZ;
   scene.add(shell);
-  const enamel = new MeshStandardMaterial({ map: skin(atlas), roughness: 0.65, metalness: 0.18, shadowSide: DoubleSide });
-  const steel = metal("#414e4c"), alloy = metal("#a9afa5", 0.42), vermilion = metal("#984d36"), canvas = metal("#6d634b");
+  const enamel = new MeshStandardMaterial({ map: skin(atlas), roughness: 0.65, metalness: 0.18, side: DoubleSide, shadowSide: DoubleSide });
+  const steel = metal("#414e4c"), alloy = metal("#a9afa5", 0.42), vermilion = metal("#984d36");
   const swatches = new Map<MeshStandardMaterial, Surface>();
   function clad(mat: MeshStandardMaterial, tile: Surface) {
     swatches.set(mat, tile);
     mat.map = atlas;
     return mat;
   }
-  clad(steel, "enamel"); clad(canvas, "canvas");
-  const panels = new Map<MeshStandardMaterial, BoxGeometry[]>();
+  clad(steel, "enamel");
+  const panels = new Map<MeshStandardMaterial, BufferGeometry[]>();
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: MeshStandardMaterial) => {
     const parts = panels.get(mat) ?? [];
     const geometry = new BoxGeometry(w, h, d);
@@ -188,91 +188,214 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
     parts.push(geometry.translate(x, y, z));
     panels.set(mat, parts);
   };
-  const roof = floorY + height;
-  const bulkhead = new Shape().moveTo(-length / 2, floorY).lineTo(length / 2, floorY)
-    .lineTo(length / 2, roof).lineTo(-length / 2, roof).closePath();
-  for (const x of ports) {
-    const hole = new Path(); hole.absarc(x, portY, radius, 0, 2 * Math.PI, true);
-    bulkhead.holes.push(hole);
+  function fit(geometry: BufferGeometry, material: MeshStandardMaterial) {
+    const parts = panels.get(material) ?? [];
+    parts.push(geometry);
+    panels.set(material, parts);
   }
-  shell.add(new Mesh(new ShapeGeometry(bulkhead, 48), enamel));
+  const height = hull.headroom, roof = floorY + height;
+  const portY = floorY + hull.portHeight - hull.deck;
+  const bow = noseX(hull.deck), brow = noseX(hull.deck + height);
+  const length = rearX - bow, middle = (bow + rearX) / 2;
+  const cornerY = floorY + hull.elbowHeight - hull.deck;
   const deck = metal("#48504b");
-  box(length, 0.035, width, 0, floorY - 0.018, width / 2, deck);
-  box(length, 0.04, width, 0, roof, width / 2, metal("#a9ac97"));
-  box(0.06, height, width, length / 2, floorY + height / 2, width / 2, steel);
-  // The original forward glazing spans the cab. Solid kick and header panels frame it.
-  box(.06, 1.12, width, -length/2, floorY+.56, width/2, steel);
-  box(.06, .16, width, -length/2, roof-.08, width/2, steel);
-  for (const z of [.06, width-.06]) box(.06,.82,.12,-length/2,floorY+1.53,z,steel);
+  box(length, .035, width, middle, floorY - .018, width / 2, deck);
+  box(rearX-brow, .045, width, (brow+rearX)/2, roof+.022, width/2, metal("#aaa994"));
+  box(.05, height, width, rearX+.025, floorY+height/2, width/2, steel);
 
-  box(length, height, 0.04, 0, floorY + height / 2, width, steel);
-  box(length, 0.15, 0.014, 0, 0.035, 0.009, vermilion);
-  box(length, 0.012, 0.016, 0, 0.13, 0.010, alloy);
-  for (let x = -4; x <= 4; x += 0.8) {
-    box(0.036, 0.056, width, x, roof - 0.045, width / 2, steel);
+  const side = new Shape().moveTo(bow, floorY).lineTo(rearX, floorY)
+    .lineTo(rearX, roof).lineTo(brow, roof).lineTo(bow, cornerY).closePath();
+  for (const x of ports) {
+    const hole = new Path();
+    hole.absarc(x, portY, radius, 0, 2*Math.PI, true);
+    side.holes.push(hole);
   }
-  // Heating pipes along the shoulder of the hull, clear of the operator's shelf.
-  for (const y of [1.07, 1.12]) {
-    const pipe = new Mesh(new CylinderGeometry(0.014, 0.014, length, 12), alloy);
-    pipe.rotation.z = Math.PI / 2; pipe.position.set(0, y, 0.045); shell.add(pipe);
+  const quarterCorners = [[-3.78,1.12],[-3.32,1.12],[-3.32,1.88],[-3.50,1.88]] as const;
+  const quarterLight = new Path();
+  for (const [index,[x,h]] of quarterCorners.entries()) {
+    if (index === 0) quarterLight.moveTo(cabinX(x),floorY+h);
+    else quarterLight.lineTo(cabinX(x),floorY+h);
   }
-  for (let x = -3.8; x < 4.2; x += 0.64) box(0.024, 0.11, 0.067, x, 1.096, 0.025, steel);
+  quarterLight.closePath();
+  side.holes.push(quarterLight);
+  const wall = new ShapeGeometry(side, 28);
+  shell.add(new Mesh(wall, enamel));
+  const opposite = new Mesh(wall, enamel);
+  opposite.position.z = width;
+  shell.add(opposite);
 
-  // A pair of canvas berths and rails at the end of the bench.
-  for (const y of [-0.22, 0.50]) {
-    box(1.73, 0.055, 0.66, -2.78, y, 0.38, steel);
-    box(1.68, 0.092, 0.63, -2.78, y + 0.074, 0.38, canvas);
+  // Work in transverse distance and altitude to cut all four panes on the measured rake.
+  const low = hull.elbowHeight, high = hull.deck + height;
+  const gasket = metal("#32342d");
+  const nose = new Shape().moveTo(-width/2,low).lineTo(width/2,low)
+    .lineTo(width/2,high).lineTo(-width/2,high).closePath();
+  for (const z of hull.windshields) {
+    const cut = new Path();
+    const w = .408, h = .446, y = hull.windshieldHeight;
+    cut.moveTo(z-w,y-h).lineTo(z-w,y+h).lineTo(z+w,y+h).lineTo(z+w,y-h).closePath();
+    nose.holes.push(cut);
   }
-  for (const x of [-3.62,-1.94]) box(0.025, 1.42, 0.025, x, -0.05, 0.70, steel);
+  const rake = new Matrix4().set(0,.40008,-1,cabinX(-5.1873+.050), 0,1,0,floorY-hull.deck,
+    1,0,0,width/2, 0,0,0,1);
+  shell.add(new Mesh(new ShapeGeometry(nose).applyMatrix4(rake),enamel));
+  // Rolled rubber returns over the pinchweld, with the metal lip set behind the bead.
+  const slant = Math.atan(.40008);
+  const glassPoint = (alt: number, z: number) => new Vector3(noseX(alt),floorY+alt-hull.deck,z+width/2);
+  for (const z of hull.windshields) {
+    for (const sign of [-1,1]) {
+      const along = glassPoint(hull.windshieldHeight, z + sign*.409);
+      fit(new BoxGeometry(.018,.903/Math.cos(slant),.018).rotateZ(-slant)
+        .translate(along.x+.003,along.y,along.z),gasket);
+      const cross = glassPoint(hull.windshieldHeight + sign*.446,z);
+      fit(new BoxGeometry(.024,.022,.836).rotateZ(-slant)
+        .translate(cross.x+.005,cross.y,cross.z),gasket);
+    }
+  }
+  function rod(a: Vector3, b: Vector3, radius: number, material: MeshStandardMaterial) {
+    const direction = b.clone().sub(a);
+    const tube = new CylinderGeometry(radius, radius, direction.length(), 8);
+    tube.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),direction.normalize()));
+    const mid = a.clone().lerp(b,.5);
+    fit(tube.translate(mid.x,mid.y,mid.z),material);
+  }
+  for (const z of [.011,width-.011]) {
+    for (const [i,[x,y]] of quarterCorners.entries()) {
+      const [nextX,nextY] = quarterCorners[(i+1)%quarterCorners.length];
+      rod(new Vector3(cabinX(x),floorY+y,z),new Vector3(cabinX(nextX),floorY+nextY,z),.016,gasket);
+    }
+  }
+  // These two arms park on the outer face at the same pivots as the exterior detail kit.
+  function wiper(a: Vector3,b: Vector3,radius: number) {
+    a.x -= .032; b.x -= .032;
+    rod(a,b,radius,gasket);
+  }
+  for (const z of [-.91,1.045]) {
+    wiper(glassPoint(3.028,z),glassPoint(3.35,z+.416),.009);
+    wiper(glassPoint(3.30,z+.18),glassPoint(3.40,z+.65),.012);
+  }
+  box(.06, low-hull.deck, width, bow-.026, (floorY+cornerY)/2, width/2, steel);
+
+  for (const z of [.012,width-.012]) {
+    box(length,.11,.016,middle,floorY+.66,z,vermilion);
+    box(length,.012,.018,middle,floorY+.725,z,alloy);
+  }
+  for (let x=brow+.28; x<rearX; x+=.82) box(.036,.052,width,x,roof-.026,width/2,steel);
+  // Pipes on saddles along the starboard shoulder. Both end below the roof, clear of the glass.
+  const pipeLength = rearX - brow - .14;
+  for (const y of [roof-.10, roof-.15]) {
+    const pipe = new Mesh(new CylinderGeometry(.014,.014,pipeLength,10),alloy);
+    pipe.rotation.z = Math.PI/2; pipe.position.set((brow+rearX)/2,y,.044); shell.add(pipe);
+  }
+  for (let x=brow+.2;x<rearX;x+=.65) box(.022,.10,.06,x,roof-.127,.025,steel);
+
+  // Both original access leaves still show below and beside their forward portholes.
+  for (const sign of [-1,1]) {
+    const wallZ = sign === 1 ? 0 : width;
+    const z = wallZ + .018*sign;
+    for (const dx of [-.466,.466]) box(.015,1.78,.009,ports[0]+dx,floorY+.96,z,gasket);
+    for (const h of [.07,1.85]) box(.946,.017,.009,ports[0],floorY+h,z,gasket);
+    for (const h of [.41,1.68]) {
+      box(.094,.067,.021,ports[0]-.467,floorY+h,z+.009*sign,steel);
+      box(.025,.108,.034,ports[0]-.462,floorY+h,z+.019*sign,alloy);
+    }
+  }
   const frame = new Group(); frame.name = "window";
   frame.userData.hotspot = { kind: "time", label: "the porthole" };
   shell.add(frame);
-  const gasket = metal("#242b2b");
-  const studs = new InstancedMesh(new CylinderGeometry(0.007, 0.007, 0.009, 6), alloy, ports.length * 12);
-  const pose = new Object3D(); pose.rotation.x = Math.PI / 2;
-  for (const [index, x] of ports.entries()) {
-    const flange = new Mesh(new RingGeometry(radius - 0.007, radius + 0.035, 64), alloy);
-    flange.position.set(x, portY, 0.011); frame.add(flange);
-    const seal = new Mesh(new TorusGeometry(radius - 0.008, 0.014, 8, 64), gasket);
-    seal.position.set(x, portY, 0.017); frame.add(seal);
-    const glass = new Mesh(new CircleGeometry(radius, 64), new MeshBasicMaterial({ color: "#bae2e2", transparent: true, opacity: 0.07, depthWrite: false }));
-    glass.position.set(x, portY, -0.006); frame.add(glass);
-    for (let i = 0; i < 12; i++) {
-      const a = i * Math.PI / 6;
-      pose.position.set(x + (radius + 0.019) * Math.cos(a), portY + (radius + 0.019) * Math.sin(a), 0.014);
-      pose.updateMatrix(); studs.setMatrixAt(index * 12 + i, pose.matrix);
+
+  const rims: BufferGeometry[] = [], seals: BufferGeometry[] = [], panes: BufferGeometry[] = [];
+  const studs = new InstancedMesh(new CylinderGeometry(.007,.007,.009,6),alloy,2*ports.length*10);
+  const pose = new Object3D(); pose.rotation.x=Math.PI/2;
+  let pin=0;
+  for (const portSide of [false,true]) {
+    const z = portSide ? width : 0, normal = portSide ? -1 : 1;
+    for (const x of ports) {
+      const rim = new RingGeometry(radius-.006,radius+.027,48);
+      const glass = new CircleGeometry(radius,48);
+      if (portSide) { rim.rotateY(Math.PI); glass.rotateY(Math.PI); }
+      rims.push(rim.translate(x,portY,z+normal*.010));
+      seals.push(new TorusGeometry(radius-.006,.012,6,48).translate(x,portY,z+normal*.014));
+      panes.push(glass.translate(x,portY,z-normal*.008));
+      for (let i=0;i<10;i++) {
+        const angle=i*Math.PI/5;
+        pose.position.set(x+(radius+.015)*Math.cos(angle),portY+(radius+.015)*Math.sin(angle),z+normal*.015);
+        pose.updateMatrix(); studs.setMatrixAt(pin++,pose.matrix);
+      }
     }
   }
+  const glazing = new MeshBasicMaterial({color:"#c6d9db", transparent:true, opacity:.055, depthWrite:false});
+  for (const [parts,mat] of [[rims,alloy],[seals,gasket],[panes,glazing]] as const) {
+    frame.add(new Mesh(mergeGeometries(parts),mat));
+    parts.forEach(geometry => geometry.dispose());
+  }
   frame.add(studs);
-  const plate = radioPlate(); plate.position.set(-0.81, 0.88, 0.027); shell.add(plate);
+  const plate = radioPlate(); plate.position.set(-0.965, 1.008, 0.027); shell.add(plate);
   // A bolted ledge for the operator's keepsakes below the main porthole.
-  box(0.86, 0.025, 0.19, -0.99, 0.188, 0.09, steel);
+  box(1.22, 0.025, 0.19, -1.08, 0.188, 0.09, steel);
   const radio = receiver(); radio.position.set(-0.73, 0.269, 0.086); shell.add(radio);
   const slip = dispatchSlip();
-  slip.position.set(-1.225, .61, .035); slip.rotation.z = -.045; shell.add(slip);
+  slip.position.set(-1.413, .55, .035); slip.rotation.z = -.045; shell.add(slip);
   const shade = metal("#b9ad89");
   shade.emissive.set("#ffe4ae"); shade.emissiveIntensity = 0.9;
   shade.userData.standbyIntensity = .16;
-  box(0.28, 0.067, 0.056, -0.81, 0.998, 0.045, steel);
-  box(0.255, 0.042, 0.049, -0.81, 0.998, 0.083, shade);
-  for (let i = -2; i <= 2; i++) box(0.006, 0.056, 0.052, -0.81 + i * 0.051, 0.998, 0.084, steel);
+  box(0.28, 0.067, 0.056, -0.965, 1.129, 0.045, steel);
+  box(0.255, 0.042, 0.049, -0.965, 1.129, 0.083, shade);
+  for (let i = -2; i <= 2; i++) box(0.006, 0.056, 0.052, -0.965 + i * 0.051, 1.129, 0.084, steel);
   const watchLight = new PointLight("#ffe3ae", 0.56, 1.9, 1.45);
-  watchLight.position.set(-0.81, 0.94, 0.23); shell.add(watchLight);
+  watchLight.position.set(-0.965, 1.07, 0.23); shell.add(watchLight);
   // Ribbed deck plates down the passage, kick panels, cable trunk and guarded overhead lamps.
-  const casePaint = metal("#78816c"), tread = deckMat(), lining = metal("#b6b39d");
-  clad(casePaint, "enamel"); clad(lining, "enamel");
-  const veneer = clad(metal("#ad8b67", .79), "birch");
-  for (let i=0;i<13;i++) {
-    const x=-3.9+i*.65;
-    box(.633,.014,1.22,x,floorY+.008,1.78,tread);
-    for (const z of [1.225,2.335]) box(.59,.003,.012,x,floorY+.017,z,alloy);
-    box(.633,.89,.026,x,floorY+.46,3.466,veneer);
-    for (const dx of [-.21,0,.21]) box(.005,.84,.007,x+dx,floorY+.46,3.449,casePaint);
-    box(.633,.96,.022,x,floorY+1.48,3.468,lining);
-    for (const y of [.16,1.84]) box(.051,.03,.038,x+.27,floorY+y,3.45,alloy);
+  const casePaint = clad(metal("#78816c"), "enamel"), tread = deckMat();
+  const veneer = clad(metal("#b99d79", .79), "birch");
+  for (let x=bow+.31; x<rearX-.25; x+=.62) {
+    box(.609,.014,1.20,x,floorY+.008,1.92,tread);
+    for (const z of [1.39,2.45]) box(.57,.003,.012,x,floorY+.017,z,alloy);
+    box(.608,.86,.022,x,floorY+.44,width-.014,veneer);
   }
-  box(8.43,.061,.064,0,floorY+1.96,3.40,steel);
-  for (const x of [-3.1,-.9,1.1,3.3]) {
+
+  // Surviving cross partitions. The central opening through both frames stays on the aisle.
+  // The radio side jamb was cut back to admit the new bench; its reinforcing channel remains.
+  function partition(x: number, from: number, to: number) {
+    const span = to-from, center = (from+to)/2;
+    box(.050,height,span,x,floorY+height/2,center,casePaint);
+    for (const face of [-.028,.028]) box(.009,.87,span-.032,x+face,floorY+.46,center,veneer);
+    for (const edge of [from+.013,to-.013]) box(.075,height,.034,x,floorY+height/2,edge,steel);
+    for (const face of [-.039,.039]) box(.014,.019,span,x+face,floorY+.907,center,alloy);
+  }
+  partition(-1.85,0,1.11);
+  partition(-1.36,2.96,width);
+  partition(4.10,0,1.20);
+  partition(3.60,2.67,width);
+  box(.076,.16,width,4.10,roof-.08,width/2,casePaint);
+  box(.086,height-.16,.036,4.10,floorY+(height-.16)/2,1.22,alloy);
+  // The insulated inner door slides along its starboard rail into a pocket behind the return.
+  box(.067,1.86,1.19,4.16,floorY+.965,.65,steel);
+  box(.030,1.78,1.12,4.204,floorY+.965,.65,casePaint);
+  box(.034,.19,.040,4.236,floorY+1.08,1.17,alloy);
+  box(.12,.046,2.70,4.14,roof-.16,1.37,steel);
+  // The old radio partition carries the physical break between the outside relay and the bench.
+  box(.062,.31,.43,-1.782,floorY+1.35,.62,steel);
+  box(.016,.289,.410,-1.744,floorY+1.35,.62,casePaint);
+  for (const z of [.48,.63]) {
+    fit(new CylinderGeometry(.030,.030,.028,12).rotateZ(-Math.PI/2)
+      .translate(-1.727,floorY+1.32,z),alloy);
+    fit(new CylinderGeometry(.020,.020,.030,12).rotateZ(-Math.PI/2)
+      .translate(-1.717,floorY+1.32,z),gasket);
+  }
+  box(.052,.036,.108,-1.707,floorY+1.31,.75,vermilion);
+  const tag = document.createElement("canvas"); tag.width=384; tag.height=112;
+  const pen = tag.getContext("2d")!;
+  pen.fillStyle="#d1c5a3"; pen.fillRect(0,0,384,112);
+  pen.fillStyle="#354948"; pen.font="bold 30px monospace"; pen.fillText("HF IN  /  LOCAL",15,43);
+  pen.font="24px monospace"; pen.fillText("NO AUTO DISPATCH",15,88);
+  const labelMap = new CanvasTexture(tag); labelMap.colorSpace=SRGBColorSpace;
+  const isolator = new Mesh(new PlaneGeometry(.32,.091),new MeshStandardMaterial({map:labelMap,roughness:.82}));
+  isolator.rotation.y=Math.PI/2; isolator.position.set(-1.733,floorY+1.44,.62);
+  isolator.userData.hotspot={ kind:"cabinPlate", label:"Radio isolation panel", hint:"inspect panel" };
+  shell.add(isolator);
+  // Filled cleat holes and the remaining ceiling channel mark the shortened workroom wall.
+  box(.068,.045,1.22,.64,roof-.056,width-.61,casePaint);
+  for (const y of [.31,.75,1.06,1.78]) box(.045,.036,.012,.64,floorY+y,width-.022,alloy);
+  for (const x of [-2.22,-.24,1.75,3.79,4.76]) {
     box(.48,.065,.16,x,roof-.06,2.29,steel);
     box(.43,.036,.12,x,roof-.103,2.29,shade);
     for (const dx of [-.16,0,.16]) box(.012,.043,.134,x+dx,roof-.105,2.29,steel);
@@ -290,15 +413,17 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
     for (const part of parts) part.dispose();
   }
   const landscape = new MeshBasicMaterial({ map: polarView, color: polarView ? "#ffffff" : "#a9c4d1", toneMapped: false });
-  const view = new Mesh(new PlaneGeometry(7.2, 4.05), landscape);
-  view.position.set(-0.46, 0.91, -1.2); shell.add(view);
-  const windscreen = new Mesh(new PlaneGeometry(3.6,1.24),landscape);
-  windscreen.rotation.y = Math.PI/2;
-  windscreen.position.set(-4.32,floorY+1.55,1.75);
-  shell.add(windscreen);
+  const view = new Mesh(new PlaneGeometry(14,5.0),landscape);
+  view.position.set(middle,.70,-1.2); shell.add(view);
+  view.userData.backdrop=true;
+  const farView = view.clone();
+  farView.rotation.y=Math.PI; farView.position.z=width+1.2; shell.add(farView);
+  const windscreen = new Mesh(new PlaneGeometry(8.0,3.8),landscape);
+  windscreen.rotation.y=Math.PI/2; windscreen.position.set(bow-.40,floorY+1.46,width/2);
+  windscreen.userData.backdrop=true; shell.add(windscreen);
   const dusk = new Color(polarView ? "#ffffff" : "#a9c4d1"), night = new Color("#536e98");
   return {
-    frame, view, x: ports[1], y: portY, radius,
+    frame, x: ports[0], y: portY, radius,
     blend(k: number) { landscape.color.copy(dusk).lerp(night, k); },
   };
 }

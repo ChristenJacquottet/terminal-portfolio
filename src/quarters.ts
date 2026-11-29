@@ -227,19 +227,6 @@ function wheelhouse(b: Bay) {
   }
   for (let i = 0; i < 6; i++)
     b.can([-3.73, 0.59, 1.21 + i * 0.13], 0.018, 0.038, i === 2 ? primer : brass, [0, 0, half]);
-  // Windshield mullions, seals, two parked wiper arms.
-  for (const z of [0.15, 0.95, 1.75, 2.55, 3.35]) b.box([-4.17, 1.53, z], [0.075, 0.84, 0.043], steel);
-  for (const y of [1.12, 1.95]) b.box([-4.17, y, 1.75], [0.075, 0.045, 3.24], rubber);
-  for (const z of [1.03, 2.6])
-    b.pipe(
-      [
-        [-4.12, 1.17, z],
-        [-4.125, 1.32, z + 0.21],
-        [-4.12, 1.47, z + 0.53],
-      ],
-      0.012,
-      ink,
-    );
   b.box([-3.56, 0.37, 0.45], [0.96, 0.57, 0.58], primer, 0.035);
   for (let i = 0; i < 9; i++) b.box([-3.94 + i * 0.085, 0.66, 0.43], [0.035, 0.018, 0.4], rubber);
   for (const z of [1.45, 2.48]) {
@@ -335,6 +322,8 @@ function wheelhouse(b: Bay) {
 function berths(b: Bay, bedding?: Group) {
   if (bedding) b.group.add(bedding);
   for (const deck of [.68744, 1.40744]) {
+    b.box([-2.78,deck-.111,.38],[1.73,.055,.66],steel,.012);
+    b.box([-2.78,deck-.039,.38],[1.68,.092,.63],cloth("#80755a"),.026);
     if (!bedding) {
       b.box([-2.96, deck + .025, .38], [1.25, .058, .63], cloth("#808b83"), .025);
       b.soft([-2.15, deck + .06, .38], [.195, .06, .26], cloth("#c9c2ab"));
@@ -481,21 +470,6 @@ function galley(b: Bay) {
     steel,
   );
   b.plate([-.963, 1.33, 3.414], 0.52, 0.21, Math.PI, "PANTRY / 2 CREW", ["OATS  18 KG", "BEANS  11 KG"]);
-  // A narrow drop-leaf eating surface and its folding leg, beside the stove.
-  b.box([-2.26, 0.77, 3.03], [0.61, 0.045, 0.86], wood, 0.018);
-  b.pipe(
-    [
-      [-2.51, .751, 2.73], [-2.51, .047, 2.73],
-      [-2.498, .026, 2.73], [-2.472, .024, 2.73],
-      [-2.118, .024, 2.73], [-2.092, .026, 2.73],
-      [-2.08, .047, 2.73], [-2.08, .751, 2.73],
-    ],
-    0.017,
-    steel,
-  );
-  for (const x of [-2.47, -2.12]) b.box([x,.012,2.73], [.054,.024,.043], rubber, .004);
-  b.box([-2.24, 0.48, 2.47], [0.38, 0.07, 0.31], blue, 0.027);
-  for (const x of [-2.38, -2.1]) b.box([x, 0.24, 2.47], [0.035, 0.45, 0.24], steel);
   b.can([-0.85, 0.82, 2.8], 0.012, 0.32, steel, [0, 0, half]);
   for (const x of [-1.009, -.691]) {
     b.can([x,.82,2.83], .008, .062, steel, [half,0,0]);
@@ -571,6 +545,27 @@ function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStand
     b.group.add(crop);
   }
   b.group.add(rack);
+  // Original workroom table. The leaf meets a wall cleat and the near edge bears on a folding leg.
+  b.box([2.52,.77,3.027],[.79,.045,.86],wood,.018);
+  b.box([2.52,.735,3.458],[.76,.08,.066],olive,.009);
+  for (const x of [2.23,2.81]) {
+    b.can([x,.778,3.42],.014,.095,brass,[0,0,half]);
+    b.box([x,.74,3.41],[.076,.01,.094],steel,.004);
+  }
+  b.pipe([[2.23,.749,2.70],[2.23,.046,2.70],[2.25,.025,2.70],
+    [2.78,.025,2.70],[2.81,.049,2.70],[2.81,.749,2.70]],.018,steel);
+  for (const x of [2.23,2.81]) b.box([x,.013,2.70],[.055,.026,.054],rubber,.005);
+  b.box([2.53,.46,2.60],[.38,.076,.30],blue,.028);
+  for (const x of [2.39,2.67]) b.box([x,.222,2.60],[.033,.445,.22],steel);
+  // Nika records seed viability on paper whenever the local inference rack is off.
+  const ledger = b.panel([2.52,.795,3.00],.242,.163,0,g => {
+    g.fillStyle="#d8c9a5"; g.fillRect(0,0,768,320);
+    g.fillStyle="#48544b"; g.font="bold 49px monospace"; g.fillText("GERMINATION  /  23",27,67);
+    g.font="37px monospace"; g.fillText("CRESS     18 / 20",28,145); g.fillText("CHARD      7 / 12",28,208);
+    g.font="italic 34px Georgia"; g.fillText("Keep the last tray for Six.   N.",27,280);
+  },384);
+  ledger.rotation.set(-half,0,.11);
+
   for (const [x, note] of [[.382, "leave for seed"], [1.613, "cut  05:40"]] as const) {
     b.panel([x, 1.474, 2.958], .132, .052, Math.PI, g => {
       g.fillStyle = "#d2c6a5";
@@ -595,31 +590,31 @@ function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStand
 
 function service(b: Bay) {
   // Opposite ends of the wet bay keep the wash closet separate from the drinking-water circuit.
-  b.box([3.59, 0.09, 2.86], [1.13, 0.11, 0.91], steel, 0.04);
+  b.box([4.09,0.09,3.15], [.90, 0.11, 0.91], steel, 0.04);
   const porcelain = "#dddaca", seat = "#736d5c";
-  b.box([3.95,.75,3.23], [.39,.42,.16], porcelain, .025);
-  b.box([3.95,.969,3.23], [.404,.034,.174], porcelain, .014);
-  b.can([3.780,.889,3.138], .018,.021,brass,[half,0,0]);
-  b.box([3.807,.888,3.123], [.078,.016,.015],steel,.007);
+  b.box([4.320,.75,3.52], [.39,.42,.16], porcelain, .025);
+  b.box([4.320,.969,3.52], [.404,.034,.174], porcelain, .014);
+  b.can([4.150,.889,3.428], .018,.021,brass,[half,0,0]);
+  b.box([4.177,.888,3.413], [.078,.016,.015],steel,.007);
   // A continuous vitreous profile uses the wash tray as its mounting flange.
   const profile = [[.114,0],[.128,.012],[.12,.047],[.092,.074],[.093,.137],
     [.111,.176],[.157,.220],[.187,.275],[.199,.319],[.202,.331],
     [.199,.341],[.184,.345],[.171,.334],[.162,.31],[.126,.233],[.077,.188],[.023,.16],[.001,.16]];
   const bowl = new LatheGeometry(profile.map(([r,y]) => new Vector2(r,y)), 32);
-  b.shape(bowl.scale(.94,1,1.16),porcelain,[3.931,.145,2.939]);
+  b.shape(bowl.scale(.94,1,1.16),porcelain,[4.301,.145,3.229]);
   const seatRing = new TorusGeometry(.168,.02,8,40).rotateX(half).scale(.98,.68,1.18);
-  b.shape(seatRing,seat,[3.931,.504,2.936]);
-  for (const x of [3.836,4.026]) {
-    b.can([x,.507,3.104],.012,.043,brass,[0,0,half]);
-    b.box([x,.497,3.104],[.023,.034,.06],steel,.005);
-    b.can([x,.162,2.94],.016,.012,steel);
+  b.shape(seatRing,seat,[4.301,.504,3.226]);
+  for (const x of [4.206,4.396]) {
+    b.can([x,.507,3.394],.012,.043,brass,[0,0,half]);
+    b.box([x,.497,3.394],[.023,.034,.06],steel,.005);
+    b.can([x,.162,3.23],.016,.012,steel);
   }
-  b.pipe([[3.952,.55,3.22],[3.952,.416,3.22],[3.94,.403,3.114]],.023,porcelain);
+  b.pipe([[4.322,.55,3.51],[4.322,.416,3.51],[4.310,.403,3.404]],.023,porcelain);
   b.pipe(
     [
-      [3.04, 1.9, 3.45],
-      [3.04, 1.9, 2.48],
-      [4.16, 1.9, 2.48],
+      [3.66,1.9,3.74],
+      [3.66,1.9,2.77],
+      [4.55,1.9,2.77],
     ],
     0.018,
     brass,
@@ -633,27 +628,27 @@ function service(b: Bay) {
       1.41*v + .019*wave*(1-v), u*(.47 + .06*(1-v)));
   }
   curtain.computeVertexNormals();
-  b.shape(curtain, cloth("#a19c77"), [3.045,.44,2.942]);
-  for (let i=0; i<=8; i++) b.loop([3.071,1.869,2.942+.47*i/8],.035,.0045,steel);
+  b.shape(curtain, cloth("#a19c77"), [3.665,.44,3.232]);
+  for (let i=0; i<=8; i++) b.loop([3.691,1.869,3.232+.47*i/8],.035,.0045,steel);
   // Transit cradle for the two fuel cans recorded in watch.log. The meter rides above splash height.
-  b.box([3.975,.142,2.358], [.394,.024,.46], steel, .006);
-  for (const x of [3.81,4.13]) {
-    b.box([x,.069,2.158], [.026,.135,.032],steel,.003);
-    b.box([x,.012,2.158], [.058,.015,.068],steel,.003);
+  b.box([4.815,.142,2.858], [.394,.024,.46], steel, .006);
+  for (const x of [4.65,4.97]) {
+    b.box([x,.069,2.658], [.026,.135,.032],steel,.003);
+    b.box([x,.012,2.658], [.058,.015,.068],steel,.003);
   }
-  for (const z of [2.132,2.584]) {
-    b.box([3.975,.173,z], [.393,.051,.014], steel);
-    b.box([3.786,.274,z], [.022,.249,.021], steel, .005);
+  for (const z of [2.632,3.084]) {
+    b.box([4.815,.173,z], [.393,.051,.014], steel);
+    b.box([4.626,.274,z], [.022,.249,.021], steel, .005);
   }
-  b.box([3.785,.367,2.358], [.016,.041,.458], cloth("#756448"));
-  b.box([3.774,.367,2.494], [.012,.054,.048], brass, .003);
-  b.box([3.766,.367,2.494], [.004,.028,.028], cloth("#756448"));
-  b.box([4.018,.657,2.36], [.246,.024,.432], steel, .006);
-  for (const z of [2.18,2.54]) {
-    b.pipe([[3.926,.645,z],[4.147,.50,z],[4.147,.635,z]], .011, steel);
+  b.box([4.625,.367,2.858], [.016,.041,.458], cloth("#756448"));
+  b.box([4.614,.367,2.994], [.012,.054,.048], brass, .003);
+  b.box([4.606,.367,2.994], [.004,.028,.028], cloth("#756448"));
+  b.box([4.858,.657,2.86], [.246,.024,.432], steel, .006);
+  for (const z of [2.68,3.04]) {
+    b.pipe([[4.766,.645,z],[4.987,.50,z],[4.987,.635,z]], .011, steel);
   }
   // Nika threads the exchange docket through the lid latch before the handover.
-  const docket = b.panel([3.896,.728,2.36], .191, .087, -half, g => {
+  const docket = b.panel([4.736,.728,2.86], .191, .087, -half, g => {
     g.fillStyle = "#d8c7a0"; g.fillRect(0,0,768,320);
     g.fillStyle = "#49483c"; g.font = "bold 52px monospace"; g.fillText("SIX  /  FIRST SLEDGE",26,72);
     g.fillRect(25,91,710,4);
@@ -665,67 +660,62 @@ function service(b: Bay) {
   });
   docket.rotateZ(-.09);
   docket.userData.hotspot = { kind: "cabinPlate", label: "Six · exchange docket", hint: "inspect docket" };
-  b.pipe([[3.904,.820,2.479],[3.891,.806,2.467],[3.892,.760,2.446]], .003, cloth("#ada284"));
+  b.pipe([[4.744,.820,2.979],[4.731,.806,2.967],[4.732,.760,2.946]], .003, cloth("#ada284"));
   // Rear insulated hatch with a dogged wheel, kick plate and rubber perimeter.
-  b.box([4.18, 1.0, 1.65], [0.08, 1.88, 0.92], rubber, 0.035);
-  b.box([4.125, 1.0, 1.65], [0.072, 1.79, 0.84], olive, 0.033);
-  b.box([4.081, 0.37, 1.65], [0.014, 0.4, 0.73], steel);
-  b.can([4.078,.98,1.39], .061, .023, steel, [0,0,half]);
-  b.can([4.048,.98,1.39], .023, .054, brass, [0,0,half]);
+  b.box([5.17,1.0,1.92], [0.08, 1.88, 0.92], rubber, 0.035);
+  b.box([5.115,1.0,1.92], [0.072, 1.79, 0.84], olive, 0.033);
+  b.box([5.071,0.37,1.92], [0.014, 0.4, 0.73], steel);
+  b.can([5.068,.98,1.92], .061, .023, steel, [0,0,half]);
+  b.can([5.038,.98,1.92], .023, .054, brass, [0,0,half]);
   // Keep the working hatch wheel pickable without splitting the other fittings into draw calls.
   const rim = new TorusGeometry(.115,.012,5,24);
   const spokes = [0, Math.PI/3, 2*Math.PI/3].map(a => new BoxGeometry(.219,.014,.019).rotateZ(a));
   const wheel = new Mesh(mergeGeometries([rim,...spokes]), new MeshStandardMaterial({ color: primer, roughness:.68, metalness:.2 }));
   rim.dispose(); spokes.forEach(spoke => spoke.dispose());
-  wheel.position.set(4.015,.98,1.39);
+  wheel.position.set(5.005,.98,1.92);
   wheel.rotation.y = -half;
   wheel.name = "aft hatch wheel";
   wheel.userData.hotspot = {kind:"exterior", label:"Aft hatch", hint:"step outside"};
   b.group.add(wheel);
-  b.plate([4.08, 1.5, 1.65], 0.57, 0.21, -half, "AIRLOCK / 23", ["DOG BEFORE MOVING"]);
+  b.plate([5.07,1.5,1.92], 0.57, 0.21, -half, "AFT HATCH / 23", ["DOG BEFORE MOVING"]);
   for (const [i, z] of [0.41, 0.94].entries()) {
-    b.can([3.72, 0.68, z], 0.22, 1.04, i ? blue : olive);
-    for (const y of [0.32, 0.88]) b.can([3.72, y, z], 0.225, 0.045, steel);
-    b.soft([3.72, 1.19, z], [0.215, 0.08, 0.215], i ? blue : olive);
+    b.can([4.89,0.68,z], 0.22, 1.04, i ? blue : olive);
+    for (const y of [0.32, 0.88]) b.can([4.89,y,z], 0.225, 0.045, steel);
+    b.soft([4.89,1.19,z], [0.215, 0.08, 0.215], i ? blue : olive);
     b.pipe(
       [
-        [3.72, 1.23, z],
-        [3.72, 1.47, z],
-        [3.94, 1.5, z],
-        [4.04, 1.5, z],
+        [4.89,1.23,z],
+        [4.89,1.47,z],
+        [5.11,1.5,z],
+        [5.12,1.5,z],
       ],
       0.025,
       brass,
     );
   }
-  b.box([3.91, 1.62, 0.65], [0.28, 0.31, 0.78], cream, 0.016);
-  b.plate([3.759, 1.62, 0.65], 0.66, 0.24, -half, "MELT / FILTER", ["BLUE  ·  POTABLE", "GREEN ·  WASH"]);
-  for (const x of [2.75, 3.04]) {
-    b.box([x, 0.23, 0.31], [0.25, 0.34, 0.43], ink, 0.025);
-    for (const z of [0.18, 0.44]) b.can([x, 0.416, z], 0.023, 0.045, primer);
-    b.box([x, 0.23, 0.531], [0.2, 0.11, 0.012], brass);
-  }
+  b.box([5.015,1.62,0.65], [0.28, 0.31, 0.78], cream, 0.016);
+  b.plate([4.864,1.62,0.65], 0.66, 0.24, -half, "MELT / FILTER", ["BLUE  ·  POTABLE", "GREEN ·  WASH"]);
   // Diesel-fired heater under the finned exchanger. The flue exits through a bolted roof collar.
-  b.box([2.96, 0.52, 0.23], [0.54, 0.35, 0.37], primer, 0.035);
+  b.box([4.40,0.52,0.37], [0.45, 0.35, 0.37], primer, 0.035);
   b.pipe(
     [
-      [2.77, 0.67, 0.27],
-      [2.68, 0.87, 0.23],
-      [2.68, 1.58, 0.23],
-      [2.68, 2.06, 0.23],
+      [4.31,0.67,0.41],
+      [4.22,0.87,0.37],
+      [4.22,1.58,0.37],
+      [4.22,2.06,0.37],
     ],
     0.049,
     steel,
   );
-  for (const y of [1.09, 1.61]) b.can([2.68, y, 0.23], 0.062, 0.04, brass);
-  b.box([2.68, 2.055, 0.23], [0.25, 0.035, 0.26], steel);
-  b.plate([2.94, 0.53, 0.423], 0.36, 0.12, 0, "HEAT / 24 V", ["PRIME BY HAND"], ink, cream);
-  b.can([3.09, 0.92, 0.23], 0.12, 0.55, primer);
-  b.loop([3.09, 1.27, 0.23], 0.054, 0.012, brass);
-  for (let i = 0; i < 6; i++) b.box([2.92, 0.77 + i * 0.085, 0.15], [0.53, 0.035, 0.26], steel);
+  for (const y of [1.09, 1.61]) b.can([4.22,y,0.37], 0.062, 0.04, brass);
+  b.box([4.24,2.055,0.37], [0.20, 0.035, 0.26], steel);
+  b.plate([4.39,0.53,0.511], 0.36, 0.12, 0, "HEAT / 24 V", ["PRIME BY HAND"], ink, cream);
+  b.can([4.53,0.92,0.37], 0.12, 0.55, primer);
+  b.loop([4.53,1.27,0.37], 0.054, 0.012, brass);
+  for (let i = 0; i < 6; i++) b.box([4.41, 0.77 + i * 0.085, 0.25], [0.53, 0.035, 0.26], steel);
   for (const [i, z] of [0.41, 0.94].entries()) {
     b.plate(
-      [3.495, 0.74, z],
+      [4.665,0.74,z],
       0.28,
       0.13,
       -half,
@@ -733,21 +723,26 @@ function service(b: Bay) {
       [i ? "BOILED  05:40" : "FILTER RETURN"],
       i ? cream : "#c6af76",
     );
-    b.can([3.48, 0.38, z], 0.019, 0.13, brass, [0, 0, half]);
-    b.loop([3.4, 0.38, z], 0.053, 0.009, i ? blue : primer, [0, half, 0]);
+    b.can([4.65,0.38,z], 0.019, 0.13, brass, [0, 0, half]);
+    b.loop([4.57,0.38,z], 0.053, 0.009, i ? blue : primer, [0, half, 0]);
   }
   b.pipe(
     [
-      [3.88, 1.75, 0.2],
-      [3.88, 1.9, 0.2],
-      [4.13, 1.93, 0.4],
-      [4.12, 1.93, 1.43],
+      [5.05,1.75,0.2],
+      [5.05,1.9,0.2],
+      [5.11,1.93,0.4],
+      [5.11,1.93,1.43],
     ],
     0.016,
     ink,
   );
-  b.box([4.05, 1.13, 2.98], [0.15, 0.26, 0.32], blue, 0.023);
-  b.plate([3.969, 1.13, 2.98], 0.22, 0.13, -half, "SOAP", []);
+  b.box([4.48,1.13,3.63], [0.15, 0.26, 0.32], blue, 0.023);
+  b.plate([4.399,1.13,3.63], 0.22, 0.13, -half, "SOAP", []);
+  b.panel([4.83,1.38,3.329], .40,.12,Math.PI, g => {
+    g.fillStyle = cream; g.fillRect(0,0,768,320);
+    g.fillStyle = ink; g.font = "bold 83px monospace"; g.fillText("ARMS LOCKER",47,132);
+    g.font = "49px monospace"; g.fillText("SEALED  /  No. 06",49,246);
+  }, 384);
 }
 
 export const builders = { wheelhouse, berths, galley, garden, service };
@@ -817,11 +812,12 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
   const path = name === "service" && compactTouch()
     ? "/models/relay-cargo-small.glb" : modelPaths[name];
   const paintedBay = name === "wheelhouse" || name === "galley" || name === "garden";
-  const [finishes, asset, enamel, hide] = await Promise.all([
+  const [finishes, asset, enamel, hide, vestibule] = await Promise.all([
     materials,
     path ? bayLoader.loadAsync(path) : undefined,
     paintedBay ? closeMaterial("enamel").catch(() => undefined) : undefined,
     name === "wheelhouse" ? closeMaterial("upholstery").catch(() => undefined) : undefined,
+    name === "service" ? bayLoader.loadAsync("/models/vestibule.glb") : undefined,
   ]);
   if (path) Cache.remove(`file:${path}`);
   const bay = new Bay(...finishes);
@@ -831,7 +827,12 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
     berths(bay, asset?.scene);
   } else if (name === "service") {
     service(bay);
-    if (asset) bay.group.add(asset.scene);
+    if (asset) {
+      asset.scene.position.set(.84,0,.50);
+      bay.group.add(asset.scene);
+    }
+    if (vestibule) bay.group.add(vestibule.scene);
+    Cache.remove("file:/models/vestibule.glb");
   } else {
     builders[name](bay);
     if (asset) {

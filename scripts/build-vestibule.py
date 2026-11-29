@@ -1,0 +1,188 @@
+"""Build Relay 23's aft hatch, boarding steps and wet-vestibule equipment.
+Run blender -b --python scripts/build-vestibule.py from the repository root.
+Coordinates are metres in the viewer's X / up / Z convention.
+"""
+from math import cos, sin, pi
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from subprocess import run
+import bpy
+from mathutils import Vector
+
+OUT = Path(__file__).resolve().parents[1] / "public" / "models"
+steel = (.23,.27,.27)
+rubber = (.07,.075,.071)
+olive = (.34,.38,.31)
+worn = (.51,.53,.50)
+khaki = (.43,.38,.29)
+brass = (.62,.53,.34)
+red = (.54,.25,.17)
+verts, faces, colors = [], [], []
+
+
+def ring_mesh(rings, color):
+    start, n = len(verts), len(rings[0])
+    for ring in rings:
+        verts.extend((x,-z,y) for x,y,z in ring)
+    panels = [tuple(reversed(range(n)))]
+    panels += [(row*n+k,row*n+(k+1)%n,(row+1)*n+(k+1)%n,(row+1)*n+k)
+               for row in range(len(rings)-1) for k in range(n)]
+    panels.append(tuple(range((len(rings)-1)*n,len(rings)*n)))
+    faces.extend(tuple(i+start for i in panel) for panel in panels)
+    colors.extend([color]*(len(rings)*n))
+
+
+def panel(center, size, color, corner=.012):
+    # Rounded perimeter on the Y/Z face. Two rings describe the pressed edge.
+    x,y,z = center
+    dx,dy,dz = (v/2 for v in size)
+    r = min(corner,dy*.9,dz*.9)
+    outline = []
+    for k,(h,w) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+        for j in range(4):
+            angle = pi/2*(k+j/3)
+            outline.append((y+h*(dy-r)+r*cos(angle),z+w*(dz-r)+r*sin(angle)))
+    ring_mesh([[(x+s*dx,v,w) for v,w in outline] for s in (-1,1)],color)
+
+
+def rod(a,b,r,color,n=10):
+    start,end = Vector(a),Vector(b)
+    axis = (end-start).normalized()
+    u = axis.cross(Vector((1,0,0)) if abs(axis.x)<.75 else Vector((0,1,0))).normalized()
+    v = axis.cross(u)
+    ring_mesh([[p+r*(u*cos(i*2*pi/n)+v*sin(i*2*pi/n)) for i in range(n)]
+               for p in (start,end)],color)
+
+
+def boot(x,z):
+    rings = []
+    for y,rz,rx,forward in ((.22,.115,.052,-.045),(.24,.115,.054,-.045),(.28,.098,.049,-.032),
+                               (.31,.061,.044,-.006),(.44,.058,.053,.003),(.465,.065,.057,.004)):
+        rings.append([(x+rx*cos(i*pi/8),y,z+forward-rz*sin(i*pi/8)) for i in range(16)])
+    ring_mesh(rings[:2],rubber)
+    ring_mesh(rings[1:],khaki)
+    ring_mesh([rings[-1],[(x+(a-x)*.83,.457,z+(c-z)*.83) for a,b,c in rings[-1]]],rubber)
+
+
+def save(name):
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.delete(use_global=False)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts,[],faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name,mesh)
+    bpy.context.collection.objects.link(obj)
+    attr = mesh.color_attributes.new(name='COLOR_0',type='BYTE_COLOR',domain='POINT')
+    for datum,color in zip(attr.data,colors):
+        datum.color_srgb = (*color,1)
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Roughness'].default_value=.76
+    shader.inputs['Metallic'].default_value=.17
+    tint=mat.node_tree.nodes.new('ShaderNodeVertexColor')
+    tint.layer_name='COLOR_0'
+    mat.node_tree.links.new(tint.outputs[0],shader.inputs['Base Color'])
+    mesh.materials.append(mat)
+    bpy.context.view_layer.objects.active=obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    with TemporaryDirectory() as temp:
+        intermediate = Path(temp) / (name+'.glb')
+        bpy.ops.export_scene.gltf(filepath=str(intermediate),export_format='GLB',export_yup=True,
+                                  export_vertex_color='ACTIVE', export_animations=False)
+        cli = OUT.parents[1] / 'node_modules/@gltf-transform/cli/bin/cli.js'
+        run(['node',str(cli),'meshopt',str(intermediate),str(OUT / (name+'.glb')),
+             '--level','high','--quantize-normal','8'],check=True)
+    verts.clear()
+    faces.clear()
+    colors.clear()
+
+
+# A tall narrow locked cabinet on the port bulkhead, with an empty drying shelf underneath.
+panel((4.84,1.16,3.55),(.54,1.29,.37),olive)
+panel((4.84,1.16,3.354),(.506,1.235,.018),steel)
+panel((4.84,1.16,3.342),(.489,1.21,.008),olive)
+for x in (4.72,4.79,4.86,4.93):
+    panel((x,1.64,3.335),(.038,.009,.006),rubber)
+for y in (.74,1.53):
+    rod((4.605,y,3.329),(4.605,y+.077,3.329),.012,worn)
+panel((5.01,1.135,3.319),(.045,.11,.025),steel)
+rod((4.99,1.15,3.294),(5.03,1.15,3.294),.009,brass)
+for end in (4.994,5.026):
+    rod((end,1.15,3.294),(end,1.109,3.294),.006,brass)
+panel((5.01,1.098,3.294),(.052,.038,.022),brass)
+for x in (4.65,5.04):
+    rod((x,.18,3.12),(x,.18,3.75),.012,steel)
+for z in (3.17,3.24,3.31,3.38,3.45,3.52,3.59,3.66):
+    rod((4.64,.20,z),(5.05,.20,z),.012,worn)
+for x in (4.75,4.89):
+    boot(x,3.34)
+
+# A salt-stiffened anorak hangs above the return cargo, its sleeves folded inward.
+panel((5.115,1.81,2.87),(.043,.08,.56),khaki)
+rod((5.10,1.81,2.88),(5.01,1.84,2.88),.017,brass)
+rings = []
+for y,width,depth,x in ((.96,.155,.043,5.05),(1.00,.164,.048,5.05),(1.28,.14,.053,5.04),
+                        (1.56,.165,.067,5.04),(1.64,.12,.058,5.045),(1.70,.06,.046,5.05)):
+    rings.append([(x+depth*cos(i*pi/8)*(1+.12*cos(i*pi/2)),y+.008*cos(i*pi/2),
+                   2.88-width*sin(i*pi/8)) for i in range(16)])
+ring_mesh(rings,(.42,.40,.32))
+for side in (-1,1):
+    sleeve=[]
+    for y,spread,x,r in ((1.61,.12,5.04,.057),(1.51,.177,5.032,.060),
+                         (1.32,.178,5.008,.046),(1.16,.139,4.992,.042)):
+        sleeve.append([(x+r*cos(i*pi/6),y,2.88+side*spread-r*sin(i*pi/6)) for i in range(12)])
+    ring_mesh(sleeve,khaki)
+rod((4.983,1.49,2.88),(4.988,1.63,2.88),.007,rubber)
+
+# Hand shower, mixer and coiled hose on the wash closet's hull liner.
+for y in (.91,1.67):
+    rod((3.90,y,3.81),(3.90,y,3.72),.019,steel)
+rod((3.90,.88,3.72),(3.90,1.74,3.72),.012,worn)
+hose=[(4.03,.91,3.75),(4.04,.62,3.70),(3.99,.55,3.66),(3.94,.54,3.66),
+      (3.90,.60,3.65),(3.88,.96,3.66),(3.89,1.35,3.67),(3.91,1.57,3.67)]
+for a,b in zip(hose,hose[1:]):
+    rod(a,b,.012,rubber)
+rod(hose[-1],(3.88,1.69,3.64),.021,worn)
+rod((3.88,1.69,3.64),(3.875,1.70,3.622),.046,steel,16)
+for x,color in ((4.00,red),(4.08,steel)):
+    rod((x,.94,3.80),(x,.94,3.73),.026,color)
+for i in range(6):
+    panel((3.91,.147,2.93+.014*i),(.105,.004,.006),rubber)
+save('vestibule')
+
+# A landing at the cabin sill, a fixed ladder, and a dogged two-skin hatch.
+panel((4.211,3.04,0),(.044,1.91,.94),rubber,.055)
+panel((4.24,3.04,0),(.037,1.84,.865),olive,.05)
+panel((4.262,2.39,0),(.008,.40,.735),worn)
+for z in (-.345,.345):
+    for y in (2.24,2.51):
+        rod((4.266,y,z),(4.274,y,z),.009,steel,8)
+for y in (2.46,3.60):
+    panel((4.277,y,-.389),(.039,.072,.155),steel)
+    rod((4.295,y-.056,-.433),(4.295,y+.056,-.433),.02,worn)
+rod((4.259,3.02,0),(4.325,3.02,0),.033,steel)
+rim=[(4.332,3.02+.116*cos(i*pi/12),.116*sin(i*pi/12)) for i in range(24)]
+for i,a in enumerate(rim):
+    rod(a,rim[(i+1)%24],.012,red,8)
+    if i%8==0:
+        rod((4.325,3.02,0),a,.01,steel)
+for z in (-.31,.31):
+    rod((4.19,.62,z),(4.62,2.07,z),.021,steel)
+    rod((4.61,2.04,z),(4.26,2.04,z),.021,worn)
+    rod((4.21,1.1,z),(4.34,1.1,z),.02,steel)
+for i in range(6):
+    y=.67+i*.26
+    x=4.19+(y-.62)*.43/1.45
+    rod((x,y,-.32),(x,y,.32),.023,worn,12)
+for x in (4.32,4.39,4.46,4.53):
+    rod((x,2.05,-.32),(x,2.05,.32),.019,worn)
+for z in (-.56,.56):
+    hand=[(4.20,2.21,z),(4.36,2.21,z),(4.39,2.27,z),(4.39,2.86,z),(4.36,2.91,z),(4.20,2.91,z)]
+    for a,b in zip(hand,hand[1:]):
+        rod(a,b,.017,brass)
+save('aft-hatch')

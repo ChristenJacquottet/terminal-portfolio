@@ -1,6 +1,8 @@
-// Camera and sight-line bounds in metres from the port wall and the deck.
+// Camera and sight-line bounds in metres from the starboard wall and the deck.
 import { Box3, Frustum, Group, Matrix4, Vector3, type PerspectiveCamera, type Scene, type Texture } from "three";
 import type { builders } from "./quarters";
+
+import { fittingPlacement } from "./hull-layout";
 
 type Station = keyof typeof builders;
 type XYZ = [number, number, number];
@@ -8,40 +10,31 @@ type View = { label: string; eye: XYZ; at: XYZ; portrait?: { eye: XYZ; at: XYZ }
 export const stations: Record<Station, View> = {
   wheelhouse: {
     label: "Wheelhouse",
-    eye: [-1.84, 1.57, 2.10],
-    at: [-3.87, 1.02, 1.78],
-    portrait: { eye: [-1.52, 1.58, 2.17], at: [-4.0, 1.12, 2.28] },
-    min: [-4.25, 0, 0],
-    max: [-2.68, 1.98, 3.46],
+    eye: [-.83,1.57,2.10], at: [-2.44,1.04,1.99],
+    portrait: { eye: [-.78,1.57,2.06], at: [-2.39,1.05,2.02] },
+    min: [-2.79,0,.16], max: [-1.10,1.62,3.51],
   },
   berths: {
     label: "Crew bunks",
-    eye: [-1.89, 1.33, 2.09],
-    at: [-2.85, 0.99, 0.37],
-    min: [-3.73, 0, 0],
-    max: [-1.91, 1.96, 0.88],
+    eye: [.42,1.40,1.92], at: [-.39,1.02,3.44],
+    min: [-1.24,0,2.84], max: [.60,1.96,3.84],
   },
   galley: {
     label: "Galley",
-    eye: [-1.64, 1.53, 1.3],
-    at: [-0.98, 1.06, 3.16],
-    portrait: { eye: [-1.34, 1.55, 1.24], at: [-.64, 1.16, 3.18] },
-    min: [-2.65, 0, 2.22],
-    max: [0.08, 1.92, 3.5],
+    eye: [2.57,1.53,1.69], at: [3.26,1.13,.32],
+    portrait: { eye: [3.45,1.53,2.15], at: [2.91,1.14,.31] },
+    min: [2.06,0,0], max: [4.09,1.94,.76],
   },
   garden: {
-    label: "Grow rack",
-    eye: [0.48, 1.45, 1.19],
-    at: [1.08, 1.04, 3.14],
-    min: [0.12, 0, 2.83],
-    max: [2.02, 2.04, 3.5],
+    label: "Grow rack & mess",
+    eye: [1.24,1.48,1.71], at: [1.77,1.02,3.46],
+    min: [.67,0,2.78], max: [3.50,2.04,3.84],
   },
   service: {
-    label: "Water & heat",
-    eye: [1.72, 1.47, 1.85],
-    at: [3.86, 1.0, 1.72],
-    min: [2.53, 0, 0],
-    max: [4.21, 1.98, 3.5],
+    label: "Aft vestibule",
+    eye: [3.79,1.46,2.05], at: [4.96,1.08,2.37],
+    portrait: { eye: [3.67,1.46,1.95], at: [5.04,1.08,1.96] },
+    min: [3.63,0,0], max: [5.17,2.09,3.84],
   },
 };
 export type CabinStation = Station;
@@ -67,7 +60,11 @@ export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas
     if (cached) return cached;
     const job = import("./quarters")
       .then(async ({ buildBay }) => {
-        group.add(await buildBay(k, atlas, hasPower));
+        const fittings = await buildBay(k, atlas, hasPower);
+        const placement = fittingPlacement[k];
+        fittings.position.set(placement.x, 0, placement.z);
+        fittings.rotation.y = placement.turn ? Math.PI : 0;
+        group.add(fittings);
         retryAfter.delete(k);
         request();
       })

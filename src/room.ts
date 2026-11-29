@@ -157,7 +157,7 @@ export function buildRoom(
   // The steel shell cuts the daylight to the shape of the portholes.
   scene.traverse((o) => {
     const mesh = o as Mesh;
-    if (!mesh.isMesh || mesh === cabin.view || (mesh.material as MeshStandardMaterial).transparent) return;
+    if (!mesh.isMesh || mesh.userData.backdrop || (mesh.material as MeshStandardMaterial).transparent) return;
     // The desk shadow cameras cover the operator station. The long deck extends past their edges.
     mesh.castShadow = !mesh.userData.deck;
     mesh.receiveShadow = !mesh.userData.deck;

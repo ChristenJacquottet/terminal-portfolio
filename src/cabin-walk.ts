@@ -1,26 +1,31 @@
-// Fixed equipment footprints in metres from the port wall. They apply before a bay streams in.
+// Fixed equipment footprints in metres from the starboard wall. They apply before a bay streams in.
 import type { Vector3 } from "three";
+
+import { noseX, rearX, width } from "./hull-layout";
 
 type Footprint = readonly [number, number, number, number]; // minX, maxX, minZ, maxZ
 const equipment: Footprint[] = [
-  [-4.25, -3.61, 0, 3.5],       // dashboard and engine cover
-  [-3.65, -1.92, 0, .90],       // bunks and ladder
-  [-3.48, -2.69, 1.16, 1.75],   // driver's seat and levers
-  [-3.48, -2.69, 2.18, 2.78],   // navigator's seat
-  [-1.92, -1.07, 0, 1.05],      // chair, cases and plant
-  [-.92, 1.18, 0, 1.00],        // radio bench
-  [1.15, 2.10, 0, .67],         // equipment rack
-  [-2.59, -1.92, 2.28, 3.50],   // folding table and stool
-  [-1.94, .08, 2.78, 3.50],     // galley
-  [.14, 2.02, 2.82, 3.50],      // grow rack
-  [2.54, 3.28, 0, .58],         // heater and batteries
-  [3.46, 4.25, 0, 1.18],        // water tanks
-  [3.76, 4.25, 2.12, 2.60],     // forward lip and buckle of the fuel cradle
-  [3.00, 4.25, 2.42, 3.50],     // wash closet
+  [-2.77,-2.09,.17,3.48],       // engine enclosure and dashboard
+  [-1.97,-1.13,1.32,1.94],      // driver
+  [-1.97,-1.13,2.34,2.97],      // navigator
+  [-1.89,-1.81,0,1.13],         // radio room jamb
+  [-1.40,-1.32,2.94,3.84],      // sleeping compartment bulkhead
+  [-1.25,.56,2.84,3.84],        // berths, boots and ladder
+  [-1.82,-1.07,0,1.05],         // desk chair and cases
+  [-.92,1.18,0,1.00],           // radio bench
+  [1.15,2.10,0,.68],            // compute rack
+  [2.06,4.08,0,.74],            // galley counter
+  [.67,2.58,3.13,3.84],         // nursery
+  [2.67,3.50,2.78,3.84],        // mess table and stool
+  [4.06,4.24,0,1.26],           // wet entrance frame
+  [3.56,3.64,2.64,3.84],
+  [4.14,5.17,.10,1.18],         // heat and water
+  [3.63,4.55,2.70,3.74],        // wash closet
+  [4.61,5.13,2.61,3.79],        // restrained cargo and wet gear
 ];
 const radius = .18;
 export function clearToStand(x: number, z: number) {
-  if (Math.abs(x) > 4.12 - radius || z < radius || z > 3.47 - radius) return false;
+  if (x < noseX(3.70) + radius || x > rearX - radius || z < radius || z > width - radius) return false;
   return !equipment.some(([left, right, near, far]) => {
     const dx = Math.max(left - x, 0, x - right);
     const dz = Math.max(near - z, 0, z - far);
