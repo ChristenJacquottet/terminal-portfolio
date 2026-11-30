@@ -1,0 +1,263 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { hull } from './hull-layout';
+
+type XYZ = [number, number, number];
+type Plate = { title: string; eye: XYZ; at: XYZ; caption: string; kind?: 'eye' | 'outside' | 'plan' | 'side' };
+const plates: Record<string, Plate> = {
+  starboard: {title:'Starboard cutaway',eye:[-7,10,-9],at:[0,2.02,0],
+    caption:'The navigator, radio operator, cook and washroom occupy the starboard side. The angled galley entrance turns into the passage beside the mess.'},
+  port: {title:'Port cutaway',eye:[6,10,9],at:[0,2.02,0],
+    caption:'Six longitudinal berths share the main compartment with a transverse table and three seats. Two more berths sit across the back of the cab.'},
+  section: {title:'Port side section',kind:'side',eye:[.05,3.15,13],at:[.05,2.33,0],
+    caption:'The two sleeping levels, mess seat and aft vestibule share one finished deck above the tracks. Compare the silhouette with the side section in the source gallery.'},
+  plan: {title:'Deck plan',kind:'plan',eye:[.08,18,.001],at:[.08,2.05,0],
+    caption:'Bow left, starboard above. A single doorway and step connect the cab to the passage. The older plan records this step as item 14.'},
+  cab: {title:'Cab doorway',kind:'eye',eye:[-1.59,1.58,-.53],at:[-3.57,.98,.06],
+    caption:'From the cab threshold the driver sits to port at the steering clutches. The navigator works across the engine at a dedicated chart table.'},
+  driver: {title:'Driver at the controls',kind:'eye',eye:[-2.85,1.22,1.42],at:[-3.54,.86,1.37],
+    caption:'The paired steering clutches, round gauges and pedals belong to the port seat. The three service lids are inboard under the centre windshields.'},
+  door: {title:'Forward port door',kind:'eye',eye:[-2.39,1.51,1.77],at:[-1.72,1.01,.56],
+    caption:'Look along the transverse berths toward the doorway. Change vehicle state to see their footprint and the mounting sockets on the bulkhead.'},
+  navigator: {title:'Navigator looking aft',kind:'eye',eye:[-2.95,1.20,-1.32],at:[-1.51,1.02,.30],
+    caption:'The transverse berth meets the cab partition behind the driver. The doorway beside the navigator opens onto the radio-room end of the passage.'},
+  radio: {title:'Radio room',kind:'eye',eye:[.13,1.55,-.92],at:[-.88,1.02,-1.68],
+    caption:'The receiver, key, log and plotted chart have their own enclosed work surface. A sliding opening connects the operator to the central room.'},
+  mess: {title:'Crew workroom',kind:'eye',eye:[2.19,1.48,-.18],at:[.18,1.02,.92],
+    caption:'Looking forward over the expedition table, six berths extend lengthwise toward the cab partition. The two transverse cab berths are on the other side of that wall.'},
+  cook: {title:'Galley',kind:'eye',eye:[1.93,1.52,-.69],at:[1.05,.91,-1.63],
+    caption:'The range, draining board and basin follow the outer liner. The kettle sits on the grate and the hand pump rises beside the sink.'},
+  bath: {title:'Washroom',kind:'eye',eye:[3.06,1.54,-.875],at:[3.53,.75,-1.63],
+    caption:'The washbasin and shower share the starboard rear compartment with the WC. The water lines follow the outer wall.'},
+  utility: {title:'Utility and drying room',kind:'eye',eye:[2.55,1.53,-.19],at:[3.85,1,.26],
+    caption:'The utility room sits between the mess, washroom and vestibule. Damp outerwear hangs on the stern drying rack.'},
+  entry: {title:'Wet vestibule',kind:'eye',eye:[2.63,1.54,1.47],at:[3.95,.96,1.38],
+    caption:'The vestibule gives the crew a place to change at the cold end of the hull before crossing into the main cabin.'},
+  exterior: {title:'Complete exterior',kind:'outside',eye:[-8,5,9],at:[0,2.1,0],
+    caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'}
+};
+
+const canvas=document.querySelector('canvas')!;
+const select=document.querySelector<HTMLSelectElement>('#view')!;
+const state=document.querySelector<HTMLSelectElement>('#state')!;
+const walls=document.querySelector<HTMLSelectElement>('#walls')!;
+const status=document.querySelector<HTMLElement>('#load-status')!;
+const params=new URLSearchParams(location.search);
+for(const [key,value] of Object.entries(plates)) select.add(new Option(value.title,key));
+select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
+state.value=params.get('state')==='stripped'?'stripped':'expedition';
+walls.value=params.get('walls')==='cut'?'cut':'full';
+const scene=new T.Scene();
+const bg=new T.Color('#d7dbd2');
+scene.background=bg;
+const ortho=new T.OrthographicCamera(-6,6,4,-4,.05,90);
+const eye=new T.PerspectiveCamera(72,1,.03,80);
+let renderer:T.WebGLRenderer;
+try {renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});}
+catch (error) {status.textContent='This 3D view requires WebGL 2. Enable hardware acceleration and reload.';throw error;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
+renderer.localClippingEnabled=true;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false;
+renderer.toneMapping=T.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.07;
+const pmrem=new T.PMREMGenerator(renderer);
+const studio=new RoomEnvironment();
+const environment=pmrem.fromScene(studio,.04);
+scene.environment=environment.texture;
+scene.environmentIntensity=.38;
+studio.dispose();pmrem.dispose();
+scene.add(new T.HemisphereLight(0xfff5d9,0xb5b4a6,1.85));
+const sun=new T.DirectionalLight(0xfff2d9,2.65);
+sun.position.set(-4,10,-5);
+sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.1,far:26});
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.015;sun.shadow.bias=-.0004;
+scene.add(sun);
+const ground=new T.Mesh(new T.PlaneGeometry(70,70),new T.MeshStandardMaterial({color:bg,roughness:.98}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.position.y=-.025;scene.add(ground);
+const controls=new OrbitControls(ortho,canvas);
+controls.enableDamping=false;controls.minZoom=.65;controls.maxZoom=9;
+controls.maxPolarAngle=Math.PI*.49;controls.zoomToCursor=true;
+let outside:T.Group|undefined, inside:T.Group|undefined, ready=false, scheduled=false;
+let active:Plate=plates[select.value];
+const originalMats=new Map<T.Material,Map<string,T.MeshStandardMaterial>>();
+const cutHull=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.52);
+const cutNear=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.16);
+const cutFrames=new T.Plane(new T.Vector3(0,-1,0),hull.deck+1.29);
+let orientation='';
+let panorama:T.Texture|undefined;
+function requestDraw(){
+  if(scheduled)return;
+  scheduled=true;
+  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);});
+}
+function clipping(){
+  if(!inside||!outside)return;
+  const interior=active.kind==='eye', closed=active.kind==='outside', plan=active.kind==='plan';
+  const v=ortho.position.clone().sub(controls.target);
+  const end = Math.abs(v.x)>Math.abs(v.z)*.32 ? (v.x<0?'nose':'stern') : '';
+  const side = Math.abs(v.z)>Math.abs(v.x)*.32 ? (v.z>0?'side-port':'side-starboard') : '';
+  const key=[select.value,state.value,walls.value,end,side].join('/');
+  if(orientation===key)return;
+  orientation=key;
+  inside.visible=!closed;
+  outside.visible=!interior;
+  ground.visible=!interior;
+  outside.traverse(o=>{
+    if(o instanceof T.Mesh) {
+      const m=o.material as T.MeshStandardMaterial;
+      m.clippingPlanes=closed?null:[cutHull];m.clipShadows=true;
+    }
+  });
+  inside.traverse(o=>{
+    if(!(o instanceof T.Mesh))return;
+    const room=o.name.split('__')[0];
+    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||state.value==='expedition');
+    const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
+      !plan && (room===side||room===end) ? cutNear : undefined;
+    (o.material as T.MeshStandardMaterial).clippingPlanes=plane?[plane]:null;
+  });
+  renderer.shadowMap.needsUpdate=true;
+}
+function size(){
+  const {width,height}=canvas.getBoundingClientRect();
+  renderer.setSize(width,height,false);
+  const aspect=width/height;
+  // Fit the registered envelope, including the tracks. An oblique elevation can
+  // project more vertical distance than the height of the vehicle itself.
+  const dir=new T.Vector3(...active.eye).sub(new T.Vector3(...active.at)).normalize();
+  const right=new T.Vector3(0,1,0).cross(dir).normalize(), up=dir.clone().cross(right);
+  const projected=(axis:T.Vector3)=>Math.abs(axis.x)*8.5+Math.abs(axis.y)*(active.kind==='outside'?5.5:4.16)+Math.abs(axis.z)*4.12;
+  const span=1.09*Math.max(projected(up),projected(right)/aspect);
+  ortho.left=-span*aspect/2;ortho.right=-ortho.left;ortho.top=span/2;ortho.bottom=-ortho.top;
+  ortho.updateProjectionMatrix();eye.aspect=aspect;eye.updateProjectionMatrix();requestDraw();
+}
+function choose(){
+  active=plates[select.value];
+  const interior=active.kind==='eye';
+  document.querySelector<HTMLElement>('#walls-control')!.hidden=interior||active.kind==='outside';
+  controls.enabled=!interior;
+  controls.enableRotate=active.kind!=='plan';controls.enablePan=!interior;
+  if(interior){
+    const offset=new T.Vector3(0,hull.deck,0);
+    eye.position.fromArray(active.eye).add(offset);
+    eye.lookAt(new T.Vector3(...active.at).add(offset));eye.rotation.reorder('YXZ');
+  }else{
+    ortho.up.set(0,1,0);
+    ortho.zoom=1;ortho.position.fromArray(active.eye);
+    controls.target.fromArray(active.at);controls.update();
+  }
+  document.querySelector('#view-title')!.textContent=active.title;
+  document.querySelector('#view-number')!.textContent=String(Object.keys(plates).indexOf(select.value)+1).padStart(2,'0');
+  document.querySelector('#caption')!.textContent=active.caption;
+  document.querySelector('#gestures')!.textContent=interior?'Drag or use arrow keys to look around':'Drag to orbit · scroll or pinch to zoom';
+  if(active.kind==='plan')document.querySelector('#gestures')!.textContent='Scroll or pinch to inspect the plan';
+  scene.background=interior?(panorama??new T.Color('#c5d6d8')):bg;
+  renderer.toneMappingExposure=interior?1.16:1.03;
+  orientation='';clipping();size();syncLink();
+}
+function syncLink(){
+  const url=new URL(location.href);url.searchParams.set('view',select.value);
+  url.searchParams.set('state',state.value);
+  if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
+  history.replaceState(null,'',url);
+}
+controls.addEventListener('change',()=>{clipping();requestDraw();});
+select.addEventListener('change',choose);
+state.addEventListener('change',()=>{clipping();syncLink();requestDraw();});
+walls.addEventListener('change',()=>{clipping();syncLink();requestDraw();});
+document.querySelector('#reset')!.addEventListener('click',choose);
+let pointer:number|undefined,previousX=0,previousY=0;
+function look(dx:number,dy:number){
+  eye.rotation.y-=dx*.0045;eye.rotation.x=T.MathUtils.clamp(eye.rotation.x-dy*.0045,-1.45,1.45);
+  requestDraw();
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(active.kind!=='eye'||pointer!==undefined)return;
+  pointer=e.pointerId;previousX=e.clientX;previousY=e.clientY;canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(pointer!==e.pointerId)return;
+  look(e.clientX-previousX,e.clientY-previousY);previousX=e.clientX;previousY=e.clientY;
+});
+canvas.addEventListener('lostpointercapture',()=>{pointer=undefined;});
+canvas.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();
+  const x=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft');
+  const y=Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp');
+  if(active.kind==='eye')look(x*18,y*18);
+  else {
+    const sphere=new T.Spherical().setFromVector3(ortho.position.clone().sub(controls.target));
+    if(active.kind!=='plan'){sphere.theta+=x*.1;sphere.phi=T.MathUtils.clamp(sphere.phi+y*.08,.025,Math.PI*.49);}
+    else ortho.zoom=T.MathUtils.clamp(ortho.zoom*(1-y*.12),.65,9);
+    ortho.position.setFromSpherical(sphere).add(controls.target);ortho.updateProjectionMatrix();controls.update();requestDraw();
+  }
+});
+new ResizeObserver(size).observe(canvas);
+choose();
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function swatches(){
+  const image=await new T.ImageLoader().loadAsync('/textures/half/cabin-surfaces.webp');
+  const half=image.width/2;
+  const tiles:Record<string,T.Texture>={};
+  for(const [finish,col,row] of [['paint',0,0],['textile',1,0],['coverlet',1,0],['timber',0,1],['hide',1,1]] as const){
+    const tile=document.createElement('canvas');tile.width=tile.height=256;
+    const ctx=tile.getContext('2d')!;
+    ctx.drawImage(image,col*half+4,row*half+4,half-8,half-8,0,0,256,256);
+    if(finish==='coverlet'){
+      // Two-tone stepped woven motif; the yarn texture below carries across the folds.
+      ctx.lineWidth=2.3;ctx.strokeStyle='rgba(81,59,45,.77)';
+      for(let y=-32;y<=256;y+=32)for(let x=-32;x<=256;x+=32){
+        const left=x+((y/32)%2)*16;
+        ctx.beginPath();ctx.moveTo(left,y+12);ctx.lineTo(left+8,y+12);
+        ctx.lineTo(left+8,y+4);ctx.lineTo(left+24,y+4);ctx.lineTo(left+24,y+20);
+        ctx.lineTo(left+16,y+20);ctx.lineTo(left+16,y+12);ctx.stroke();
+      }
+    }
+    const map=new T.CanvasTexture(tile);map.wrapS=map.wrapT=T.RepeatWrapping;
+    map.repeat.setScalar(10/.42);map.offset.setScalar(-5/.42);
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    tiles[finish]=map;
+  }
+  return tiles;
+}
+async function load(){
+  const [body,rooms,tiles,sky]=await Promise.all([loader.loadAsync('/models/kharkovchanka.glb'),
+    loader.loadAsync('/models/expedition-period.glb'),swatches().catch(()=>({} as Record<string,T.Texture>)),
+    new T.TextureLoader().loadAsync('/textures/half/traverse-dusk.webp').catch(()=>undefined)]);
+  if(sky){sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;panorama=sky;}
+  outside=body.scene;outside.rotation.y=-Math.PI/2;
+  const box=new T.Box3().setFromObject(outside,true);
+  outside.scale.setScalar(hull.length/(box.max.x-box.min.x));
+  box.setFromObject(outside,true);
+  const center=box.getCenter(new T.Vector3());
+  outside.position.set(-center.x,-box.min.y,-center.z);
+  outside.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+  inside=rooms.scene;inside.position.y=hull.deck;
+  inside.traverse(o=>{
+    if(!(o instanceof T.Mesh))return;
+    const source=o.material as T.MeshStandardMaterial, room=o.name.split('__')[0];
+    let rooms=originalMats.get(source);if(!rooms){rooms=new Map();originalMats.set(source,rooms);}
+    let mat=rooms.get(room);
+    if(!mat){
+      mat=source.clone();mat.clipShadows=true;mat.side=T.DoubleSide;
+      const surface=tiles[source.name];
+      if(surface){
+        mat.map=surface;mat.bumpMap=surface;
+        mat.bumpScale=source.name==='textile'?.0017:.0008;
+      }
+      rooms.set(room,mat);
+    }
+    o.material=mat;o.castShadow=true;o.receiveShadow=true;
+  });
+  scene.add(outside,inside);ready=true;status.hidden=true;choose();requestDraw();
+}
+load().catch(error=>{status.hidden=false;status.textContent='The vehicle could not load. Reload to try again.';console.error(error);});
+canvas.addEventListener('webglcontextrestored',()=>{if(ready){renderer.shadowMap.needsUpdate=true;requestDraw();}});

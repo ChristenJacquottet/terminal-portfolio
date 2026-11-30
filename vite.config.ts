@@ -43,5 +43,9 @@ export default defineConfig({
   plugins: [layoutWriter()],
   // The desk chunk is mostly three.js. It never blocks the terminal: it's prefetched at low priority
   // after the page loads and only runs on `exit`, so its size is a budget, not a warning.
-  build: { chunkSizeWarningLimit: 900 },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rollupOptions: { input: { terminal: fileURLToPath(new URL('./index.html', import.meta.url)),
+      period: fileURLToPath(new URL('./period.html', import.meta.url)) } },
+  },
 });

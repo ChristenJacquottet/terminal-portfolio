@@ -6,6 +6,8 @@ The Apple II is the radio operator’s terminal aboard a recommissioned Kharkivc
 
 [Follow the build from the original desk to the ice outside.](visual-history.md)
 
+To see the expedition vehicle the crew inherited, choose **Expedition cutaway** from the exterior orbit. Choose **Forward port door** and switch **Vehicle state** to see how removing the two cab berths changes the space behind the driver. [Period reconstruction and comparison plates](visual-history.md#expedition-interior-before-the-refit)
+
 ## What happened to the world
 
 Relay Six lost a meter. A dispatch system inferred that everyone had left, reassigned its fuel, and made that decision look increasingly reasonable with every subsequent week of missing data. The people aboard No. 23 can still use that system to draft a crossing. Someone walks the flags before the driver trusts the route. Someone has to hear a voice before the operator closes an entry.

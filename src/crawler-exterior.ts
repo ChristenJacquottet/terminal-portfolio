@@ -154,7 +154,7 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
   dialog.className = "crawler-exterior";
   dialog.setAttribute("aria-label", "Kharkovchanka exterior");
   dialog.innerHTML = `<div class="crawler-orbit" tabindex="0" aria-label="Rotate the exterior using the arrow keys, or drag. Use plus or minus to zoom."></div>
-    <p class="crawler-credit"><a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3" target="_blank" rel="noreferrer">Kharkovchanka by Snupp</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
+    <p class="crawler-credit"><a href="/period.html" target="_blank" rel="noopener">Expedition cutaway</a> · <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3" target="_blank" rel="noreferrer">Kharkovchanka by Snupp</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
     <div class="crawler-bar"><span role="status"></span><button type="button" hidden>Retry</button><button type="button">Back inside</button></div>`;
   document.body.append(dialog);
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;

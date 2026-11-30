@@ -275,3 +275,17 @@ Cold local production builds at DPR 1. Each pair compares the preceding draft wi
 The bunks and garden carry the largest increases. Their views can include the dining furniture, both crop tiers and the adjacent work area. Each plant species shares one instanced mesh. Loaded bays now use their fitted bounds for culling, and small printed labels use smaller textures. The new mess mesh streams with the garden.
 
 Desktop and emulated touch completed all five shortcuts, walking, picking the hatch, exterior orbit and return to the saved position and orientation. The exchange docket opened from the aisle. Cassette insertion and ejection, standby power, and night lighting also passed. A flood test of the 0.18 m player radius found connected walking routes to both sides of the galley rail, the shower, the workshop and the inner boarding threshold. Laptop and physical phone frame times remain unmeasured.
+
+## Expedition interior before the refit
+
+![Opposite views of the Blender reconstruction show the engine enclosure, transverse berths, mess, radio room and aft service partitions inside the painted hull.](progression/16-expedition-cutaways.jpg)
+
+The driver and navigator sit on opposite sides of the diesel enclosure. The two cab berths run across the vehicle behind them. Through the partition door, six main berths share a compartment with the mess table. The radio operator has a separate work surface. Farther aft, the galley, washroom, drying space and entrance vestibule each have a threshold. Both forward side doors line up with the seats. The viewer offers two cutaways, a deck plan, a side section, the exterior and ten interior viewpoints.
+
+![Same camera at the forward port door with two berths fitted and after removal. The seats, engine case and bulkhead stay in place.](progression/16-forward-cab.jpg)
+
+Choose **Forward port door**, then switch between **Expedition fit** and **Cab berths removed**. Four mounting sockets mark the crew’s first alteration. Zakharov’s contemporary drawing establishes the room order. Engage Studios’ later reconstructions guide the furniture and section heights. The Engage side elevation shows five circular windows on the visible flank. The fitted interior follows the four openings on each side of Snupp’s exterior. Exact furniture dimensions, upholstery and paint are inferred. [Reference notes](relay-23-references.md#period-reconstruction)
+
+The standalone viewer loads a 1,281,420-byte interior and the existing 863,852-byte exterior. The interior contains 75,950 triangles in 48 mesh batches. The sampled cutaway frame submitted 95 draw calls and 238,810 triangles including the exterior and shadow pass. In a cold production run, the terminal requested neither the period entry module nor its interior model. Desktop (1280 × 840) and emulated touch (390 × 844) covered all views, berth switching, camera input and partition height. The exterior link opens the study in a separate tab and the original cabin remains accessible. Physical-device frame times are unmeasured.
+
+Rebuild the model with Blender and the repository’s npm dependencies installed: `blender -b --python-exit-code 1 --python scripts/build-period.py`. [Blender source](../scripts/build-period.py)
