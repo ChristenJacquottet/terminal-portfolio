@@ -520,3 +520,30 @@ These are production Chromium measurements at 1240 × 800 and 390 × 844 with to
 The shared port-bay and forward structural GLBs grew by 15,360 and 4,288 bytes respectively to split removable pieces. Near the workbench, full-size receiver and vise maps retain their original material response. The disassembled motor, boards, tools and bins use a shared 89,408-byte GLB and two draws. The desktop hero views exceed the earlier 350 KiB trial target. Phones, distant surfaces and the wide cutaway use reduced textures. The separate terminal, opening desk and playable garden requested no refit assets in the smoke test.
 
 Twelve camera pairs passed at both viewport sizes. A blocked glove download kept the original gloves on the rail, and returning to the refit retried the asset. A sweep against the packed triangles cleared the 0.80 m midship path, the 0.52 m aft and washroom paths, the washroom door through 65°, and all three cargo withdrawal envelopes. The serving ledge moved 420 mm forward during that check, leaving 71 mm beyond the required route radius at its closest approach. All 37 GLB variants passed glTF validation with zero errors. The validator reports renderer-generated tangent space for 34 material primitives across the two tiers.
+
+## Tools and provisions
+
+![Five matched views of the bench, toolbox, galley counter, provision rack and boarding rail](progression/31-tools-and-rations.jpg)
+
+The socket chest opens toward the aisle on the shelf below the vise. Its sockets, ratchet and conversion chart can be seen from a crouch. A lit gooseneck lens sits over the clipped circuit board. The tool board reuses the desk’s pliers and screwdrivers, with a row of metric spanners and a bit rail alongside them.
+
+The galley rack moved 175 mm toward the entrance. Its nearest bracket clears the sink counter by 79.5 mm. Four restrained shelves carry tins and dry goods, with the printed wraps, seams and lids visible from the sink. The copper kettle, handled board, enamel cup and used sponge give the counter four different surface finishes. A secured orange signal pistol occupies the open space above the boarding tools. [Artists, licenses and Blender sources](../public/models/realism/CREDITS.md)
+
+| Cold view | Change in encoded transfer | Color-pass draws | Triangles | Change in 2D texture storage |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop · Tool board | +457.1 KiB | 137 → 146 | 159,453 → 176,351 | +21.67 MiB |
+| Desktop · Socket chest | +457.1 KiB | 133 → 134 | 153,088 → 164,731 | +5.67 MiB |
+| Desktop · Drainboard | +173.5 KiB | 107 → 109 | 100,505 → 101,383 | +5.54 MiB |
+| Desktop · Provision rack | +74.7 KiB | 93 → 97 | 86,949 → 85,865 | +0.37 MiB |
+| Desktop · Boarding rail | +65.9 KiB | 744 → 141 | 641,190 → 146,235 | -265.16 MiB |
+| Desktop · Full cutaway | +354.3 KiB | 892 → 916 | 956,496 → 992,326 | +4.04 MiB |
+| Phone · Tool board | +252.0 KiB | 118 → 126 | 143,650 → 161,505 | +3.17 MiB |
+| Phone · Socket chest | +252.0 KiB | 109 → 110 | 125,014 → 140,570 | +2.17 MiB |
+| Phone · Drainboard | +74.7 KiB | 42 → 44 | 62,523 → 59,092 | +0.87 MiB |
+| Phone · Provision rack | +74.7 KiB | 65 → 67 | 74,543 → 72,624 | +0.37 MiB |
+| Phone · Boarding rail | +65.9 KiB | 152 → 123 | 184,671 → 133,754 | -88.90 MiB |
+| Phone · Full cutaway | +354.3 KiB | 892 → 916 | 956,496 → 992,326 | +4.04 MiB |
+
+Measured on the tailnet production preview with fresh Chromium contexts at 1280 × 850 and 390 × 844 with touch emulation. Each pair uses the same camera position, orientation and viewport. Transfer includes page resources through settled streaming. Texture storage estimates RGBA8 allocations and mipmaps. The bench tier carries scanned surfaces on the hand tools and the toolbox. The shelf and lamp are local geometry and the light casts no shadow. The boarding rail camera also benefits from skipping the opaque desk assembly behind its partition. Hardware frame rates on the owner’s laptop and phone remain unmeasured.
+
+Blocked-download tests retained the earlier tools and cookware, then restored the new ones on retry. Switching finishes returned the original rack to its measured location. Sweeps against the assembled meshes covered the 0.80 m midship and 0.52 m aft paths, the washroom doorway and its 65° swing, and all three cargo withdrawal envelopes. The terminal-to-desk and playable garden smoke tests requested no refit assets.

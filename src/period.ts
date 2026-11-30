@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hull } from './hull-layout';
-import { salvageFittings } from './period-salvage';
+import { pantryShift, salvageFittings } from './period-salvage';
 import { realismSurfaces } from './period-realism';
 import { installSpotSharing, readCoordinates } from './period-share';
 
@@ -12,6 +12,8 @@ document.querySelector<HTMLAnchorElement>('#loadout-gallery')!.href =
   new URL('../docs/progression/29-six-month-loadout.jpg',import.meta.url).href;
 document.querySelector<HTMLAnchorElement>('#repair-gallery')!.href =
   new URL('../docs/progression/30-salvage-robotics.jpg',import.meta.url).href;
+document.querySelector<HTMLAnchorElement>('#shop-gallery')!.href =
+  new URL('../docs/progression/31-tools-and-rations.jpg',import.meta.url).href;
 
 type XYZ = [number, number, number];
 type Plate = { title: string; eye: XYZ; at: XYZ; caption: string; fov?:number; kind?: 'eye' | 'outside' | 'plan' | 'side' };
@@ -123,6 +125,12 @@ Object.assign(plates,{
   benchpath:{title:'Deck beside the repair bench',kind:'eye',eye:[-.86,1.28,.03],at:[-.22,.28,.78],caption:'Look down beside the vise at the catch tray and the stains on the deck.'},
   coatpeg:{title:'The coat on the jamb',kind:'eye',eye:[3.10,1.45,1.47],at:[3.83,1.30,.84],caption:'The jacket hangs by its collar tape beside the inner door.'},
 });
+Object.assign(plates,{
+  toolwall:{title:'At the electronics tool board',kind:'eye',fov:61,eye:[-.55,1.38,.67],at:[.19,1.15,.72],caption:'The bench light bends over the clamped circuit board. The pliers and spanners hang within reach above the receiver.'},
+  toolchest:{title:'Under the repair bench',kind:'eye',fov:62,eye:[-.74,.61,.45],at:[.025,.41,.77],caption:'The cantilever chest opens toward the aisle so a socket can be picked out without lifting the box.'},
+  larder:{title:'Galley rack beside the sink',kind:'eye',fov:69,eye:[1.44,1.37,-1.21],at:[2.24,1.04,-1.03],caption:'The provision rack stands clear of the sink cupboard. Retaining rails keep tins on the narrow shelves.'},
+  signalrail:{title:'Vestibule equipment rail',kind:'eye',fov:63,eye:[3.37,1.51,1.38],at:[2.43,1.37,1.37],caption:'The boarding tools and signal gear hang above the tied-down cases.'},
+});
 const repairCaptions: Record<string,string> = {
   benchrepair: 'The radio lid is off. Its loose lead trails across three salvaged boards beside the vise.',
   supper: 'A blackened skillet shares the range with the old kettle. The towel and scrubber hang above the sink.',
@@ -202,6 +210,13 @@ let orientation='';
 let panorama:T.Texture|undefined;
 let updateSalvage:ReturnType<typeof salvageFittings>|undefined;
 let shopSurfaces:ReturnType<typeof realismSurfaces>|undefined;
+let galleyReady=false;
+const rackOrigins=new WeakMap<T.Mesh,number>();
+function placeGalleyRack(mesh:T.Mesh,refitted:boolean){
+  const original=rackOrigins.get(mesh)??mesh.position.z;
+  rackOrigins.set(mesh,original);
+  mesh.position.z=original+(refitted?pantryShift:0);
+}
 function requestDraw(){
   if(scheduled)return;
   scheduled=true;
@@ -317,7 +332,7 @@ function requestWeather(){
     weatherCabin(roots,conversion,Math.min(4,renderer.capabilities.getMaxAnisotropy()))
   ).then(apply=>{
     weather=apply;
-    conversion.children.filter(o=>o.name.startsWith('Salvaged stores-')).forEach(o=>weather!.dress(o));
+    conversion.children.filter(o=>o.name.startsWith('Salvaged stores-')||o.name==='Refit signal-kit').forEach(o=>weather!.dress(o));
     orientation='';clipping();requestDraw();
   }).catch(error=>{
     weatherJob=undefined;
@@ -341,6 +356,7 @@ function clipping(){
   orientation=key;
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
   const weathered=testing && state.value==='port-bay' && hasWeathering();
+  const refitKitchen=weathered && repairs.value==='workshop' && galleyReady;
   if(weathered&&!weather)requestWeather();
   shopSurfaces?.restore();
   const six=weathered && hasWinter();
@@ -350,12 +366,13 @@ function clipping(){
   if(fitGroup) {
     fitGroup.visible=testing&&!closed;
     // At these fixed eye positions the aft partitions fully occlude the desk.
-    if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && ['entry','staging','wetload','bootbench','wetfloor','coatpeg'].includes(select.value));
+    if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && ['entry','staging','wetload','signalrail','bootbench','wetfloor','coatpeg'].includes(select.value));
     fitGroup.traverse(o=>{
       if(o instanceof T.Mesh && o.name.startsWith('six-mounts__'))o.visible=six;
       if(o instanceof T.Mesh && o.name.startsWith('before-'))o.visible=repairs.value==='before';
       if(o instanceof T.Mesh && o.name.startsWith('repair-')){
         o.visible=repairs.value!=='before';
+        if(o.name.startsWith('repair-galley-rack__')||o.name.startsWith('repair-proxy-ration__'))placeGalleyRack(o,refitKitchen);
         if(o.name.startsWith('repair-flat-oil__'))o.visible=repairs.value==='bare'||weathered&&!weather;
         if(o.name.startsWith('repair-port__')||o.name.startsWith('repair-starboard__'))
           o.material.clippingPlanes=!interior&&!plan&&o.name.startsWith(side.replace('side-','repair-')+'__')?[cutNear]:null;
@@ -381,7 +398,11 @@ function clipping(){
     const room=o.name.split('__')[0];
     const bareCab=state.value==='stripped'||testing&&forwardDesk();
     const portReplacement=state.value==='port-bay'&&['berths','utility','vestibule','survey-chart','mess-tea','wash-pipes'].includes(room);
-    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(testing && (room==='radio'||room==='partitions'||portReplacement||room==='galley'&&state.value==='radio-fit'));
+    const periodCookware=room==='galley-kettle'||room==='galley-canisters'||o.name==='galley-rack__paint';
+    const periodGalley=room==='galley'||room==='galley-rack'||periodCookware;
+    if(room==='galley-rack')placeGalleyRack(o,refitKitchen);
+    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(refitKitchen&&periodCookware)
+      && !(testing && (room==='radio'||room==='partitions'||portReplacement||periodGalley&&state.value==='radio-fit'));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
     (o.material as T.MeshStandardMaterial).clippingPlanes=plane?[plane]:null;
@@ -615,7 +636,10 @@ function loadStructure(key:TrialState){
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
         scene.add(portGrow(plants.scene));
         updateSalvage=salvageFittings(scene,loader,()=>{renderer.shadowMap.needsUpdate=true;requestDraw();},
-          root=>weather?.dress(root),()=>structures.get('forward-radio'));
+          root=>weather?.dress(root),()=>structures.get('forward-radio'),()=>{
+            if(galleyReady)return;
+            galleyReady=true;orientation='';clipping();
+          });
       }
       structures.set(key,scene);return scene;
     }).catch(err=>{structureJobs.delete(key);throw err;});

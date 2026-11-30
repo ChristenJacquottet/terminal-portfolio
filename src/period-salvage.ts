@@ -1,9 +1,11 @@
-import { Camera, Frustum, Group, Matrix4, Mesh, Sphere, Vector3 } from 'three';
+import { Camera, Frustum, Group, Matrix4, Mesh, Sphere, SpotLight, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gearFittings } from './period-gear';
 import { stowageFittings } from './period-stowage';
 
 import { inSight, setSightlineCamera } from './period-sightlines';
+
+export const pantryShift=.175; // deck z, towards the galley entrance
 
 // Bounds in cabin deck metres, including the handles. The files are already
 // fitted in Blender, so the downloaded shapes and their fallback mounts coincide.
@@ -60,7 +62,8 @@ const sixMonthFittings=[
   ['stores-mess',1.116,.19,.82,.55], ['stores-wash',3.925,.18,-1.76,.17],
 ] as const;
 const shopFittings=[
-  ['robotics',-.04,.96,.70,.57], ['galley-kit',1.35,.95,-1.12,1.32],
+  ['robotics',-.03,.83,.70,.80], ['galley-kit',1.35,1.02,-1.12,1.49],
+  ['signal-kit',2.451,1.70,1.395,.19],
   ['utility-gloves',3.86,1.49,.39,.21], ['utility-batteries',3.89,.54,-.16,.54],
   ['cot-sleeping-bag',-1.88,.69,.98,.97],
 ] as const;
@@ -70,7 +73,7 @@ const replaced:Record<string,string>={'utility-gloves':'core-proxy-gloves','util
   'cot-sleeping-bag':'repair-proxy-sleeping-bag','galley-kit':'galley-folded'};
 
 export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void,
-  forward:()=>Group|undefined) {
+  forward:()=>Group|undefined, onGalleyReady:()=>void) {
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
   const eyeLocal = new Vector3(), projected = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
@@ -82,7 +85,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       if (o instanceof Mesh && [`proxy-${proxy}`,`repair-proxy-${proxy}`,`six-proxy-${proxy}`,replaced[key]].includes(o.name.split('__')[0])) proxies.push(o);
     });
     const shop=shopFittings.some(([name])=>name===key);
-    return {key,six,shop,center:new Vector3(x,y,z),radius,proxies,
+    return {key,six,shop,center:new Vector3(x,y,z),z,radius,proxies,
       models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
   });
   return (camera:Camera, scavenged:boolean, winter:boolean, repairs:boolean, interior:boolean, realism:boolean)=>{
@@ -94,7 +97,9 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     parent.updateWorldMatrix(true,false);
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     parent.worldToLocal(eyeLocal.copy(camera.position));
+    const rackOffset=realism && galley.models.size?pantryShift:0;
     for (const slot of slots) {
+      if(slot.key==='ration')slot.center.z=slot.z+rackOffset;
       const enabled=slot.shop?realism:slot.six?winter:scavenged;
       const rich=realism && (slot.shop || sourceFinish.has(slot.key));
       const batch=slot.key.startsWith('stores-');
@@ -103,7 +108,8 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       const peripheral=Math.abs(projected.x)>.85 || Math.abs(projected.y)>1.1;
       const acrossVestibule=slot.key==='jacket' && eyeLocal.z<.71;
       const reduced=folder.endsWith('/half') || overview || interior && (peripheral || acrossVestibule || eyeLocal.distanceTo(slot.center)>1.85);
-      const tier=rich ? (reduced&&slot.key!=='robotics'?'realism/half':'realism') : batch?'salvage':folder;
+      const oneSize=slot.key==='signal-kit';
+      const tier=rich ? (reduced&&!oneSize?'realism/half':'realism') : batch?'salvage':folder;
       const model=slot.models.get(tier);
       const fallback=rich?(slot.models.get('realism/half')??slot.models.get('realism')??slot.models.get(folder)):undefined;
       const active=model??fallback;
@@ -111,7 +117,10 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       // jamb. Its enclosing sphere also covers empty space in the next room.
       const behindJamb=slot.key==='stores-airlock' && eyeLocal.x<2.38 && eyeLocal.z>.125;
       const blocked=interior && (behindJamb || behindVestibuleWall(eyeLocal,slot.center,slot.radius) || hiddenUnderTable(eyeLocal,slot.key));
-      for(const cached of slot.models.values())cached.visible=enabled && !blocked && cached===active;
+      for(const cached of slot.models.values()){
+        cached.visible=enabled && !blocked && cached===active;
+        if(slot.key==='ration')cached.position.z=rackOffset;
+      }
       for(const mesh of slot.proxies){
         // The folded fittings belong to the forward structure in every earlier trial.
         mesh.visible=(!blocked || slot.shop) && (!mesh.name.startsWith('repair-') || repairs) && !(enabled && active);
@@ -127,16 +136,23 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       if (slot.pending.has(tier) || model || slot.failed.has(tier))continue;
       slot.pending.add(tier);
       const file=rich && slot.key==='holster'?'cot-holster':slot.key;
-      const directory=slot.key==='robotics'?'realism':tier;
       const path=slot.key==='galley-kit'?
-        `/models/realism/galley${reduced?'-phone':''}.glb`:`/models/${directory}/${file}.glb`;
+        `/models/realism/galley${reduced?'-phone':''}.glb`:`/models/${tier}/${file}.glb`;
       const load=loader.loadAsync(path).then(gltf=>gltf.scene);
       load.then(scene=>{
-        if(batch)dress(scene);
+        if(batch||slot.key==='signal-kit')dress(scene);
+        if(slot.key==='robotics'){
+          const light=new SpotLight(0xffd8af,.18,.56,.98,.72);
+          light.name='Bench task lamp';
+          light.position.set(-.010,1.148,.568);
+          light.target.position.set(.004,1.012,.567);
+          scene.add(light,light.target);
+        }
         scene.name=(rich?'Refit ':'Salvaged ')+slot.key;
         scene.traverse(o=>{if(o instanceof Mesh){o.castShadow=true;o.receiveShadow=true;}});
         scene.visible=false;
         parent.add(scene);slot.models.set(tier,scene);
+        if(slot.key==='galley-kit')onGalleyReady();
         redraw();
       }).catch(error=>{slot.failed.add(tier);console.warn('Unable to load salvage',slot.key,error);})
         .finally(()=>{slot.pending.delete(tier);});

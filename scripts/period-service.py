@@ -1,4 +1,4 @@
-﻿"""Fittings for the first-generation Kharkovchanka living body."""
+"""Fittings for the first-generation Kharkovchanka living body."""
 from math import atan2, cos, sin, pi
 from pathlib import Path
 import runpy
@@ -78,19 +78,21 @@ def build(b, radio_fit=False):
                            (1.02,.56,-1.335)],.014)
     # Use the actual pressings, bail, hooks and cupped spoons from the fitted galley.
     metalwork=runpy.run_path(str(Path(__file__).with_name('build-cabin-metalwork.py')))
+    if not radio_fit:
+        b.category('galley-kettle')
     b.reuse(lambda:metalwork['kettle'](.80,-1.62),lambda x,y,z:(x,y-.301,z))
-    if radio_fit:
-        b.category("fit-shelf")
+    b.category("fit-shelf" if radio_fit else "galley")
     b.reuse(metalwork['hanging_spoons'],lambda x,y,z:(.24-x,y,1.62-z))
     box("Spoon shelf",(.81,1.616,-1.80),(.67,.03,.223),"wood",.005)
     for x in (.535,1.085):
         pipe("Shelf bracket",[(x,1.43,-1.897),(x,1.598,-1.704),(x,1.598,-1.897)],.010)
+    if not radio_fit:
+        b.category('galley-canisters')
     for x in (.64,.78,.92):
         shell("Tin",x,-1.81,[(1.633,.059,.059),(1.64,.061,.061),(1.77,.061,.061),
               (1.776,.063,.063),(1.780,.001,.001)],"enamel")
 
-    if radio_fit:
-        b.category("fit-drainer")
+    b.category("fit-drainer" if radio_fit else "galley")
     box("Drainboard cupboard",(1.47,.41,-1.63),(.43,.77,.47),"paint",.01)
     box("Fluted drainboard",(1.47,.825,-1.63),(.43,.045,.51),"steel",.01)
     for i in range(8):
@@ -123,8 +125,7 @@ def build(b, radio_fit=False):
                            (2.07,1.06,-1.70),(2.05,1.024,-1.685)],.014,"brass")
     rod("Hand pump barrel",(2.16,.71,-1.79),(2.16,.973,-1.79),.034,"brass")
     pipe("Pump lever",[(2.16,.95,-1.79),(2.204,1.008,-1.79),(2.27,.974,-1.79)],.012)
-    if radio_fit:
-        b.category("fit-stores")
+    b.category("fit-stores" if radio_fit else "galley-rack")
     for y in (.43,1.18,1.52):
         box("Aft galley rack",(2.245,y,-1.16),(.195,.027,.61),"wood",.007)
         rod("Rack retaining rail",(2.146,y+.077,-1.45),(2.146,y+.077,-.87),.009,"steel")
@@ -132,8 +133,7 @@ def build(b, radio_fit=False):
         rod("Rack upright",(2.146,.39,z),(2.146,1.61,z),.011,"steel")
     for z in (-1.20,-1.03):
         shell("Provision tin",2.25,z,[(1.195,.06,.06),(1.365,.06,.06),(1.367,.001,.001)],"enamel")
-    if radio_fit:
-        b.category("fit-bottle")
+    b.category("fit-bottle" if radio_fit else "galley")
     shell("Gas bottle",.50,-1.08,[(.02,.087,.087),(.052,.103,.103),(.465,.102,.102),
           (.51,.078,.078),(.534,.028,.028)],"red")
     rod("Bottle valve",(.50,.534,-1.08),(.50,.58,-1.08),.024,"brass")

@@ -80,6 +80,7 @@ def build(b):
     box('Catch tray',(.002,.271,.705),(.458,.021,.86),'trim',.004)
     for x in (-.222,.227):
         box('Folded tray edge',(x,.294,.705),(.009,.049,.86),'paint',.002)
+    b.category('proxy-robotics')
     # A half-empty open tote under the bench holds bushings and spare hose.
     box('Tote bottom',(.015,.293,.751),(.301,.023,.418),'surplus',.004)
     for x in (-.132,.162):
@@ -132,12 +133,14 @@ def build(b):
     for z in (.327,1.119):
         box('Board upright',(.239,1.11,z),(.028,.52,.029),'trim',.002)
     box('Tool board',(.232,1.21,.72),(.023,.34,.85),'endgrain',.005)
+    b.category('proxy-robotics')
     for j in range(3):
         z=.43+j*.12; tip=1.13+j*.012
         rod('Screwdriver shank',(.197,tip-.095,z),(.197,tip+.045,z),.004,'steel',8)
         rod('Salvaged driver handle',(.197,tip+.045,z),(.197,tip+.122,z),.014,
             ('wrap','trim','rubber')[j],10)
         box('Tool retaining clip',(.206,tip+.039,z),(.036,.012,.039),'steel',.002)
+    b.category('workbench')
     box('Cabin bus junction',(.188,1.234,.981),(.057,.123,.184),'paint',.007)
     for z in (.94,1.022):
         rod('Socket shroud',(.162,1.235,z),(.15,1.235,z),.029,'rubber',18)

@@ -1,6 +1,7 @@
-﻿"""Build the deck-relative robotics repair kit. Run blender -b -P scripts/realism-robotics.py."""
+"""Build the deck-relative robotics repair kit. Run blender -b -P scripts/realism-robotics.py."""
 from math import sin, cos, tau
 from pathlib import Path
+import runpy
 from random import Random
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -156,6 +157,12 @@ for i in range(3):
     tube((x,.894,1.099),(x+.012,.892,1.097),.002,'edge',8)
     tube((x,.894,1.099),(x-.003,.894,1.100),.004,'gunmetal',6)
 
+with TemporaryDirectory() as workshop_folder:
+    runpy.run_path(str(ROOT/'scripts/realism-workshop.py'))['build'](globals(),Path(workshop_folder))
+    for image in bpy.data.images:
+        if image.source=='FILE' and not image.packed_file:
+            image.pack()
+
 for family,(vs,fs,colors) in batches.items():
     data=bpy.data.meshes.new(f'Robotics {family}')
     data.from_pydata(vs,[],fs)
@@ -170,13 +177,88 @@ for family,(vs,fs,colors) in batches.items():
     bs=material.node_tree.nodes.get('Principled BSDF')
     bs.inputs['Metallic'].default_value=.58 if family=='metal' else .025
     bs.inputs['Roughness'].default_value=.43 if family=='metal' else .67
+    if family=='glass':
+        bs.inputs['Alpha'].default_value=.18
+        bs.inputs['Roughness'].default_value=.085
+        bs.inputs['Metallic'].default_value=.12
+        bs.inputs['IOR'].default_value=1.50
+        for poly in data.polygons:poly.use_smooth=True
+    if family=='diffuser':
+        bs.inputs['Emission Color'].default_value=(1,.85,.61,1)
+        bs.inputs['Emission Strength'].default_value=1.35
     color=material.node_tree.nodes.new('ShaderNodeVertexColor')
     color.layer_name='Tint'
     material.node_tree.links.new(color.outputs['Color'],bs.inputs['Base Color'])
+    if family=='toolbox':
+        uv=data.uv_layers.new(name='Steel panel metres')
+        for face in data.polygons:
+            axis=max(range(3),key=lambda i:abs(face.normal[i]))
+            u,v=((1,2),(0,2),(0,1))[axis]
+            for loop in face.loop_indices:
+                co=data.vertices[data.loops[loop].vertex_index].co
+                uv.data[loop].uv=(co[u]/.38,co[v]/.38)
+        nodes,links=material.node_tree.nodes,material.node_tree.links
+        def enamel_map(channel):
+            tex=nodes.new('ShaderNodeTexImage')
+            tex.image=bpy.data.images.load(str(ROOT/f'public/textures/cabin-enamel-{channel}.webp'))
+            if channel!='color':tex.image.colorspace_settings.name='Non-Color'
+            return tex
+        albedo=enamel_map('color')
+        links.new(albedo.outputs['Color'],bs.inputs['Base Color'])
+        normal=nodes.new('ShaderNodeNormalMap')
+        normal.inputs['Strength'].default_value=.68
+        links.new(enamel_map('normal').outputs['Color'],normal.inputs['Color'])
+        links.new(normal.outputs['Normal'],bs.inputs['Normal'])
+        response=nodes.new('ShaderNodeSeparateColor')
+        links.new(enamel_map('response').outputs['Color'],response.inputs[0])
+        links.new(response.outputs['Green'],bs.inputs['Roughness'])
+        links.new(response.outputs['Blue'],bs.inputs['Metallic'])
     data.materials.append(material)
 
 OUTPUT.parent.mkdir(exist_ok=True,parents=True)
 with TemporaryDirectory() as work:
     source=Path(work)/'robotics.glb'
     bpy.ops.export_scene.gltf(filepath=str(source),export_animations=False,export_vertex_color='MATERIAL')
-    run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(source),str(OUTPUT),'--level','high'],check=True)
+    # Transfer the actual desktop desk textures byte-for-byte. The half tier
+    # keeps all material channels and uses smaller images for distant views.
+    run(['node','--input-type=module','-e',"""
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
+import {meshopt,simplify,textureCompress,weld} from '@gltf-transform/functions';
+import {MeshoptEncoder,MeshoptSimplifier} from 'meshoptimizer';
+const [src,original,out]=process.argv.slice(1);
+const b=await fs.readFile(original), n=b.readUInt32LE(12), json=JSON.parse(b.subarray(20,20+n));
+const originalImages=new Map(json.images.filter(im=>/^(pliers_|screwdrivers_02_)/.test(im.name)).map(im=>{
+  const view=json.bufferViews[im.bufferView];
+  return [im.name,b.subarray(28+n+view.byteOffset,28+n+view.byteOffset+view.byteLength)];
+}));
+await Promise.all([MeshoptEncoder.ready,MeshoptSimplifier.ready]);
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder});
+for(const half of [false,true]){
+  const doc=await io.read(src);
+  const paint=doc.getRoot().listMaterials().find(m=>m.getName()==='Robotics toolbox');
+  const alb=paint.getBaseColorTexture(), orm=paint.getMetallicRoughnessTexture();
+  const {data:pixels,info}=await sharp(alb.getImage()).removeAlpha().raw().toBuffer({resolveWithObject:true});
+  const finish=await sharp(orm.getImage()).resize(info.width,info.height).removeAlpha().raw().toBuffer();
+  for(let i=0;i<pixels.length;i+=3){
+    const grain=pixels[i]/242, exposed=Math.min(1,finish[i+2]/195);
+    const oxide=[139,79,61], substrate=[169,154,130];
+    for(let c=0;c<3;c++)pixels[i+c]=Math.min(255,grain*(oxide[c]*(1-exposed)+substrate[c]*exposed));
+  }
+  alb.setImage(await sharp(pixels,{raw:info}).png().toBuffer()).setMimeType('image/png');
+  const compress=(slots,dim)=>textureCompress({encoder:sharp,targetFormat:'webp',slots,quality:76,...(dim?{resize:[dim,dim]}:{})});
+  await doc.transform(compress(/baseColorTexture/,half?512:0),compress(/normalTexture|metallicRoughnessTexture/,half?128:0));
+  for(const t of doc.getRoot().listTextures()){
+    const bytes=originalImages.get(t.getName());
+    if(bytes)t.setImage(half?await sharp(bytes).resize(t.getName().includes('baseColor')?256:128).webp({quality:76}).toBuffer():bytes);
+  }
+  if(half)await doc.transform(weld(),simplify({simplifier:MeshoptSimplifier,ratio:.64,error:.0018}));
+  await doc.transform(meshopt({encoder:MeshoptEncoder,level:'high'}));
+  const file=half?path.join(path.dirname(out),'half','robotics.glb'):out;
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  await io.write(file,doc);
+}
+""",str(source),str(ROOT/'public/models/fittings.glb'),str(OUTPUT)],cwd=ROOT,check=True)

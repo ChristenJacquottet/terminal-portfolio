@@ -25,7 +25,11 @@ for name, color, metal in [
     ('ink','#3a372e',0),('patina','#696762',.7),('shine','#b6b6a7',.7),
     ('binding','#62593e',0),('cloth stripe','#547578',0)]:
     b.material(name,color,metal)
-box,rod=b.box,b.rod
+box=b.box
+def rod(name,start,end,radius,material,sides=12):
+    # Small wires occupy a fraction of a pixel at the fixed stations.
+    limit=4 if radius<.001 else 6 if radius<.004 else 8 if radius<.010 else sides
+    b.rod(name,start,end,radius,material,min(sides,limit))
 def wire(name, points, radius, mat):
     for a,c in zip(points,points[1:]):
         rod(name,a,c,radius,mat,10)
@@ -73,7 +77,36 @@ for x,length,kind in [(1.13,.115,'ladle'),(1.30,.091,'turner'),(1.48,.129,'spoon
 b.category('prep')
 # Board bears on fluted pressings at .8565. Leave the drainboard's inboard
 # edge exposed. A short paring knife lies flat, point turned towards the hull.
-box('End grain prep board',(1.402,.868,-1.661),(.218,.023,.253),'wood',.012)
+# Rounded shoulders narrow into a short hand grip at the back. Trace the
+# top annulus explicitly to cut a genuine hanging hole through the timber.
+outline=[(-.091,.125),(.089,.125),(.104,.117),(.109,.101),(.109,-.056),
+    (.103,-.075),(.090,-.083),(.043,-.095),(.038,-.104),(.038,-.127),
+    (.030,-.135),(-.030,-.135),(-.038,-.127),(-.038,-.104),(-.049,-.093),
+    (-.092,-.084),(-.104,-.075),(-.109,-.061),(-.109,.106),(-.105,.117)]
+hole=(0,-.113)
+verts=[]
+for yy, inset in [(.8565,.989),(.859,1),(.8775,1),(.8795,.993)]:
+    for dx,dz in outline:
+        verts.append((1.402+dx*inset,yy,-1.661+dz*inset))
+n=len(outline)
+faces=[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(3) for i in range(n)]
+# Split top and bottom around the hole with Blender tessellation. A simple
+# polygon outline with a hole requires both loops in opposite directions.
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+for yy,row in [(.8565,0),(.8795,3)]:
+    first=len(verts)
+    rim=[(1.402+.010*cos(2*pi*i/24),yy,-1.661+hole[1]+.010*sin(2*pi*i/24)) for i in range(24)]
+    verts.extend(rim)
+    loops=[[Vector((verts[row*n+i][0],verts[row*n+i][2],0)) for i in range(n)],
+           [Vector((x,z,0)) for x,_,z in rim]]
+    ids=list(range(row*n,(row+1)*n))+list(range(first,first+24))
+    for a0,b0,c0 in tessellate_polygon(loops):
+        faces.append(tuple(ids[i] for i in ((a0,b0,c0) if row==3 else (c0,b0,a0))))
+for i in range(24):
+    j=(i+1)%24
+    faces.append((4*n+i,4*n+j,4*n+24+j,4*n+24+i))
+b.mesh('Shouldered maple cutting board',verts,faces,'wood')
 rng=Random(725)
 for i in range(28):
     x=1.312+rng.random()*.14
@@ -124,8 +157,8 @@ pressing(b,'Used dish sponge',[(x,y,z,.078,.051,.009),(x,y+.006,z,.089,.056,.008
     (x-.001,y+.018,z,.087,.053,.010)],'sponge foam')
 pressing(b,'Worn scouring face',[(x-.001,y+.017,z,.087,.054,.009),
     (x-.002,y+.022,z+.001,.086,.053,.010)],'green scourer')
-for j in range(33):
-    xx=x+rng.uniform(-.034,.034)
+for j in range(94):
+    xx=x+rng.uniform(-.037,.037)
     zz=z+rng.uniform(-.018,.018)
     b.mesh('Abrasive fibre',[(xx,y+.0224,zz),(xx+.002,y+.0225,zz+.001),
            (xx+.006,y+.0224,zz-.003)],[(0,1,2)],'scars')
@@ -134,6 +167,23 @@ for j in range(11):
     hh=y+rng.uniform(.007,.015)
     rod('Sponge cell',(xx,hh,z+.026),(xx,hh,z+.027),.0012,'end grain',6)
 
+# Open cells on the torn face have an inset dark core, angled wet highlight
+# and a raised ochre rim. Scatter several scales across the full thickness.
+for j in range(54):
+    xx=x+rng.uniform(-.038,.038)
+    hh=y+rng.uniform(.004,.015)
+    rad=rng.uniform(.0007,.0021)
+    lip=[(xx+rad*cos(t*pi/4),hh+.66*rad*sin(t*pi/4),z+.0274) for t in range(8)]
+    centre=(xx+.0002,hh-.00035,z+.02745)
+    b.mesh('Pitted sponge face',lip+[centre],[(i,(i+1)%8,8) for i in range(8)],'brown')
+    b.mesh('Light cell edge',[lip[5],lip[6],(xx+.0004,hh-rad*.98,z+.0275)],[(0,2,1)],'cream')
+# Curled scouring fibres give the green top a rough, uneven silhouette.
+for j in range(30):
+    xx=x+rng.uniform(-.039,.034)
+    zz=z+rng.uniform(-.021,.022)
+    dx,dz=rng.uniform(.002,.008),rng.uniform(-.005,.005)
+    wire('Abrasive tangle',[(xx,y+.022,zz),(xx+dx*.45,y+.0245,zz+dz*.85),
+         (xx+dx,y+.0223,zz+dz)],.00047,'green scourer')
 def pantry_donor(key,name,centre,size,finish,invert=False):
     """Fit the published mesh in deck axes and tint with the local finish."""
     before=set(bpy.context.scene.objects)
@@ -152,11 +202,67 @@ def pantry_donor(key,name,centre,size,finish,invert=False):
     for obj in imported:
         bpy.data.objects.remove(obj,do_unlink=True)
 
-pantry_donor('mug','Upside-down drying cup',(1.600,y,-1.643),(.113,.082,.085),'enamel',True)
+# Spun steel camp cup with a folded strap handle. The wide rolled mouth is
+# inverted directly onto the drainer to expose the foot ring and maker mark.
+cx,cz=1.584,-1.643
+spun(b,'Inverted enamel body',cx,cz,[(y+.001,.039),(y+.002,.042),(y+.004,.043),
+    (y+.006,.041),(y+.011,.040),(y+.064,.036),(y+.076,.034),(y+.079,.031),
+    (y+.081,.027),(y+.081,.001)],'cream')
+handle=[(.037,.019),(.043,.016),(.058,.018),(.067,.024),(.070,.034),
+        (.070,.053),(.066,.063),(.057,.068),(.041,.069),(.036,.065)]
+verts=[]
+for dx,dy in handle:
+    for dz,t in ((-.006,-.001),(.006,-.001),(.006,.001),(-.006,.001)):
+        verts.append((cx+dx+t,y+dy,cz+dz))
+b.mesh('Folded enamel handle',verts,[(i*4+j,(i+1)*4+j,(i+1)*4+(j+1)%4,i*4+(j+1)%4)
+    for i in range(len(handle)-1) for j in range(4)],'cream',True)
 # The body axis sits left of the loop handle. An enamel foot and two chips
 # are visible on the upturned base.
 rod('Blue enamel foot',(1.586,y+.081,-1.643),(1.586,y+.083,-1.643),.027,'trim',20)
+# Irregular enamel chips show the iron substrate at the rim. The cobalt
+# pinstripe and raised underside maker ring distinguish the enamelware.
+b.material('indigo enamel','#344b68',.25,.32)
+for yy,rr in [(y+.001,.041),(y+.007,.040),(y+.081,.027)]:
+    spun(b,'Rolled enamel stripe',1.584,-1.643,
+         [(yy,rr),(yy+.001,rr+.0008),(yy+.002,rr)],'indigo enamel')
+for angle in (.59,1.43,2.18,4.75):
+    cx,cz=1.584+.04*cos(angle),-1.643+.04*sin(angle)
+    b.ellipsoid('Edge chip',(cx,y+.006,cz),(.004,.003,.004),'patina')
+b.text('Enamel foot stamp','No 8',(1.585,y+.084,-1.642),.013,'ink',(0,1,0))
 b.category('seasonings')
+# A bent pouring neck fits the kettle's forward quarter. The outer cone,
+# return lip and dark recessed throat are modeled as separate rings.
+b.material('drawn copper','#ab744d',.72,.49)
+b.material('old solder','#a0957a',.62,.61)
+b.material('heat grip','#493326',0,.70)
+from mathutils import Vector
+spout=[((.755,.971,-1.554),.030),((.746,.977,-1.535),.0315),
+       ((.727,.986,-1.505),.026),((.702,1.007,-1.477),.021),
+       ((.687,1.034,-1.459),.016),((.676,1.049,-1.447),.0175),
+       ((.674,1.052,-1.444),.020),((.674,1.052,-1.444),.0165),
+       ((.683,1.039,-1.454),.013),((.694,1.024,-1.468),.010)]
+rings=[]
+for i,(p,rad) in enumerate(spout):
+    # Keep the return rings perpendicular to the outlet axis.
+    if i>=5: axis=Vector((-.011,.015,.012)).normalized()
+    else: axis=(Vector(spout[i+1][0])-Vector(spout[max(0,i-1)][0])).normalized()
+    u=axis.cross(Vector((0,1,0))).normalized()
+    v=axis.cross(u)
+    rings.append([tuple(Vector(p)+rad*(u*cos(j*pi/12)+v*sin(j*pi/12))) for j in range(24)])
+for i in range(len(rings)-1):
+    b.mesh('Drawn pouring neck',rings[i]+rings[i+1],[(j,(j+1)%24,24+(j+1)%24,24+j) for j in range(24)],
+        'black' if i>6 else 'old solder' if i==6 else 'drawn copper',True)
+b.mesh('Dark kettle throat',rings[-1],[tuple(range(24))],'black')
+# The bail runs bow to stern. A turned wooden heat sleeve sits on the top arc.
+wire('Wood bail grip',[(.742,1.147,-1.620),(.759,1.155,-1.620),(.778,1.159,-1.620),
+    (.806,1.159,-1.620),(.828,1.156,-1.620),(.847,1.149,-1.620)],.009,'heat grip')
+for xx in (.773,.781,.810,.818):
+    rod('Incised grip ring',(xx-.001,1.158,-1.620),(xx+.001,1.158,-1.620),.0093,'brown')
+# Printed paper sleeves are curved, closed meshes with cylindrical UVs.
+# The rear seam is hidden against the wall or at the back of the spice rack.
+labels=[]
+def sleeve(x,z,y,r,h,design,front=pi/2):
+    labels.append((x,z,y,r,h,design,front))
 box('Seasoning rack',( .770,1.123,-1.843),(.44,.016,.118),'wood',.003)
 for x in (.561,.979):
     box('Rack cheek',(x,1.157,-1.843),(.013,.081,.117),'trim',.005)
@@ -167,15 +273,56 @@ wire('Raised wire lip',[(.559,1.17,-1.852),(.559,1.17,-1.784),(.980,1.17,-1.784)
 for item in json.loads((ROOT/'art/realism-galley.json').read_text())['oilAndSpices']:
     x,r,h,n=item['x'],item['radius'],item['height'],item['neck']
     y,z=1.131,-1.845
-    spun(b,'Pantry bottle',x,z,[(y,.001),(y,r*.9),(y+.004,r),(y+h*.72,r),
-         (y+h*.86,r*.94),(y+h*.92,r*n),(y+h,r*n),(y+h,.001)],item['finish'])
+    band=.081 if item['label']=='OIL' else h*.60
+    spun(b,'Jar foot',x,z,[(y,.001),(y,r*.9),(y+.004,r),(y+.013,r)],item['finish'])
+    spun(b,'Jar shoulder',x,z,[(y+.013+band,r),(y+h*.86,r*.94),(y+h*.92,r*n),
+         (y+h,r*n),(y+h,.001)],item['finish'])
     rod('Screw cap',(x,y+h,z),(x,y+h+.011,z),r*n*1.06,item['lid'],24)
     for j in range(12):
         a=j*pi/6
         xx,zz=x+(r*n*1.05)*cos(a),z+(r*n*1.05)*sin(a)
         rod('Cap knurl',(xx,y+h+.001,zz),(xx,y+h+.010,zz),.0009,item['lid'],6)
-    box('Paper tape',(x,y+h*.48,z+r-.001),(.051,.026,.003),'paper',.002)
-    b.text('Pencilled spice name',item['label'],(x,y+h*.48-.004,z+r+.001),.009,'ink',(0,0,1),marker=True)
+    sleeve(x,z,y+.013,r+.0008,.081 if item['label']=='OIL' else h*.60,
+           ['OIL','CUMIN','CHILE','PEPPER'].index(item['label']))
+    # Beaded foot and molded shoulder catch light independent of the wrapper.
+    spun(b,'Thick glass foot',x,z,[(y+.002,r*.98),(y+.005,r*1.025),
+        (y+.008,r*1.025),(y+.010,r)],'amber' if item['label']=='OIL' else 'patina')
+    if item['label']=='OIL':
+        for yy in (.086,.096,.103):
+            spun(b,'Bottle grip',x,z,[(y+yy,r),(y+yy+.002,r+.0015),(y+yy+.004,r)],'amber')
+
+# Mixed flour, tomatoes and tea fill the original upper shelf. Replace the
+# unlabeled identical cylinders and retain the original timber and bracketry.
+for x,rad,h,mat,design in [(.625,.054,.115,'oxide',4),(.773,.060,.151,'cream',5),(.952,.050,.105,'trim',6)]:
+    yy,z=1.631,-1.809
+    spun(b,'Shelf tin foot',x,z,[(yy,.001),(yy,rad*.92),(yy+.004,rad),(yy+.009,rad)],mat)
+    spun(b,'Shelf tin shoulder',x,z,[(yy+h-.011,rad),(yy+h-.004,rad),
+        (yy+h,rad+.0015),(yy+h,rad*.95),(yy+h-.002,.001)],mat)
+    sleeve(x,z,yy+.009,rad+.001,h-.020,design)
+    for h0 in (.003,h-.006):
+        spun(b,'Rolled seam',x,z,[(yy+h0,rad),(yy+h0+.002,rad+.002),(yy+h0+.004,rad)],'shine')
+    if design==6:
+        rod('Tin knob',(x,yy+h,z),(x,yy+h+.011,z),.010,'brass',16)
+
+b.category('real-pantry')
+for zz,design in ((-1.20,7),(-1.03,4)):
+    # The printed cylinder supplies the full sidewall. A closed sage cylinder
+    # beneath it breaks through the simplified phone silhouette on every facet.
+    # Keep the rolled feet and shoulders outside the printed band in height.
+    spun(b,'Can foot and bottom seam',2.25,zz,[(1.1935,.001),(1.1935,.0565),
+         (1.196,.0611),(1.1995,.0611),(1.2015,.0595),(1.2061,.0597)],'patina')
+    sleeve(2.25,zz+.175,1.206,.0607,.149,design,pi)
+    spun(b,'Can shoulder',2.25,zz,[(1.3549,.0597),(1.358,.0600),
+         (1.361,.0604)],'patina')
+    spun(b,'Rolled pantry lid',2.25,zz,[(1.359,.0605),(1.362,.062),(1.369,.062),
+         (1.370,.059),(1.368,.055),(1.368,.001)],'shine')
+    for rr in (.043,.049):
+        spun(b,'Embossed lid ring',2.25,zz,[(1.368,rr),(1.370,rr-.0015),
+             (1.368,rr-.003)],'patina')
+    if design==4:
+        loop=[(2.247+.009*cos(k*pi/8),1.371,zz+.012+.015*sin(k*pi/8)) for k in range(17)]
+        wire('Pull ring',loop,.0016,'shine')
+        rod('Tab rivet',(2.247,1.369,zz-.002),(2.247,1.372,zz-.002),.004,'patina',10)
 # The original rack has two tins on its waist shelf and room for one at
 # the aft end. Shorter provisions fill part of the lower shelf.
 for x,y,z,r,h,finish,words in [
@@ -183,8 +330,8 @@ for x,y,z,r,h,finish,words in [
     (2.241,.4435,-1.354,.064,.083,'trim','FISH'),
     (2.241,.4435,-1.199,.061,.139,'cream','CORN'),
     (2.247,.4435,-1.053,.060,.115,'red','PASTE')]:
-    spun(b,'Rolled provision tin',x,z,[(y,.001),(y,r),(y+.003,r+.002),(y+.008,r),
-         (y+h-.009,r),(y+h-.005,r+.002),(y+h,r+.002),(y+h,r-.004),
+    spun(b,'Rolled provision foot',x,z,[(y,.001),(y,r),(y+.003,r+.002),(y+.010,r)],'patina')
+    spun(b,'Rolled provision lid',x,z,[(y+h-.012,r),(y+h-.009,r),(y+h-.005,r+.002),(y+h,r+.002),(y+h,r-.004),
          (y+h-.003,r-.006),(y+h-.003,.001)],'patina')
     spun(b,'Printed can wrapper',x,z,[(y+.010,r+.0009),(y+h-.012,r+.0009)],finish)
     box('Stock tape',(x-r,y+.53*h,z),(.002,.031,.076),'paper',.002)
@@ -203,6 +350,32 @@ for yy in (.5265,.5485):
           (2.242,yy+.003,-1.354,.110,.072,.019),(2.242,yy+.020,-1.354,.110,.072,.019),
           (2.242,yy+.022,-1.354,.106,.070,.019)],'patina')
 box('Sardine paper band',(2.242,.572,-1.354),(.039,.002,.068),'paper',.002)
+# Bolt the shelving to the aft transverse wall (forward skin x=2.3575).
+# Three original decks and a supplemental half-height shelf share two
+# drilled uprights. The feet under the outer rail reach the deck.
+box('Infill pantry shelf',(2.246,.782,-1.16),(.190,.021,.605),'wood',.004)
+for zz in (-1.44,-.88):
+    box('Slotted rail against bulkhead',(2.349,.994,zz),(.017,1.385,.030),'trim',.002)
+    for h in (.393,.702,1.127,1.550):
+        rod('Wall coach screw',(2.332,h,zz),(2.344,h,zz),.009,'patina',6)
+    for h in (.43,.782,1.18,1.52):
+        box('Shelf bearer',(2.247,h-.026,zz),(.198,.024,.022),'trim',.003)
+        wire('Gusset',( (2.338,h-.137,zz),(2.16,h-.038,zz),(2.338,h-.038,zz) ),.006,'steel')
+    box('Anchored foot',(2.146,.008,zz),(.055,.016,.059),'patina',.003)
+    rod('Rail foot',(2.146,.016,zz),(2.146,.415,zz),.009,'steel')
+rod('Retaining rod',(2.149,.846,-1.447),(2.149,.846,-.88),.005,'steel')
+for ix,(zz,rr,hh,design) in enumerate([(-1.374,.050,.114,4),(-1.256,.053,.148,5),
+        (-1.127,.058,.096,7),(-.989,.053,.134,6)]):
+    y0=.7925
+    spun(b,'Infill tin foot',2.244,zz,[(y0,.001),(y0,rr),(y0+.003,rr+.0015),(y0+.008,rr)],'patina')
+    spun(b,'Infill tin lid',2.244,zz,[(y0+hh-.010,rr),(y0+hh-.006,rr),(y0+hh-.004,rr+.0015),(y0+hh,rr+.0015),
+         (y0+hh,rr-.002),(y0+hh-.002,.001)],'patina')
+    sleeve(2.244,zz+.175,y0+.008,rr+.0008,hh-.018,design,pi)
+# The source rack, its repairs and the streamed ration move in the runtime.
+# Offset the matching authored overlay here before its static draw batches bake.
+for (room,_),(points,_,_,_) in b.batches.items():
+    if room=='real-pantry':
+        points[:]=[(xx,yy-.175,hh) for xx,yy,hh in points]
 # Render authored geometry in shared finish batches. Retain the local
 # occlusion UV channel; reseat the oak UVs against the photographed boards.
 b.finish()
@@ -217,6 +390,35 @@ for obj in bpy.context.scene.objects:
             co=obj.data.vertices[obj.data.loops[idx].vertex_index].co
             uv.data[idx].uv=(co[u]/1.18,co[v]/1.18+.102)
 
+# One printed-paper draw batch contains all label cylinders. UVs point
+# directly into a 2-column x 4-row atlas generated by the packer.
+paper=bpy.data.materials.new('printed pantry sleeves')
+paper.use_nodes=True
+paper.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=.78
+vertices,faces,uvs=[],[],[]
+for x,z,y,r,h,design,front in labels:
+    offset=len(vertices)
+    col,row=design%2,design//2
+    for step in range(33):
+        u=step/32
+        angle=front+(u-.5)*2*pi
+        for v in (0,1):
+            vertices.append((x+r*cos(angle),-(z+r*sin(angle)),y+h*v))
+            uvs.append(((col+.012+.976*(1-u))/2,1-(row+.012+.976*(1-v))/4))
+    for j in range(32):
+        a=offset+2*j
+        faces.append((a,a+1,a+3,a+2))
+mesh=bpy.data.meshes.new('Curved printed wrappers')
+mesh.from_pydata(vertices,[],faces)
+mesh.update()
+uv=mesh.uv_layers.new(name='Labels')
+for poly in mesh.polygons:
+    poly.use_smooth=True
+    for k in poly.loop_indices:
+        uv.data[k].uv=uvs[mesh.loops[k].vertex_index]
+obj=bpy.data.objects.new(mesh.name,mesh)
+bpy.context.collection.objects.link(obj)
+mesh.materials.append(paper)
 # Import pot and seated lid together in world coordinates. Select renderable
 # meshes by the published names, preserving native normals, UVs and PBR maps.
 from mathutils import Matrix, Vector
@@ -236,6 +438,25 @@ for obj in pots:
     world=obj.matrix_world.copy()
     obj.parent=None
     obj.matrix_world=adjust@world
+# The source shows its kettle lid leaning beside the pot. Rotate the lid
+# around the published disk normal, rest it in the opening, then resize both
+# around the base centre to preserve its handle, lugs and pouring lip.
+kettle=next(o for o in imported if o.type=='MESH' and o.name.startswith('kettle_camping'))
+lid=next(o for o in imported if o.type=='MESH' and o.name.startswith('kettle_lid'))
+scale=.65
+mount=Matrix.Translation(Vector((.795,1.620,.909)))@Matrix.Scale(scale,4)
+base=Vector((.31288,.37939,0))
+upright=Vector((.09063,-.94418,-.31672)).rotation_difference(Vector((0,0,1))).to_matrix().to_4x4()
+lid_world=upright@lid.matrix_world
+coords=[lid_world@v.co for v in lid.data.vertices]
+centre=Vector(tuple((max(p[i] for p in coords)+min(p[i] for p in coords))/2 for i in range(3)))
+centre.z=min(p.z for p in coords)
+k_world=kettle.matrix_world.copy()
+kettle.parent=None
+kettle.matrix_world=mount@Matrix.Translation(-base)@k_world
+lid.parent=None
+lid.matrix_world=mount@Matrix.Translation(Vector((0,0,.191)))@Matrix.Translation(-centre)@lid_world
+pots.extend((kettle,lid))
 for obj in imported-set(pots):
     bpy.data.objects.remove(obj,do_unlink=True)
 
@@ -247,6 +468,13 @@ with TemporaryDirectory() as tmp:
     sample=timber.node_tree.nodes.new('ShaderNodeTexImage')
     sample.image=wood
     timber.node_tree.links.new(sample.outputs['Color'],timber.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    white=bpy.data.images.new('paper UV placeholder',width=2,height=2)
+    white.filepath_raw=str(Path(tmp)/'paper.png')
+    white.file_format='PNG'
+    white.save()
+    image=paper.node_tree.nodes.new('ShaderNodeTexImage')
+    image.image=white
+    paper.node_tree.links.new(image.outputs['Color'],paper.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
     bpy.ops.export_scene.gltf(filepath=str(raw),export_animations=False,export_yup=True,
         export_vertex_color='MATERIAL',export_tangents=True,export_image_format='AUTO')
     run(['node',str(SCRIPTS/'pack-realism-galley.mjs'),str(raw),str(OUT)],check=True)

@@ -160,7 +160,7 @@ def galley(b,line):
     # Packed against the existing retaining rod on the upper shelf.
     for j,(z,r,h,mat) in enumerate([(-1.385,.048,.146,'tea glass'),(-1.263,.052,.115,'cream'),
                                     (-1.126,.056,.162,'red'),(-.991,.045,.14,'tea glass')]):
-        b.category('repair-proxy-ration' if j==2 else 'repair-galley')
+        b.category('repair-proxy-ration' if j==2 else 'repair-galley-rack')
         base=1.534
         spun(b,'Salvage pantry',2.247,z,[(base,.001),(base,r*.91),(base+.007,r),
              (base+h*.84,r),(base+h*.94,r*(.75 if j in (0,3) else 1)),
@@ -174,6 +174,7 @@ def galley(b,line):
     line(b,'Elastic retaining cord',[(2.148,1.656,-1.443),(2.178,1.644,-1.389),
            (2.188,1.625,-1.116),(2.173,1.65,-.992),(2.149,1.66,-.882)],.005,'wrap')
     for zz in (-1.443,-.882):rod('Bent eye',(2.148,1.605,zz),(2.148,1.661,zz),.006,'steel')
+    b.category('repair-galley')
     # Wall rail offset from the basin and hand pump.
     box('Hook strip',(1.916,1.214,-1.892),(.337,.036,.034),'trim',.004)
     for xx in (1.812,2.016):
