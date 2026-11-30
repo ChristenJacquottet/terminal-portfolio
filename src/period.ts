@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hull } from './hull-layout';
+import { salvageFittings } from './period-salvage';
 import { installSpotSharing, readCoordinates } from './period-share';
 
 type XYZ = [number, number, number];
@@ -115,7 +116,8 @@ for(const [key,value] of Object.entries(plates)) select.add(new Option(value.tit
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
 state.value=Array.from(state.options).some(o=>o.value===params.get('state'))?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
-repairs.value=['before','bare'].includes(params.get('repairs') ?? '') ? params.get('repairs')! : 'after';
+repairs.value=['before','bare','weathered'].includes(params.get('repairs') ?? '') ? params.get('repairs')! : 'after';
+const hasWeathering=()=>repairs.value==='after'||repairs.value==='weathered';
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
 scene.background=bg;
@@ -170,10 +172,16 @@ let equipmentJob:ReturnType<typeof import('./radio-fit').workstation>|undefined;
 let shownFit:TrialState|undefined;
 let orientation='';
 let panorama:T.Texture|undefined;
+let updateSalvage:ReturnType<typeof salvageFittings>|undefined;
 function requestDraw(){
   if(scheduled)return;
   scheduled=true;
-  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);sharing.project();drawMeasures();});
+  requestAnimationFrame(()=>{
+    scheduled=false;
+    const interior=active.kind==='eye', camera=interior?eye:ortho;
+    updateSalvage?.(camera,shownFit==='port-bay' && state.value==='port-bay' && repairs.value==='after' && active.kind!=='outside',repairs.value!=='before',interior);
+    renderer.render(scene,camera);sharing.project();drawMeasures();
+  });
 }
 function drawMeasures(){
   const overlay=document.querySelector<SVGSVGElement>('#fit-dimensions')!;
@@ -254,7 +262,7 @@ function requestWeather(){
   }).catch(error=>{
     weatherJob=undefined;
     console.warn(error);
-    if(state.value==='port-bay' && repairs.value==='after'){
+    if(state.value==='port-bay' && hasWeathering()){
       repairs.value='bare';updateCaption();syncLink();
       status.textContent='Surface maps could not load. Showing base surfaces. Choose Weathered surfaces to retry.';
       status.hidden=false;
@@ -272,7 +280,7 @@ function clipping(){
   if(orientation===key)return;
   orientation=key;
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
-  const weathered=testing && state.value==='port-bay' && repairs.value==='after';
+  const weathered=testing && state.value==='port-bay' && hasWeathering();
   if(weathered&&!applyWeather)requestWeather();
   applyWeather?.(weathered);
   if(fitGroup) {
@@ -538,6 +546,7 @@ function loadStructure(key:TrialState){
         scene.add(readingLight,readingLight.target);
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
         scene.add(portGrow(plants.scene));
+        updateSalvage=salvageFittings(scene,loader,()=>{renderer.shadowMap.needsUpdate=true;requestDraw();});
       }
       structures.set(key,scene);return scene;
     }).catch(err=>{structureJobs.delete(key);throw err;});

@@ -1,0 +1,106 @@
+{
+  "props": {
+    "cutters": {"default":{"swatch":"dark-metal","flatten":0.12,"metalness":0.36,"roughnessBand":[0.36,0.79]}},
+    "crate": {"default":{"swatch":"walnut","flatten":0.12,"metalness":0,"roughnessBand":[0.55,0.85]}},
+    "trowel": {"default":{"swatch":"warm-grey","flatten":0.14,"metalness":0.23,"roughnessBand":[0.36,0.81]}},
+    "vise": {
+      "default": {
+        "swatch": "teal",
+        "flatten": 0.12,
+        "metalness": 0.4,
+        "roughnessBand": [
+          0.32,
+          0.8
+        ]
+      }
+    },
+    "radio": {
+      "default": {
+        "swatch": "dark-metal",
+        "flatten": 0.12,
+        "metalness": 0.25,
+        "roughnessBand": [
+          0.35,
+          0.77
+        ]
+      }
+    },
+    "skillet": {
+      "default": {
+        "swatch": "near-black",
+        "flatten": 0.12,
+        "metalness": 0.48,
+        "roughnessBand": [
+          0.36,
+          0.88
+        ]
+      }
+    },
+    "ruck": {
+      "default": {
+        "swatch": "walnut",
+        "flatten": 0.12,
+        "metalness": 0,
+        "roughnessBand": [
+          0.57,
+          0.94
+        ]
+      }
+    },
+    "bedroll": {
+      "default": {
+        "swatch": "warm-grey",
+        "flatten": 0.12,
+        "metalness": 0,
+        "roughnessBand": [
+          0.58,
+          0.93
+        ]
+      }
+    },
+    "tin": {
+      "default": {
+        "swatch": "dark-metal",
+        "flatten": 0.12,
+        "metalness": 0.25,
+        "roughnessBand": [
+          0.32,
+          0.82
+        ]
+      }
+    },
+    "service-tin": {
+      "default": {
+        "swatch": "dark-metal",
+        "flatten": 0.12,
+        "metalness": 0.35,
+        "roughnessBand": [
+          0.36,
+          0.87
+        ]
+      }
+    },
+    "crowbar": {
+      "default": {
+        "swatch": "tomato",
+        "flatten": 0.12,
+        "metalness": 0.48,
+        "roughnessBand": [
+          0.35,
+          0.79
+        ]
+      }
+    },
+    "ration": {
+      "default": {
+        "swatch": "tomato",
+        "flatten": 0.12,
+        "metalness": 0.35,
+        "roughnessBand": [
+          0.32,
+          0.8
+        ]
+      }
+    }
+  }
+}

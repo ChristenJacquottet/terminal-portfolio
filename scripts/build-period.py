@@ -71,7 +71,8 @@ class Fittings:
         # while retaining one batch per finish in each authored compartment.
         if self.field_finishes and not self.room.startswith('before-'):
             if material in ('service blue','primer','vise enamel','cobalt case','surplus','crate teal') and self.room in (
-                    'repair-bench','repair-cot','workbench','solo-stack','airlock-stores','core-power'):
+                    'repair-bench','repair-cot','workbench','solo-stack','airlock-stores','core-power',
+                    'proxy-vise','proxy-tin','proxy-crate','repair-proxy-radio'):
                 family='field-coat'
             if name=='Tool board' and self.room=='workbench':
                 family='timber'

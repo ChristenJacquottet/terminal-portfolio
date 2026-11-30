@@ -92,6 +92,7 @@ def build(b):
         rod('Salvaged sleeve',(-.087,.331,z),(.055+.015*(j%2),.331,z),.028,'steel',16)
         rod('Hollow bore',(-.089,.331,z),(-.087,.331,z),.019,'oxide',16)
     # A working swivel vise with bolt ears, parallel cheeks, slide and tommy bar.
+    b.category('proxy-vise')
     cx,cz=-.13,.46
     rod('Swivel bed',(cx,.884,cz),(cx,.918,cz),.096,'vise enamel',32)
     rod('Graduated collar',(cx,.918,cz),(cx,.930,cz),.080,'steel',24)

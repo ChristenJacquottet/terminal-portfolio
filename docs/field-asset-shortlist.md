@@ -1,6 +1,6 @@
 # Field props for the 2032 cabin
 
-**Recommended first approvals** are Owen.Barden’s CB radio face for the open repair-bench chassis, lukewest’s removable vise for the same bench and Average3DmodelEnjoyer’s seasoned skillet for the stove. For the cab, Nullified’s empty black holster gives the compact slot a recognizable outline. Zack Kenin’s closed long case represents stowage above the bunk. For the aft rack, the separate hunting-rifle art candidate below needs a fit and finish test at cabin scale.
+**Twelve models are fitted in the weathered solo cutaway.** The repair bench uses Owen.Barden’s CB faceplate, lukewest’s cast vise, Coozy’s service tin and Matthew Meyers’s trowel. The galley, bunk and vestibule carry the other eight. The tables below retain the original download measurements and proposed budgets for comparison. [Fitted models and artist credits](../public/models/salvage/CREDITS.md)
 
 ## Download and credit record
 
@@ -10,7 +10,7 @@ All table entries and the bunker are **CC BY 4.0 International** per their indiv
 
 ## Ready for an art test
 
-Rows are ordered by station. The source column gives triangles, materials, embedded image count and GLB size. All listed images in the prop tables are 1024 × 1024. The target column proposes maximum triangles, desktop base-color resolution and compressed transfer per prop. Use half-size maps on phones, auxiliary maps at half the desktop base-color resolution, and one draw per prop where materials allow it. Targets still need a measurement in the playable scene.
+Rows are ordered by station. The source column gives triangles, materials, embedded image count and GLB size. The ready and hold tables below use 1024 × 1024 source images. The everyday salvage table gives image sizes per item. The target column proposes maximum triangles, desktop base-color resolution and compressed transfer per prop. Use half-size maps on phones, auxiliary maps at half the desktop base-color resolution, and one draw per prop where materials allow it. Targets still need a measurement in the playable scene.
 
 | Station and source credit | Verified GLB · tris / materials / images / MiB | Authorship, appearance and proposed use | Target · tris / px / KiB |
 | --- | ---: | --- | ---: |
@@ -54,6 +54,22 @@ On the control panel’s own UV islands, the base-color map has broad olive-gray
 | `Ladder_DoorsVents_0` | 208 | `DoorsVents` | Shares an atlas with doors and cabinets. Reuse its paint finish only if the proportions fit the existing steelwork. |
 
 Aim for one draw and 80 KiB per extracted fitting. Shipping an extraction carries the same CC BY 4.0 attribution and modification notice as the complete scene. [Model record](https://api.sketchfab.com/v3/models/720d2958484345d7b535554e14122b5c) · [License](https://creativecommons.org/licenses/by/4.0/)
+
+## Seven everyday salvage finds
+
+**Fit the oil can first.** Its offset cap and creased shoulders will catch the work light even when the label is unreadable. The pale-blue thermos suits the single flask position on Christen’s mess table. The recorder belongs beside the receiver, where its red record key suggests someone still checks the airwaves.
+
+Each source below passed a full GLB download and preview check. All seven creators offer **CC BY 4.0**, which permits commercial adaptation with credit. Retain the linked title and creator, link the license and identify the edits when shipping. Source sizes are measured from the downloaded GLBs, rounded to MiB. The last column proposes triangles, desktop base-color resolution and compressed KiB, targeting one draw per prop. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+| Creator and source | Download · triangles / meshes / materials | Embedded images · GLB size | Proposed placement and story detail | Target · tris / px / KiB |
+| --- | ---: | ---: | --- | ---: |
+| [Motor Oil Can](https://sketchfab.com/3d-models/motor-oil-can-7f821291720e45e0bd0271e66062d788) by Coozy | 1,222 / 3 / 3 | 9 × 1024² · 4.28 MiB | Rear corner of the repair bench below the pegboard, behind the vise. Coozy modeled the tin in Blender and painted its rust in Substance Painter. Merge the body, cap and label. | 1,222 / 512 / 95 |
+| [Thermos](https://sketchfab.com/3d-models/thermos-58913c76400144b7a72beb38502dc410) by Konstsntin | 3,581 / 1 / 1 | 3 × 1024² · 2.40 MiB | Aft edge of the mess table beside the field notebook. The pale-blue flask has a side handle, worn cup-cap and oxidized rim. The artist uploaded this prop from Substance Painter. Use the existing flask’s spot. | 1,600 / 512 / 95 |
+| [Cassette Recorder](https://sketchfab.com/3d-models/cassette-recorder-ce9f02da632641299189f557633cb16d) by zombitt | 3,172 / 1 / 1 | 4 × 1024² · 2.58 MiB | Radio shelf, right of the receiver with the transport keys facing the chair. The Blender-authored tabletop recorder could hold the last evening’s signal check. This position also keeps the Apple II desktop clear. | 2,000 / 512 / 125 |
+| [Gardening Trowel](https://sketchfab.com/3d-models/gardening-trowel-e6b0caf5e23547d88ebb458a5980e9b6) by Matthew Meyers | 754 / 1 / 1 | 3 × 1024² · 2.05 MiB | Outer upright of the grow rack, wood handle up, just below the lower tray lip. This daily modeling study carries Maya and Painter tags. The dark spade reads as a scoop for loose growing medium. | 754 / 256 / 45 |
+| [Duracell Headlamp](https://sketchfab.com/3d-models/duracell-headlamp-a830876258994658ad05e8b71d402972) by Eric Wallbank | 1,212 / 7 / 1 | 3 × 1024² · 2.48 MiB | Cab sidewall beside the driver, elastic band on the field-gear hook and lens facing the aisle. The artist modeled the headlamp after a real example and uploaded from Painter. Keep its lamp switched off. | 1,212 / 256 / 55 |
+| [Lowpoly tin can](https://sketchfab.com/3d-models/lowpoly-tin-can-82a27b5ebc9e4e72923c4b266b1f96ab) by radioape | 574 / 2 / 1 | 3 × 512² · 0.43 MiB | Front of the galley ration shelf behind the bungee, pull tab visible from the aisle. The creator’s game prop has a plain red label. Instance two copies and mark one date in grease pencil. | 574 per tin / 256 / 40 shared |
+| [Harness Motorcycle Boot](https://sketchfab.com/3d-models/harness-motorcycle-boot-6320eec04f1145d39238e90c4a14eba5) by SebastianLee | 6,022 / 22 / 1 | 3 × 1024² · 3.20 MiB | Under the wet-lobby boot seat, form one pair with a mirrored instance and offset the toes on the grate. The artist built the Durango-inspired shape in Blender and hand-painted the leather in Painter. | 1,800 per boot / 512 / 100 shared |
 
 ## Rejected for this cabin
 

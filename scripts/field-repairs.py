@@ -77,12 +77,14 @@ def bench(b,line):
     box('Chassis bottom',(x,.895,z),(.214,.008,.261),'steel',.003)
     for zz in (z-.127,z+.127):box('Turned chassis end',(x,.925,zz),(.215,.065,.006),'steel',.002)
     box('Chassis back',(x+.104,.927,z),(.006,.068,.255),'oxide',.002)
+    b.category('repair-proxy-radio')
     box('Dial fascia',(x-.104,.938,z),(.009,.089,.258),'cobalt case',.003)
     box('Dial scale',(x-.110,.953,z-.019),(.004,.019,.135),'paper',.002)
     for j in range(13):
         box('Dial graduation',(x-.113,.953,z-.076+j*.009),(.001,.011 if j%3==0 else .006,.0014),'label ink')
     for dz in (-.076,.085):
         rod('Bakelite knob',(x-.121,.922,z+dz),(x-.108,.922,z+dz),.016,'rubber',14)
+    b.category('repair-bench')
     box('Board on standoffs',(x+.019,.910,z),(.148,.012,.218),'pcb',.004)
     for j in range(3):
         box('Tuning can',(x+.061,.944,z-.075+j*.046),(.039,.060,.034),'steel',.003)
@@ -138,12 +140,18 @@ def bench(b,line):
         line(b,'Dipped grip',[(.017-sign*.006,.893,.331),(.021-sign*.013,.893,.354),
                               (.024-sign*.014,.893,.376)],.0055,'wrap')
     rod('Pivot',(.017,.889,.319),(.017,.901,.319),.007,'oxide',12)
+    # Spring clip fixes the transplanting trowel to the shared shop board.
+    box('Trowel clip plate',(.217,1.267,.804),(.009,.031,.035),'steel',.003)
+    for side in (-1,1):
+        line(b,'Trowel keeper',[(.216,1.267,.804+side*.015),(.197,1.267,.804+side*.015),
+             (.189,1.267,.804+side*.010)],.0025,'steel')
 
 
 def galley(b,line):
     b.category('repair-galley')
     box,rod=b.box,b.rod
     spun=runpy.run_path(str(Path(__file__).with_name('solo-fittings.py')))['spun']
+    b.category('repair-proxy-skillet')
     x,z=1.075,-1.62
     spun(b,'Seasoned iron pan',x,z,[(.910,.001),(.910,.086),(.916,.095),(.949,.118),(.953,.119),
          (.955,.114),(.921,.087),(.920,.001)],'skillet')
@@ -152,6 +160,7 @@ def galley(b,line):
     # Packed against the existing retaining rod on the upper shelf.
     for j,(z,r,h,mat) in enumerate([(-1.385,.048,.146,'tea glass'),(-1.263,.052,.115,'cream'),
                                     (-1.126,.056,.162,'red'),(-.991,.045,.14,'tea glass')]):
+        b.category('repair-proxy-ration' if j==2 else 'repair-galley')
         base=1.534
         spun(b,'Salvage pantry',2.247,z,[(base,.001),(base,r*.91),(base+.007,r),
              (base+h*.84,r),(base+h*.94,r*(.75 if j in (0,3) else 1)),
@@ -215,15 +224,19 @@ def sleeping(b,line):
     b.mesh('Turned flannel opening',vs,[(i,i+25,i+26,i+1) for i in range(24)],'wool',True)
     line(b,'Welt at foot',[point(i/8-1,0) for i in range(17)],.006,'webbing')
     # One original surplus case remains; the outer berth carries a rolled groundsheet and a parts tote.
+    b.category('repair-proxy-bedroll')
     x,z=-1.865,1.065
     rod('Rolled waterproof groundsheet',(x-.226,1.432,z),(x+.226,1.432,z),.113,'flax',28)
     for dx in (-.14,.14):
         rod('Webbing around groundsheet',(x+dx-.014,1.432,z),(x+dx+.014,1.432,z),.116,'webbing',24)
         box('Groundsheet buckle',(x+dx,1.432,z+.116),(.038,.046,.009),'brass',.003)
+        b.category('repair-cot')
         box('Bunk tie',(x+dx,1.365,z-.108),(.023,.091,.010),'webbing')
+        b.category('repair-proxy-bedroll')
     for j in range(2):
         r=.042+j*.040
         line(b,'Fold on rolled end',[(x-.227,1.432+r*cos(a*tau/20),z+r*sin(a*tau/20)) for a in range(21)],.002,'cab stripe')
+    b.category('repair-cot')
     z=1.484
     box('Parts tote base',(x,1.331,z),(.442,.023,.409),'primer',.006)
     for s in (-1,1):

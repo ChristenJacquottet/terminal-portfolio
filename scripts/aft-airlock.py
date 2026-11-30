@@ -95,6 +95,7 @@ def loadout(b):
     b.ellipsoid('Half mask',(2.513,1.55,1.089),(.11,.135,.142),'rubber')
     for s in (-1,1):
         rod('Mask filter',(2.516,1.545,1.089+s*.045),(2.554,1.529,1.089+s*.079),.033,'trim',12)
+    b.category('proxy-ruck')
     stitched(b,'Patched canvas ruck',[(2.540,.757,1.056,.079,.135),(2.541,.793,1.056,.104,.168),
           (2.541,1.103,1.056,.105,.162),(2.532,1.236,1.056,.079,.128)],'pack nylon')
     box('Pack flap',(2.606,1.145,1.056),(.096,.132,.291),'pack nylon',.023)
@@ -102,11 +103,15 @@ def loadout(b):
     for z in (.960,1.152):
         box('Pack lash',(2.657,1.06,z),(.012,.235,.023),'webbing',.002)
         box('Slide buckle',(2.664,1.062,z),(.012,.033,.030),'steel',.002)
+    b.category('airlock-gear')
+    for z in (.960,1.152):
         rod('Pack hanging loop',(2.52,1.223,z),(2.465,1.312,1.056),.008,'webbing',8)
     rod('Ruck peg',(2.404,1.312,1.056),(2.480,1.312,1.056),.011,'steel')
     # Two long-handled salvage tools on clips, shown closed for transit.
+    b.category('proxy-crowbar')
     rod('Wrecking bar',(2.477,.696,1.30),(2.477,1.395,1.30),.014,'oxide',8)
     rod('Bent claw',(2.477,1.395,1.30),(2.505,1.431,1.33),.014,'oxide',8)
+    b.category('proxy-cutters')
     for s in (-1,1):
         rod('Cutter grip',(2.487,.861,1.448+s*.051),(2.487,.988,1.448+s*.042),.016,'chilli',8)
         rod('Cutter arm',(2.487,.987,1.448+s*.042),(2.487,1.34,1.448+s*.015),.010,'steel',8)
@@ -114,6 +119,7 @@ def loadout(b):
     box('Cutter head',(2.488,1.332,1.448),(.033,.044,.063),'oxide',.005)
     for z in (1.430,1.466):
         rod('Pivot cap',(2.504,1.33,z),(2.512,1.33,z),.009,'steel',6)
+    b.category('airlock-gear')
     for z in (1.30,1.448):
         box('Implement clip',(2.450,1.07,z),(.092,.027,.061),'trim',.003)
     box('Canvas care pouch',(2.467,1.19,1.843),(.106,.189,.112),'webbing',.017)
@@ -126,8 +132,10 @@ def salvage(b):
     for z,w,h,base,mat in [(1.075,.536,.271,.012,'trim'),(1.07,.455,.211,.293,'surplus'),
                            (1.478,.197,.289,.012,'blue bin')]:
         x=2.577
+        b.category('proxy-crate' if w==.536 else 'airlock-stores')
         box('Salvaged field case',(x,base+h/2,z),(.297,h,w),mat,.016)
         box('Lid seam',(x,base+h-.042,z),(.301,.012,w+.004),'rubber',.002)
+        b.category('airlock-stores')
         for s in (-1,1):
             cz=z+s*w*.32
             box('Case restraint',(x,base+h+.003,cz),(.306,.007,.022),'webbing')
@@ -140,8 +148,10 @@ def salvage(b):
     box('Ammo can shelf',(2.54,.537,1.62),(.268,.029,.427),'trim',.003)
     for z in (1.46,1.79):
         rod('Shelf stay',(2.408,.439,z),(2.649,.522,z),.009,'steel',8)
+    b.category('proxy-tin')
     box('Surplus ammunition can',(2.538,.628,1.62),(.182,.15,.311),'surplus',.009)
     box('Pressed lid',(2.538,.712,1.62),(.189,.017,.317),'trim',.004)
+    b.category('airlock-stores')
     box('Canvas tie',(2.538,.723,1.62),(.196,.007,.031),'webbing')
     box('Can strap',(2.633,.635,1.62),(.009,.173,.032),'webbing')
     for x in (2.52,2.752):

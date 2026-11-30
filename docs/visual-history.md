@@ -454,3 +454,23 @@ The worktop now shows knots and polished, oil-darkened grain around the vise. Fi
 | Additional allocated RGBA8 texture storage, including mipmaps | 17.08 MiB | 4.27 MiB |
 
 The maps load on the weathered solo setting. The port GLB grew by 16,896 bytes to separate chipped paint from paper and hardware. At the desktop vise view the previous build submitted 384 draws and 362,826 triangles, and the weathered build submitted 398 draws and 362,566 triangles including shadows. The new base and weathered settings both submitted 398 draws in that view. Production Chromium checks covered seven views, retained camera poses, both texture sizes, color and data map assignments, and returning to the expedition materials. The terminal exit and playable garden passed their separate loading check. GPU allocation measurements cover RGBA8 textures observed through WebGL in Chromium, including sRGB variants. They do not measure frame rate on a physical phone.
+
+## Scavenged fittings in the solo winter cutaway
+
+![Matched views of the repair bench, wet vestibule, stove and upper sleeping stack before and after fitting sourced objects.](progression/28-scavenged-fittings.jpg)
+
+Open **At the repair vise** in **Solo winter fit**. Switch **Field repairs** between **Weathered surfaces** and **Scavenged fittings** to hold the camera and lighting still while comparing the models. At the bench, only the receiver face came from the donor radio. The loose lead, exposed board and removed cover belong to the repair already in progress. The vise is a separate casting from a larger garage bench. A gardening trowel hangs between the screwdrivers and the cabin bus, with motor oil down on the catch tray.
+
+At the hatch the rucksack hangs from the old peg, the bolt cutters and prybar sit in the existing clips, and the timber crate supports the labeled electronics case. The stove carries a cast skillet, four squat tins stack behind the shelf cord, and a bound bedroll fits beside the upper-cot spares. Twelve CC BY 4.0 sources were adapted. The Blender fitting script takes the source GLBs listed in the credits and applies the project palette and per-prop mesh and texture budgets. [Artist credits and modifications](../public/models/salvage/CREDITS.md) · [Source fitting script](../scripts/build-field-salvage.py)
+
+| Repair-bench measurements | Desktop, 1240 × 800 | Touch viewport, 390 × 844 |
+| --- | ---: | ---: |
+| Four visible-bay GLBs, encoded bytes | 273,272 | 162,780 |
+| Additional allocated RGBA8 texture storage, including mipmaps | 10.37 MiB | 2.59 MiB |
+| Color pass draw calls, previous → fitted | 109 → 120 | 98 → 108 |
+| Color pass triangles, previous → fitted | 142,472 → 147,696 | 129,363 → 135,623 |
+| Draw calls on a shadow refresh, previous → fitted | 398 → 425 | 387 → 413 |
+
+Chromium used the same camera and the previous weathered GLB from `9e7ad1c` for the baseline. The shared port-bay geometry grew by 45,564 bytes to isolate the replaceable fittings. Loading all twelve donor GLBs transfers 710,160 bytes on desktop or 452,208 on the touch viewport. At the full port cutaway the desktop color pass rose from 761 to 787 calls and from 760,904 to 798,840 triangles. The viewer draws on demand. These counts describe rendered frames on the test machine.
+
+Verified all four repair settings, the expedition fit, five camera positions at both sizes, the failed-download fallback and retry, and the separate terminal-to-desk and garden paths. The 0.80 m midship route, 0.52 m aft route, washroom door swing and cargo withdrawal envelopes clear the fitted geometry.

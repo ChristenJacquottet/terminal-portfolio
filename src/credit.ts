@@ -7,6 +7,8 @@ export const MODEL_CREDIT = {
   licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
 };
 
+export const SALVAGE_CREDITS = "/models/salvage/CREDITS.md";
+
 /** CC BY props on the desk (Sketchfab). Poly Haven props are CC0 and need no credit, but get one anyway. */
 export const PROP_CREDITS = [
   { title: "Antique Globe", author: "Matthew Collings", url: "https://sketchfab.com/3d-models/antique-globe-78b47132c6be42bcb664545a69b380d9" },
