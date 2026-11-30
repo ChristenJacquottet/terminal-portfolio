@@ -245,7 +245,11 @@ def build(b, radio_fit=False, compact=False, forward=False):
     if not forward:
         leaf(-1.49,-.165,.72,0)
     leaf(3.59,-.80,0,.70)
+    if forward:
+        b.category('wet-door')
     leaf(2.78,.74,0,.70)
+    if forward:
+        b.category('partitions')
     # The retracted radio leaf rides beside its bulkhead, on the passage face.
     if not radio_fit:
         leaf(-1.40,-.753,.76,0)

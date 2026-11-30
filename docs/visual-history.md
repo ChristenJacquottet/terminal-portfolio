@@ -375,3 +375,17 @@ In the port bay trial, choose **Mess provisions** or **Under the cab bunk**. A s
 Three trays beneath the lower cot carry the drained service can, two spin-on diesel filters and coiled return hose, and a strapped canvas tool roll. Each tray has a folding wire grip and a deck-mounted keeper. With the keepers released, the modeled envelopes clear the cab fittings through 25 cm of forward travel. These are static fittings in the viewer. The 80 cm midship walking route still clears the stowed hardware.
 
 The stores were authored in Blender in `scripts/port-stores.py` and ship inside the existing port-bay model. The file grew by 225,380 bytes to 391,672 bytes. At the same desktop pantry camera, render submissions went from 273 calls and 251,563 triangles to 285 calls and 275,717 triangles. The cutaway was checked on desktop and at a 390 × 844 touch viewport.
+
+## Aft airlock and winter reserves
+
+![Matched vestibule views, forward equipment wall, measured hatch approach, ration shelves and under-cot organizers.](progression/23-aft-airlock.jpg)
+
+Open `period.html?state=port-bay&view=entry` for the boot bench, parka and charge controller. Choose **Scavenging gear by the hatch** to turn to the pack, respirator, goggles, recovery tools and stowed sporting gun. A surplus ammunition can sits below the rack. Two diesel cans and three salvage cases ride low, with the quarantine case marked “UNSORTED / DO NOT POWER”. The six original porcelain fuse holders and their conduits remain visible.
+
+The period inner door has been rehung to park on the passage side of the insulated frame. **Aft airlock plan** traces a 0.52 m diameter, 1.73 m high sweep from the mess passage through the open inner door to the inside face of the outer hatch. It includes the turn past the parked door. This is a geometric clearance check of the cutaway. The boarding hatch, controller and stored gear are static here.
+
+The pantry takes eight bulk cartons on two shelves over the three floor bins. Its frame rises roughly 12 cm above the mess tabletop. Three lift-out trays carry eighteen wrapped bundles under the sleeping cot, above the existing can, filters and tools. The 0.80 m midship route and 25 cm forward drawer travel still clear the loaded furniture. The floor bins can slide forward and rise 2.7 cm beneath the first shelf to clear the old footplate.
+
+The Blender sources are `scripts/aft-airlock.py` and `scripts/port-stores.py`. Rebuild with both `--port-bay` and `--forward-radio` as separate runs of `scripts/build-period.py`. The port trial model grows from 391,672 to 667,056 bytes. Separating the hinge geometry adds 6,448 bytes to the forward-desk structure. The new fittings share the existing material families and texture sources. From the matched desktop wet vestibule camera, render submissions dropped from 255 calls / 211,266 triangles to 117 / 139,988 by omitting the workstation hidden behind the bulkhead. The pantry view rises from 285 / 275,717 to 323 / 301,433. The renderer draws the study on demand.
+
+Production Chromium checks covered the supplied vestibule pose, both equipment walls, the two clearance plans, the pantry and under-bunk close-ups, switching back to the period fits, and returning to the desk on desktop and a 390 × 844 touch viewport. The playable terminal exit and garden also passed their smoke check.

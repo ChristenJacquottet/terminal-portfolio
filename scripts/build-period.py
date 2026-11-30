@@ -63,7 +63,7 @@ class Fittings:
     def mesh(self,name,vertices,faces,material,smooth=False):
         rgb,metal,rough=self.finishes[material]
         family = ('coverlet' if material=='coverlet' else
-                  'textile' if material in ('linen','wool','flax','ticking','cab stripe') else
+                  'textile' if material in ('linen','wool','flax','ticking','cab stripe','shell cloth','pack nylon') else
                   'hide' if material in ('leatherette','cab hide','blue') else
                   'timber' if material in ('wood','wainscot') else 'alloy' if metal >= .4 else 'paint')
         verts,polys,colors,shading=self.batches[(self.room,family)]
@@ -208,7 +208,7 @@ if port_bay:
 elif compact or forward:
     runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
     for key in list(kit.batches):
-        if key[0]!='partitions':
+        if key[0] not in ('partitions','wet-door'):
             del kit.batches[key]
     if forward:
         kit.category('radio-shelf')

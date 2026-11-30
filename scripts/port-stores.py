@@ -9,6 +9,51 @@ def build(b):
         b.material(name,tint)
     provisions(b)
     cab_spares(b)
+    reserve_load(b)
+
+
+def reserve_load(b):
+    box=b.box
+    b.category('reserve-pantry')
+    # Two removable shelves bridge the floor bins; the open end faces the aisle.
+    for x in (.332,.713):
+        for z in (.294,1.742):
+            box('Steel shelf angle',(x,.447,z),(.016,.885,.016),'trim',.002)
+            box('Rack foot',(x,.014,z),(.032,.018,.044),'steel',.002)
+    for y in (.395,.656):
+        box('Salvaged ply insert',(.522,y,1.018),(.381,.018,1.461),'wood',.003)
+        for x in (.347,.697):
+            box('Folded shelf rail',(x,y+.020,1.018),(.012,.061,1.461),'trim',.002)
+            box('Canvas side restraint',(x,y+.170,1.018),(.007,.023,1.448),'webbing',.001)
+    for tier,y in enumerate((.404,.665)):
+        for i,z in enumerate((.477,.833,1.189,1.550)):
+            height=(.204,.225,.186,.217)[(i+tier)%4]
+            color=('wax paper','blue bin','ochre','surplus')[(i+tier)%4]
+            box('Wholesale dry ration carton',(.522,y+height/2,z),(.306,height,.328),color,.006)
+            box('Folded carton seam',(.519,y+height+.001,z),(.040,.002,.327),'paper')
+            box('Packaging tape over flap',(.519,y+height-.035,z-.165),(.040,.070,.002),'paper')
+            if i==0:
+                box('Stock ticket',(.522,y+.112,z-.166),(.247,.061,.002),'paper')
+                b.text('Box tally',('LENTILS  6 x 2','OATS  /  WEEK 6')[tier],(.522,y+.103,z-.168),.024,'label ink',(0,0,-1))
+    b.category('cab-reserve')
+    for i,z in enumerate((.355,.882,1.455)):
+        # Each shallow organizer lifts off its own lower tray and pulls with it.
+        for end in (-1,1):
+            box('Tray riser',(-1.874,.186,z+end*.190),(.386,.083,.013),'trim',.002)
+        box('Lift-out sheet tray',(-1.874,.231,z),(.427,.014,.435),'steel',.003)
+        for x in (-2.083,-1.665):
+            box('Folded lip',(x,.253,z),(.009,.044,.435),'trim',.002)
+        for j in range(3):
+            width=(.099,.114,.145)[j]
+            x=(-2.015,-1.899,-1.754)[j]
+            for end in (-1,1):
+                h=(.078,.092,.10)[(i+j+(end+1)//2)%3]
+                cz=z+.103*end
+                box('Wrapped service spares',(x,.238+h/2,cz),(width,h,.187),
+                    ('wax paper','surplus','stoneware')[(i+j)%3],.007)
+                box('Paper band',(x,.239+h,cz),(.022,.002,.185),'paper')
+        box('End ticket',(-2.089,.254,z),(.002,.033,.169),'paper')
+        b.text('Service drawer index',('SEALS','FILTERS','BELTS')[i],(-2.091,.248,z),.021,'label ink',(-1,0,0))
 
 
 def provisions(b):

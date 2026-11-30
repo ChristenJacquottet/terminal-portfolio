@@ -147,3 +147,4 @@ def build(b):
     for y in (1.39,1.98):
         box('Conduit saddle',(.241,y,1.119),(.027,.014,.026),'steel',.002)
     runpy.run_path(str(Path(__file__).with_name('port-stores.py')))['build'](b)
+    runpy.run_path(str(Path(__file__).with_name('aft-airlock.py')))['build'](b)

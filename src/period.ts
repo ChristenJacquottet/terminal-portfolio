@@ -60,7 +60,11 @@ const plates: Record<string, Plate> = {
   pantry: {title:'Mess provisions',kind:'eye',eye:[.20,1.35,-.49],at:[.51,.23,1.02],
     caption:'Look down the narrow strip between the workbench and the mess table.'},
   spares: {title:'Under the cab bunk',kind:'eye',eye:[-2.47,.43,-.23],at:[-1.90,.18,.96],
-    caption:'Look beneath the lower cot from the cab passage.'}
+    caption:'Look beneath the lower cot from the cab passage.'},
+  staging: {title:'Scavenging gear by the hatch',kind:'eye',eye:[3.67,1.32,1.56],at:[2.42,1.00,1.30],
+    caption:'Look forward from the boarding hatch across the wet vestibule.'},
+  airlockplan: {title:'Aft airlock plan',kind:'plan',eye:[3.03,13,.711],at:[3.03,2.5,.71],
+    caption:'Follow the passage through the inner door to the port boarding hatch.'}
 };
 
 const canvas=document.querySelector('canvas')!;
@@ -114,6 +118,7 @@ const cutHull=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.52);
 const cutNear=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.16);
 const cutFrames=new T.Plane(new T.Vector3(0,-1,0),hull.deck+1.29);
 let fitGroup:T.Group|undefined;
+let fittedDesk:T.Group|undefined;
 type TrialState='radio-fit'|'compact-radio'|'forward-radio'|'port-bay';
 function forwardDesk(){ return state.value==='forward-radio'||state.value==='port-bay'; }
 function trialState():TrialState|undefined {
@@ -133,7 +138,8 @@ function requestDraw(){
 }
 function drawMeasures(){
   const overlay=document.querySelector<SVGSVGElement>('#fit-dimensions')!;
-  const showing=(select.value==='measures'||select.value==='bayplan'&&state.value==='port-bay') && !!trialState() && shownFit===state.value && !!fitGroup;
+  const aftPlan=select.value==='airlockplan';
+  const showing=(select.value==='measures'||(select.value==='bayplan'||aftPlan)&&state.value==='port-bay') && !!trialState() && shownFit===state.value && !!fitGroup;
   overlay.style.display=showing?'block':'none';
   if(!showing)return;
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -142,6 +148,21 @@ function drawMeasures(){
     const v=new T.Vector3(x,hull.deck,z).project(ortho);
     return [(v.x+1)*width/2,(1-v.y)*height/2];
   };
+  const walk=overlay.querySelector<SVGPolylineElement>('#bay-walk')!;
+  const walkLabel=overlay.querySelector<SVGTextElement>('#bay-walk-label')!;
+  overlay.querySelectorAll('g').forEach(group=>group.style.display=aftPlan?'none':'');
+  if(aftPlan){
+    const route=[[1.98,-.094],[2.08,-.12],[2.22,-.176],[2.41,-.178],[2.56,-.19],[2.78,-.354],
+                 [3.187,-.375],[3.187,.81],[3.32,1.55],[3.32,1.63]];
+    walk.style.display=walkLabel.style.display='';
+    walk.setAttribute('points',route.map(([x,z])=>project(x,z).join(',')).join(' '));
+    const [x,y]=project(3.187,.39),edge=project(3.187+.52,.39);
+    walk.setAttribute('stroke-width',String(Math.hypot(edge[0]-x,edge[1]-y)));
+    walkLabel.setAttribute('x',String(x));walkLabel.setAttribute('y',String(y));
+    walkLabel.textContent='0.52 m';
+    overlay.setAttribute('aria-label','A 52 centimetre wide route from the mess passage through the inner door to the boarding hatch.');
+    return;
+  }
   const compact=state.value==='compact-radio';
   const spans=compact?[[-1.45,.03,-1.84],[-.68,-.68,-.728]]:[[.30,1.20,-1.78],[1.038,1.721,-.96]];
   const labels=compact?['1.48 m','0.77 m']:['0.90 m','0.68 m'];
@@ -152,8 +173,6 @@ function drawMeasures(){
     overlay.setAttribute('aria-label','Oak desk length 2.04 metres. Rack occupies 0.39 metres along the hull.');
   }
   const bayPlan=select.value==='bayplan';
-  const walk=overlay.querySelector<SVGPolylineElement>('#bay-walk')!;
-  const walkLabel=overlay.querySelector<SVGTextElement>('#bay-walk-label')!;
   walk.style.display=walkLabel.style.display=bayPlan?'':'none';
   if(bayPlan){
     spans[0]=[-1.455,.33,.084];spans[1]=[.33,.33,.084];
@@ -192,8 +211,10 @@ function clipping(){
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
   if(fitGroup) {
     fitGroup.visible=testing&&!closed;
+    // Both fixed vestibule eye positions see the desk through the solid mess bulkhead.
+    if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && (select.value==='entry'||select.value==='staging'));
     fitGroup.traverse(o=>{
-      if(o instanceof T.Mesh && o.name.startsWith('partitions__'))
+      if(o instanceof T.Mesh && (o.name.startsWith('partitions__')||o.name.startsWith('wet-door__')))
         o.material.clippingPlanes=!interior&&walls.value==='cut'?[cutFrames]:null;
       if(o instanceof T.Mesh && o.name.startsWith('sealed-door__'))
         o.material.clippingPlanes=!interior&&!plan&&side==='side-starboard'?[cutNear]:null;
@@ -252,7 +273,7 @@ function choose(){
     eye.lookAt(new T.Vector3(...active.at).add(offset));eye.rotation.reorder('YXZ');
   }else{
     ortho.up.set(0,1,0);
-    ortho.zoom=select.value==='bayplan'?1.35:['fit','measures','forward','bay'].includes(select.value)?2:1;ortho.position.fromArray(active.eye);
+    ortho.zoom=select.value==='bayplan'?1.35:select.value==='airlockplan'?1.46:['fit','measures','forward','bay'].includes(select.value)?2:1;ortho.position.fromArray(active.eye);
     controls.target.fromArray(active.at);controls.update();
   }
   document.querySelector('#view-title')!.textContent=active.title;
@@ -279,9 +300,11 @@ function updateCaption(){
       document.querySelector('#caption')!.textContent='The rack faces the keyboard with its back to the galley partition. The travel map and its six postcards hang between the portholes. Christen’s cameras, slate and books share the expedition radio shelf.';
   }
   if(state.value==='port-bay'){
-    document.querySelector('#edition')!.textContent='2032 conversion · Port grow bay and workshop';
-    if(select.value==='pantry')document.querySelector('#caption')!.textContent='The beans marked “use first” are nearest the aisle. The gasketed rice bin and the slat crate of onions and dry goods slide up behind them.';
-    if(select.value==='spares')document.querySelector('#caption')!.textContent='A drained service can, two spare diesel filters, coiled return hose and a tool roll ride in trays beneath the original lower cot. Each tray has a folding pull and a turn button for travel.';
+    document.querySelector('#edition')!.textContent='2032 conversion · Port workshop and aft airlock';
+    if(select.value==='entry')document.querySelector('#caption')!.textContent='Felt boots drain beneath the slatted seat. Beside the parka, the salvaged charge controller hangs below the original porcelain fuse panel.';
+    if(select.value==='staging')document.querySelector('#caption')!.textContent='The pack, face protection and salvage tools hang on the old forward bulkhead. Reserve cans ride low beside the boarding hatch.';
+    if(select.value==='pantry')document.querySelector('#caption')!.textContent='Two shelves of reserve rations rise above the table edge. The beans, rice and onions pull out beneath them from the aisle end.';
+    if(select.value==='spares')document.querySelector('#caption')!.textContent='Lift-out organizers of seals, filters and belts fill the space above the service can, hose and tools. Each lower tray has a folding pull and a turn button.';
     if(['bay','bayplan','across','port','section','plan','mess','navigator','door','cab','starboard'].includes(select.value))
       document.querySelector('#caption')!.textContent='Four footplates mark the old six-bunk bay. The grow rack sits against the port hull and the vise faces the open floor. The two transverse cab frames carry the bed and strapped stores.';
   }
@@ -402,6 +425,13 @@ function loadStructure(key:TrialState){
   if(!job){
     job=loader.loadAsync('/models/'+key+'.glb').then(async({scene})=>{
       applySurfaces(scene,surfaces);
+      if(key==='forward-radio'){
+        const leaves:T.Mesh[]=[];
+        scene.traverse(o=>{if(o instanceof T.Mesh && o.name.startsWith('wet-door__'))leaves.push(o);});
+        const hinge=new T.Group();hinge.name='Wet lobby hinge';hinge.position.set(2.78,0,.71);
+        scene.add(hinge);
+        leaves.forEach(leaf=>hinge.attach(leaf));
+      }
       if(key==='port-bay'){
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
         scene.add(portGrow(plants.scene));
@@ -427,9 +457,12 @@ async function ensureTrial(){
     if(trialState()!==target)return;
     if(!fitGroup){
       fitGroup=new T.Group();fitGroup.name='Radio fit trial';fitGroup.position.y=hull.deck;
-      fitGroup.add(desk.group);scene.add(fitGroup);
+      fittedDesk=desk.group;
+      fitGroup.add(fittedDesk);scene.add(fitGroup);
     }
     for(const old of structures.values())old.removeFromParent();
+    const hinge=structure.getObjectByName('Wet lobby hinge');
+    if(hinge)hinge.rotation.y=target==='port-bay'?Math.PI:0;
     desk.setFit(deskFit);
     if(addition)fitGroup.add(addition);
     fitGroup.add(structure);shownFit=target;
