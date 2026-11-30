@@ -56,7 +56,11 @@ const plates: Record<string, Plate> = {
   bayplan: {title:'Port bay measured plan',kind:'plan',eye:[-.56,13,.401],at:[-.56,2.5,.400],
     caption:'Dimensions follow the centres of the four original berth footplates.'},
   exterior: {title:'Complete exterior',kind:'outside',eye:[-8,5,9],at:[0,2.1,0],
-    caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'}
+    caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'},
+  pantry: {title:'Mess provisions',kind:'eye',eye:[.20,1.35,-.49],at:[.51,.23,1.02],
+    caption:'Look down the narrow strip between the workbench and the mess table.'},
+  spares: {title:'Under the cab bunk',kind:'eye',eye:[-2.47,.43,-.23],at:[-1.90,.18,.96],
+    caption:'Look beneath the lower cot from the cab passage.'}
 };
 
 const canvas=document.querySelector('canvas')!;
@@ -276,6 +280,8 @@ function updateCaption(){
   }
   if(state.value==='port-bay'){
     document.querySelector('#edition')!.textContent='2032 conversion · Port grow bay and workshop';
+    if(select.value==='pantry')document.querySelector('#caption')!.textContent='The beans marked “use first” are nearest the aisle. The gasketed rice bin and the slat crate of onions and dry goods slide up behind them.';
+    if(select.value==='spares')document.querySelector('#caption')!.textContent='A drained service can, two spare diesel filters, coiled return hose and a tool roll ride in trays beneath the original lower cot. Each tray has a folding pull and a turn button for travel.';
     if(['bay','bayplan','across','port','section','plan','mess','navigator','door','cab','starboard'].includes(select.value))
       document.querySelector('#caption')!.textContent='Four footplates mark the old six-bunk bay. The grow rack sits against the port hull and the vise faces the open floor. The two transverse cab frames carry the bed and strapped stores.';
   }

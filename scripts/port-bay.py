@@ -146,3 +146,4 @@ def build(b):
         rod('Jacketed power feed',a,c,.008,'rubber',8)
     for y in (1.39,1.98):
         box('Conduit saddle',(.241,y,1.119),(.027,.014,.026),'steel',.002)
+    runpy.run_path(str(Path(__file__).with_name('port-stores.py')))['build'](b)

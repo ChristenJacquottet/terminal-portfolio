@@ -365,3 +365,13 @@ The Blender source is `scripts/port-bay.py`. Rebuild with `blender -b --python-e
 | From the desk chair | 261 calls / 226,903 triangles | 283 calls / 256,075 triangles |
 
 Counts are Three.js render submissions at 1240 × 800. Desktop Chromium and a 390 × 844 touch viewport covered the cutaway, plan, seated view, state switching and shared links. The playable terminal-to-desk transition and its original garden were also checked.
+
+## Mess provisions and under-bunk spares
+
+![The pantry strip and the space beneath the cab cot, each shown empty and stocked from the same camera.](progression/22-cabin-stores.jpg)
+
+In the port bay trial, choose **Mess provisions** or **Under the cab bunk**. A slotted delivery crate keeps five food tins in sight. A gasketed rice bin and a repaired slat box of onions and bagged dry goods sit farther down the runners. A removable pin holds the bins for travel. Each bin can slide to the near end after the preceding ones are removed. A 12 cm lift there clears the old cot footplate on the way into the aisle.
+
+Three trays beneath the lower cot carry the drained service can, two spin-on diesel filters and coiled return hose, and a strapped canvas tool roll. Each tray has a folding wire grip and a deck-mounted keeper. With the keepers released, the modeled envelopes clear the cab fittings through 25 cm of forward travel. These are static fittings in the viewer. The 80 cm midship walking route still clears the stowed hardware.
+
+The stores were authored in Blender in `scripts/port-stores.py` and ship inside the existing port-bay model. The file grew by 225,380 bytes to 391,672 bytes. At the same desktop pantry camera, render submissions went from 273 calls and 251,563 triangles to 285 calls and 275,717 triangles. The cutaway was checked on desktop and at a 390 × 844 touch viewport.
