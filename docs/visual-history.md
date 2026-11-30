@@ -419,3 +419,23 @@ The converted model grew from 879,880 to 1,148,992 bytes. Separating the removab
 | Navigator’s chart table | 269 → 287 | 215,412 → 228,761 |
 
 The 0.52 m aft route and 0.80 m midship route cleared the loaded geometry. The washroom door swept 65° from its parked position to closed, checked at one-degree intervals against the new fittings. The production cutaway was checked on desktop and at a 390 × 844 touch viewport, including switching from the solo fit back to the expedition objects.
+
+## A radio on the bench, supper on the stove
+
+![The same five cameras before and after the field repairs, showing the radio bench, galley, sleeping stack, mess plotting frame and cable run.](progression/26-field-repairs.jpg)
+
+In **Solo winter fit**, **Field repairs** switches the geometry at the current camera position. The six new eye-height and close inspection views include a separate look at the provision shelf from the stove. Copied view links retain the comparison setting and camera pose.
+
+The repair bench retains the vise. A dismantled receiver and its vented lid sit on three salvaged boards, with loose hardware grouped in two shallow tins. The galley still uses the expedition range and sink. The last-bottle note hangs by the skillet, and an elastic loop keeps salt, oats and tins on the shelf. Across the cabin, the sleeping bag has a stitched foot and a turned-back lining. A rolled groundsheet and parts tote share the upper frame with one of the original strapped cases. A heavy flashlight and a closed holster hang beside the pillow. Overhead, the utility wiring follows the ribs and branches toward the lamps. At the mess, the old plotting frame still shows around the pencilled dusk listening log.
+
+All additions are original geometry from `scripts/field-repairs.py`, using the existing cabin surfaces. The port fit GLB grew from 1,148,992 to 1,542,452 bytes (+393,460 bytes), including the removable before geometry. The six comparison views share that download. These are production Chromium renderer counts including shadow passes, measured at 1240 × 800 against the preceding build.
+
+| View | Draw calls, before → after | Submitted triangles, before → after |
+| --- | ---: | ---: |
+| At the repair vise | 360 → 384 | 329,877 → 362,826 |
+| Along the galley counter | 378 → 397 | 289,949 → 314,621 |
+| Cab sleeping stack | 388 → 415 | 351,257 → 389,314 |
+| Mess wall radio log | 330 → 348 | 264,999 → 286,777 |
+| Wiring above the work bay | 362 → 387 | 324,977 → 362,654 |
+
+Checked both settings at 1240 × 800 and a 390 × 844 touch viewport, including reopening a shared Before view and switching back to the historical fit. Geometry sweeps clear the 0.80 m midship route, the 0.52 m aft route and the 65° washroom door swing. The 25 cm under-cot tray travel and pantry extraction envelopes also clear the added fittings. The terminal, opening desk and playable garden passed a separate loading check.

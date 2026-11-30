@@ -15,6 +15,7 @@ def build(b):
     runpy.run_path(str(Path(__file__).with_name('period-cab.py')))['berths'](b,storage=True)
     # Two closed loads sit directly on the upper bunk's plywood insert.
     for z,length,h,mat in [(.475,.70,.27,'surplus'),(1.315,.88,.17,'trim')]:
+        b.category('solo-stack' if z<1 else 'before-upper')
         y=1.319
         box('Transit case',(-1.867,y+h/2,z),(.47,h,length),mat,.017)
         box('Lid seam',(-1.867,y+h-.034,z),(.477,.010,length+.006),'rubber',.003)
@@ -60,7 +61,7 @@ def build(b):
             b.mesh('Broken line of rubbed paint',[(x,.0037,z),(x+length,.0037,z+.003),
                    (x+length*.83,.0037,z+w),(x+.008,.0037,z+w)],[(0,3,2,1)],'scuff')
 
-    b.category('workbench')
+    b.category('before-frame')
     # Salvaged boards on a bolted angle frame. Front edge faces the open bay.
     for x in (-.221,.227):
         for z in (.27,1.147):
@@ -75,6 +76,7 @@ def build(b):
     for i in range(3):
         box('Oiled worktop plank',(-.184+i*.185,.862,.708),(.183,.043,1.014),'wood',.004)
     box('Front steel nosing',(-.278,.857,.708),(.006,.047,1.01),'steel',.002)
+    b.category('workbench')
     box('Catch tray',(.002,.271,.705),(.458,.021,.86),'trim',.004)
     for x in (-.222,.227):
         box('Folded tray edge',(x,.294,.705),(.009,.049,.86),'paint',.002)
@@ -108,6 +110,7 @@ def build(b):
     for y,z in ((.879,cz-.014),(1.069,cz+.018)):
         b.ellipsoid('Peened bar end',(-.316,y,z),(.017,.017,.017),'brass')
     # A spare pump impeller and its O-ring are laid on a rag beside the vise.
+    b.category('before-tools')
     box('Folded cotton rag',(-.09,.888,.834),(.248,.009,.235),'linen',.005,(0,.13,0))
     rod('Impeller hub',(-.132,.893,.83),(-.132,.929,.83),.018,'brass',16)
     for i in range(7):
@@ -124,6 +127,7 @@ def build(b):
         x=.09+rng.random()*.096;z=1.0+rng.random()*.115
         rod('Spare coupling nut',(x,.955,z),(x,.967,z),.009,'brass',6)
     # Narrow tool board and junction box, exposed on the operator's side.
+    b.category('workbench')
     for z in (.327,1.119):
         box('Board upright',(.239,1.11,z),(.028,.52,.029),'trim',.002)
     box('Tool board',(.232,1.21,.72),(.023,.34,.85),'endgrain',.005)
@@ -150,3 +154,4 @@ def build(b):
     runpy.run_path(str(Path(__file__).with_name('aft-airlock.py')))['build'](b)
     runpy.run_path(str(Path(__file__).with_name('utility-core.py')))['build'](b)
     runpy.run_path(str(Path(__file__).with_name('solo-fittings.py')))['build'](b)
+    runpy.run_path(str(Path(__file__).with_name('field-repairs.py')))['build'](b)

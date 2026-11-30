@@ -146,10 +146,14 @@ def berths(b, storage=False):
         pressing(b,'Cot mattress',[(-1.868,y+h,.93,w,d,r) for h,w,d,r in [
             (.015,.564,1.70,.052),(.044,.616,1.75,.056),(.110,.61,1.74,.064),
             (.129,.56,1.69,.078)]],'linen')
+        if storage:
+            b.category('before-quilt')
         pressing(b,'Wool bed blanket',[(-1.867,y+h,.76,w,d,r) for h,w,d,r in [
             (.075,.62,1.37,.038),(.12,.623,1.38,.04),(.139,.558,1.34,.05)]],'wool')
         for z in [.166,.183,.207]:
             b.box('Woven blanket stripe',(-1.867,y+.14,z),(.546,.002,.009),'cab stripe',.001)
+        if storage:
+            b.category('solo-stack')
         b.ellipsoid('Kapok pillow',(-1.867,y+.15,1.60),(.52,.146,.34),'linen')
 
 

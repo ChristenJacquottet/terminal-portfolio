@@ -63,9 +63,9 @@ class Fittings:
     def mesh(self,name,vertices,faces,material,smooth=False):
         rgb,metal,rough=self.finishes[material]
         family = ('vinyl' if material=='clear vinyl' else 'coverlet' if material=='coverlet' else
-                  'textile' if material in ('linen','wool','flax','ticking','cab stripe','shell cloth','pack nylon') else
+                  'textile' if material in ('linen','wool','flax','greasy flax','ticking','cab stripe','shell cloth','pack nylon') else
                   'hide' if material in ('leatherette','cab hide','blue') else
-                  'timber' if material in ('wood','wainscot') else 'alloy' if metal >= .4 else 'paint')
+                  'timber' if material in ('wood','wainscot','work oak','work pine') else 'alloy' if metal >= .4 else 'paint')
         verts,polys,colors,shading=self.batches[(self.room,family)]
         offset=len(verts)
         verts.extend(blender_point(p) for p in vertices)
@@ -136,15 +136,17 @@ class Fittings:
 
     def finish(self):
         # A local, directionless occlusion term for joined fittings and sewn edges.
-        # Movable cab beds never cast a baked mark on the wall they uncover.
-        all_points,all_faces=[],[]
-        for (category,_),(vertices,faces,_,_) in self.batches.items():
-            if category=='cab-berths':
-                continue
-            start=len(all_points)
-            all_points.extend(vertices)
-            all_faces.extend(tuple(start+i for i in f) for f in faces)
-        tree=BVHTree.FromPolygons(all_points,all_faces)
+        def occluders(hidden_prefix):
+            points,polygons=[],[]
+            for (category,_),(vertices,faces,_,_) in self.batches.items():
+                if category=='cab-berths' or category.startswith(hidden_prefix):
+                    continue
+                start=len(points)
+                points.extend(vertices)
+                polygons.extend(tuple(start+i for i in f) for f in faces)
+            return BVHTree.FromPolygons(points,polygons)
+        current_tree=occluders('before-')
+        prior_tree=occluders('repair-') if any(room.startswith('before-') for room,_ in self.batches) else current_tree
         rays=[]
         for i in range(12):
             r=sqrt((i+.5)/12)
@@ -166,6 +168,7 @@ class Fittings:
             mat.node_tree.links.new(color.outputs['Color'],bs.inputs['Base Color'])
             surfaces[family]=mat
         for (room,family),(verts,faces,colors,smoothing) in self.batches.items():
+            tree=prior_tree if room.startswith('before-') else current_tree
             name=room+'__'+family
             mesh=bpy.data.meshes.new(name)
             mesh.from_pydata(verts,[],faces)

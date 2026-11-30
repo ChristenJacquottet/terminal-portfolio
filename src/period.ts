@@ -80,12 +80,34 @@ const plates: Record<string, Plate> = {
   fieldmap: {title:'Field map from the bench',kind:'eye',eye:[1.57,1.24,1.17],at:[1.09,.78,1.17],
     caption:'The mess worktop, viewed from the centre seat.'},
   washstores: {title:'Shower corner',kind:'eye',eye:[3.32,1.35,-1.65],at:[3.64,.43,-1.765],
-    caption:'Look down from the shower at the drain and the WC.'}
+    caption:'Look down from the shower at the drain and the WC.'},
+  benchrepair: {title:'At the repair vise',kind:'eye',eye:[-.62,1.38,.69],at:[.015,.955,.735],
+    caption:'Look over the vise at the timber worktop.'},
+  supper: {title:'Along the galley counter',kind:'eye',eye:[1.34,1.44,-.62],at:[1.39,1.09,-1.67],
+    caption:'The stove, pump and sink share one run of counter.'},
+  nightcot: {title:'Cab sleeping stack',kind:'eye',eye:[-2.92,1.05,-.07],at:[-1.85,.97,.92],
+    caption:'The lower cot and cargo shelf seen from the cab.'},
+  sweepcard: {title:'Mess wall radio log',kind:'eye',eye:[1.42,1.47,1.04],at:[2.34,1.56,1.14],
+    caption:'Look above the mess seats at the old plotting frame.'},
+  roofbus: {title:'Wiring above the work bay',kind:'eye',eye:[-1.12,1.55,-.30],at:[.49,1.99,1.12],
+    caption:'Follow the roof ribs across the cabin toward the grow rack.'},
+  galleyrail: {title:'Galley shelf from the stove',kind:'eye',eye:[1.48,1.43,-1.23],at:[2.23,1.52,-1.16],
+    caption:'The provision shelves sit against the end partition beside the sink.'}
+};
+
+const repairCaptions: Record<string,string> = {
+  benchrepair: 'The radio lid is off. Its loose lead trails across three salvaged boards beside the vise.',
+  supper: 'A blackened skillet shares the range with the old kettle. The towel and scrubber hang above the sink.',
+  galleyrail: 'A length of elastic holds the oats, salt and salvaged tins against the old shelf rail.',
+  nightcot: 'The sleeping bag sits below a rolled groundsheet and a strapped tray of spares. A torch clips beside the pillow.',
+  sweepcard: 'A crooked listening log covers part of the expedition plotting sheet. Someone has circled a possible voice.',
+  roofbus: 'The paired leads sag between roof clips. A separate branch follows the rib over to the grow lights.'
 };
 
 const canvas=document.querySelector('canvas')!;
 const select=document.querySelector<HTMLSelectElement>('#view')!;
 const state=document.querySelector<HTMLSelectElement>('#state')!;
+const repairs=document.querySelector<HTMLSelectElement>('#repairs')!;
 const walls=document.querySelector<HTMLSelectElement>('#walls')!;
 const status=document.querySelector<HTMLElement>('#load-status')!;
 const params=new URLSearchParams(location.search);
@@ -93,6 +115,7 @@ for(const [key,value] of Object.entries(plates)) select.add(new Option(value.tit
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
 state.value=Array.from(state.options).some(o=>o.value===params.get('state'))?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
+repairs.value=params.get('repairs')==='before'?'before':'after';
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
 scene.background=bg;
@@ -223,7 +246,7 @@ function clipping(){
   const v=ortho.position.clone().sub(controls.target);
   const end = Math.abs(v.x)>Math.abs(v.z)*.32 ? (v.x<0?'nose':'stern') : '';
   const side = Math.abs(v.z)>Math.abs(v.x)*.32 ? (v.z>0?'side-port':'side-starboard') : '';
-  const key=[select.value,state.value,walls.value,end,side].join('/');
+  const key=[select.value,state.value,repairs.value,walls.value,end,side].join('/');
   if(orientation===key)return;
   orientation=key;
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
@@ -232,6 +255,12 @@ function clipping(){
     // Both fixed vestibule eye positions see the desk through the solid mess bulkhead.
     if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && (select.value==='entry'||select.value==='staging'));
     fitGroup.traverse(o=>{
+      if(o instanceof T.Mesh && o.name.startsWith('before-'))o.visible=repairs.value==='before';
+      if(o instanceof T.Mesh && o.name.startsWith('repair-')){
+        o.visible=repairs.value==='after';
+        if(o.name.startsWith('repair-port__')||o.name.startsWith('repair-starboard__'))
+          o.material.clippingPlanes=!interior&&!plan&&o.name.startsWith(side.replace('side-','repair-')+'__')?[cutNear]:null;
+      }
       if(o instanceof T.Mesh && o.name.startsWith('galley-infill__'))o.visible=state.value!=='port-bay';
       if(o instanceof T.Mesh && (o.name.startsWith('partitions__')||o.name.startsWith('wet-door__')||o.name.startsWith('wash-door__')||o.name.startsWith('galley-infill__')))
         o.material.clippingPlanes=!interior&&walls.value==='cut'?[cutFrames]:null;
@@ -321,6 +350,8 @@ function updateCaption(){
   }
   if(state.value==='port-bay'){
     document.querySelector('#edition')!.textContent='2032 conversion · Solo winter fit';
+    if(repairs.value==='after' && repairCaptions[select.value])
+      document.querySelector('#caption')!.textContent=repairCaptions[select.value];
     if(select.value==='utility'||select.value==='core')document.querySelector('#caption')!.textContent='The heater grid survives under the battery shelf. Above it, a lipped water tray separates the snow-melt equipment from the power bank. The last 35 cm of coat rod dries one pair of gloves.';
     if(select.value==='serving')document.querySelector('#caption')!.textContent='The upper galley panel has been cut out between its two jambs. The capped sill and the original folding fittings remain on the mess side.';
     if(select.value==='washkit'||select.value==='bath')document.querySelector('#caption')!.textContent='The first-aid tin hangs over the basin. Spare water rides in a low sling beside the shower, clear of the drain and mixer handles.';
@@ -337,6 +368,7 @@ function updateCaption(){
       document.querySelector('#caption')!.textContent='Four footplates mark the old six-bunk bay. The grow rack sits against the port hull and the vise faces the open floor. The two transverse cab frames carry the bed and strapped stores.';
   }
   document.querySelector<HTMLElement>('#bay-record')!.hidden=state.value!=='port-bay';
+  document.querySelector<HTMLElement>('#repair-control')!.hidden=state.value!=='port-bay';
   document.querySelector<HTMLElement>('#forward-record')!.hidden=state.value!=='forward-radio';
   document.querySelector<HTMLElement>('#compact-record')!.hidden=state.value!=='compact-radio';
   document.querySelector<HTMLElement>('#fit-record')!.hidden=state.value!=='radio-fit';
@@ -344,6 +376,7 @@ function updateCaption(){
 function syncLink(){
   const url=new URL(location.href);url.searchParams.set('view',select.value);
   url.searchParams.set('state',state.value);
+  if(state.value==='port-bay'&&repairs.value==='before')url.searchParams.set('repairs','before');else url.searchParams.delete('repairs');
   if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
   history.replaceState(null,'',url);
 }
@@ -372,6 +405,7 @@ controls.addEventListener('change',()=>{clipping();requestDraw();});
 select.addEventListener('change',()=>{forgetSharedView();choose();});
 state.addEventListener('change',()=>{forgetSharedView();if(['desk','rack','measures'].includes(select.value))choose();else {updateCaption();clipping();syncLink();}void ensureTrial();requestDraw();});
 walls.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
+repairs.addEventListener('change',()=>{clipping();updateCaption();syncLink();requestDraw();});
 document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});
 let pointer:number|undefined,previousX=0,previousY=0;
 function look(dx:number,dy:number){
@@ -449,7 +483,10 @@ function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
       }
       rooms.set(room,mat);
     }
-    o.material=mat;o.castShadow=true;o.receiveShadow=true;
+    o.material=mat;
+    // These shallow decals and cable clips sit directly on their backing surfaces.
+    o.castShadow=!['repair-log','repair-wiring','repair-port','repair-starboard'].includes(room);
+    o.receiveShadow=true;
   });
 }
 
