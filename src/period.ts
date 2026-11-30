@@ -115,7 +115,7 @@ for(const [key,value] of Object.entries(plates)) select.add(new Option(value.tit
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
 state.value=Array.from(state.options).some(o=>o.value===params.get('state'))?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
-repairs.value=params.get('repairs')==='before'?'before':'after';
+repairs.value=['before','bare'].includes(params.get('repairs') ?? '') ? params.get('repairs')! : 'after';
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
 scene.background=bg;
@@ -240,6 +240,28 @@ function drawMeasures(){
     text.setAttribute('x',String((x+right)/2));text.setAttribute('y',String(y-8));
   });
 }
+let applyWeather: ((enabled:boolean)=>void) | undefined;
+let weatherJob: Promise<void> | undefined;
+function requestWeather(){
+  const conversion=structures.get('port-bay'), forward=structures.get('forward-radio');
+  if(weatherJob || !inside || !conversion || !forward)return;
+  const roots=[inside,forward,conversion];
+  weatherJob=import('./period-weathering').then(({weatherCabin})=>
+    weatherCabin(roots,conversion,Math.min(4,renderer.capabilities.getMaxAnisotropy()))
+  ).then(apply=>{
+    applyWeather=apply;
+    orientation='';clipping();requestDraw();
+  }).catch(error=>{
+    weatherJob=undefined;
+    console.warn(error);
+    if(state.value==='port-bay' && repairs.value==='after'){
+      repairs.value='bare';updateCaption();syncLink();
+      status.textContent='Surface maps could not load. Showing base surfaces. Choose Weathered surfaces to retry.';
+      status.hidden=false;
+      orientation='';clipping();requestDraw();
+    }
+  });
+}
 function clipping(){
   if(!inside||!outside)return;
   const interior=active.kind==='eye', closed=active.kind==='outside', plan=active.kind==='plan';
@@ -250,6 +272,9 @@ function clipping(){
   if(orientation===key)return;
   orientation=key;
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
+  const weathered=testing && state.value==='port-bay' && repairs.value==='after';
+  if(weathered&&!applyWeather)requestWeather();
+  applyWeather?.(weathered);
   if(fitGroup) {
     fitGroup.visible=testing&&!closed;
     // Both fixed vestibule eye positions see the desk through the solid mess bulkhead.
@@ -257,7 +282,8 @@ function clipping(){
     fitGroup.traverse(o=>{
       if(o instanceof T.Mesh && o.name.startsWith('before-'))o.visible=repairs.value==='before';
       if(o instanceof T.Mesh && o.name.startsWith('repair-')){
-        o.visible=repairs.value==='after';
+        o.visible=repairs.value!=='before';
+        if(o.name.startsWith('repair-flat-oil__'))o.visible=repairs.value==='bare'||weathered&&!applyWeather;
         if(o.name.startsWith('repair-port__')||o.name.startsWith('repair-starboard__'))
           o.material.clippingPlanes=!interior&&!plan&&o.name.startsWith(side.replace('side-','repair-')+'__')?[cutNear]:null;
       }
@@ -350,7 +376,7 @@ function updateCaption(){
   }
   if(state.value==='port-bay'){
     document.querySelector('#edition')!.textContent='2032 conversion · Solo winter fit';
-    if(repairs.value==='after' && repairCaptions[select.value])
+    if(repairs.value!=='before' && repairCaptions[select.value])
       document.querySelector('#caption')!.textContent=repairCaptions[select.value];
     if(select.value==='utility'||select.value==='core')document.querySelector('#caption')!.textContent='The heater grid survives under the battery shelf. Above it, a lipped water tray separates the snow-melt equipment from the power bank. The last 35 cm of coat rod dries one pair of gloves.';
     if(select.value==='serving')document.querySelector('#caption')!.textContent='The upper galley panel has been cut out between its two jambs. The capped sill and the original folding fittings remain on the mess side.';
@@ -376,7 +402,7 @@ function updateCaption(){
 function syncLink(){
   const url=new URL(location.href);url.searchParams.set('view',select.value);
   url.searchParams.set('state',state.value);
-  if(state.value==='port-bay'&&repairs.value==='before')url.searchParams.set('repairs','before');else url.searchParams.delete('repairs');
+  if(state.value==='port-bay'&&repairs.value!=='after')url.searchParams.set('repairs',repairs.value);else url.searchParams.delete('repairs');
   if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
   history.replaceState(null,'',url);
 }
@@ -405,7 +431,7 @@ controls.addEventListener('change',()=>{clipping();requestDraw();});
 select.addEventListener('change',()=>{forgetSharedView();choose();});
 state.addEventListener('change',()=>{forgetSharedView();if(['desk','rack','measures'].includes(select.value))choose();else {updateCaption();clipping();syncLink();}void ensureTrial();requestDraw();});
 walls.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
-repairs.addEventListener('change',()=>{clipping();updateCaption();syncLink();requestDraw();});
+repairs.addEventListener('change',()=>{if(shownFit===state.value)status.hidden=true;clipping();updateCaption();syncLink();requestDraw();});
 document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});
 let pointer:number|undefined,previousX=0,previousY=0;
 function look(dx:number,dy:number){
@@ -476,7 +502,7 @@ function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
         mat.color.setRGB(.71,.66,.53);
         mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
       }
-      const surface=tiles[source.name];
+      const surface=tiles[source.name==='field-coat'?'paint':source.name];
       if(surface){
         mat.map=surface;mat.bumpMap=surface;
         mat.bumpScale=source.name==='textile'?.0017:.0008;

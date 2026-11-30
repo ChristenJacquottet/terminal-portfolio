@@ -21,7 +21,8 @@ def blender_point(p):
 
 class Fittings:
     """Keep editable part profiles in the source; bake one coloured mesh per room and finish."""
-    def __init__(self):
+    def __init__(self,field_finishes=False):
+        self.field_finishes=field_finishes
         self.room = 'shell'
         self.finishes = {}
         self.batches = defaultdict(lambda: ([], [], [], []))
@@ -66,6 +67,14 @@ class Fittings:
                   'textile' if material in ('linen','wool','flax','greasy flax','ticking','cab stripe','shell cloth','pack nylon') else
                   'hide' if material in ('leatherette','cab hide','blue') else
                   'timber' if material in ('wood','wainscot','work oak','work pine') else 'alloy' if metal >= .4 else 'paint')
+        # Keep the paint mask off paper labels, circuit boards and bare fasteners
+        # while retaining one batch per finish in each authored compartment.
+        if self.field_finishes and not self.room.startswith('before-'):
+            if material in ('service blue','primer','vise enamel','cobalt case','surplus','crate teal') and self.room in (
+                    'repair-bench','repair-cot','workbench','solo-stack','airlock-stores','core-power'):
+                family='field-coat'
+            if name=='Tool board' and self.room=='workbench':
+                family='timber'
         verts,polys,colors,shading=self.batches[(self.room,family)]
         offset=len(verts)
         verts.extend(blender_point(p) for p in vertices)
@@ -155,7 +164,7 @@ class Fittings:
         surfaces={}
         for family,(metal,rough) in {'alloy':(.56,.41),'paint':(.13,.62),
                                      'textile':(0,.93),'coverlet':(0,.93),'hide':(.02,.66),'timber':(0,.71),
-                                     'vinyl':(.04,.20)}.items():
+                                     'vinyl':(.04,.20),'field-coat':(.17,.54)}.items():
             mat=bpy.data.materials.new(family)
             mat.use_nodes=True
             bs=mat.node_tree.nodes.get('Principled BSDF')
@@ -208,7 +217,7 @@ class Fittings:
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-kit=Fittings()
+kit=Fittings(field_finishes='--port-bay' in sys.argv)
 radio_fit='--radio-fit' in sys.argv
 compact='--compact-radio' in sys.argv
 forward='--forward-radio' in sys.argv

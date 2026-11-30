@@ -58,9 +58,11 @@ def bench(b,line):
             x=(l+r)*.5
             rod('Countersunk lag washer',(x,.8835,zz),(x,.8848,zz),.010,'oxide',14)
             rod('Lag head',(x,.8848,zz),(x,.8865,zz),.006,'steel',6)
+    b.category('repair-flat-oil')
     for x,z,rx,rz in [(-.137,.48,.082,.110),(.15,.70,.053,.167),(-.165,1.01,.064,.085)]:
         patch(b,'Deep rubbed stain',x,.884,z,rx,rz,'oil halo',rng)
         patch(b,'Oil soaked grain',x+.007,.8843,z+.014,rx*.72,rz*.85,'oil',rng)
+    b.category('repair-bench')
     for k in range(64):
         x=rng.uniform(-.262,.24);z=rng.uniform(.24,1.14)
         a=rng.uniform(-.9,.9);length=rng.uniform(.017,.067)

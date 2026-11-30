@@ -439,3 +439,18 @@ All additions are original geometry from `scripts/field-repairs.py`, using the e
 | Wiring above the work bay | 362 → 387 | 324,977 → 362,654 |
 
 Checked both settings at 1240 × 800 and a 390 × 844 touch viewport, including reopening a shared Before view and switching back to the historical fit. Geometry sweeps clear the 0.80 m midship route, the 0.52 m aft route and the 65° washroom door swing. The 25 cm under-cot tray travel and pantry extraction envelopes also clear the added fittings. The terminal, opening desk and playable garden passed a separate loading check.
+
+## Weathered surfaces in the solo winter fit
+
+![Matched views of the repair bench, sleeping stack, galley and vestibule with the base and weathered finishes.](progression/27-field-surfaces.jpg)
+
+Open **At the repair vise** in **Solo winter fit** and alternate **Base surfaces** and **Weathered surfaces**. The radio, loose tools, vise and sleeping stack stay in place. The original before-repairs setting is also available. The historical fit keeps its original surface treatment.
+
+The worktop now shows knots and polished, oil-darkened grain around the vise. Fine scratches break up the sink and hardware reflections. The liner's paint chips concentrate near mounting seams, glazing and the kick zone. The sleeping bag and pack use a shared woven surface. A transparent ImageGen sheet supplies the tape repair, the flaked SPARES stencil on the upper bunk case, and two hand-placed worktop stains. The sources, channel conventions and metric repeats are recorded with the textures. [Material sources and licenses](../public/textures/field-pbr.LICENSE.md)
+
+| Measured at the repair vise | Desktop, 1240 by 800 | Touch viewport, 390 by 844 |
+| --- | ---: | ---: |
+| Weathering textures requested | 622,378 bytes | 139,416 bytes |
+| Additional allocated RGBA8 texture storage, including mipmaps | 17.08 MiB | 4.27 MiB |
+
+The maps load on the weathered solo setting. The port GLB grew by 16,896 bytes to separate chipped paint from paper and hardware. At the desktop vise view the previous build submitted 384 draws and 362,826 triangles, and the weathered build submitted 398 draws and 362,566 triangles including shadows. The new base and weathered settings both submitted 398 draws in that view. Production Chromium checks covered seven views, retained camera poses, both texture sizes, color and data map assignments, and returning to the expedition materials. The terminal exit and playable garden passed their separate loading check. GPU allocation measurements cover RGBA8 textures observed through WebGL in Chromium, including sRGB variants. They do not measure frame rate on a physical phone.
