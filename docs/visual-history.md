@@ -235,3 +235,43 @@ Cold local production builds of the merged PR #4 and this refit ran the same rou
 The desk request contains the Apple II, bench and peripheral fittings. The vestibule mesh adds about 31 KiB when the aft bay loads. The exterior hatch adds about 24 KiB on the first trip outside. Its second draw reuses the hull texture for the door paint. The extra desk triangles include the opposite flank's portholes, side-door fittings and raked glazing. The berth and nursery can now appear together from the aisle. Which desk materials reach the GPU depends on the sightline.
 
 Desktop and emulated touch passed station shortcuts, walking, the working hatch, exterior orbit and return to the saved pose. The desktop route also inspected the exchange docket, inserted and ejected a cassette and restored power from standby. Physical laptop and phone frame times remain unmeasured.
+
+## The sheltered mess
+
+The crew kept the wheelhouse, radio-side bench and galley on the expedition plan. They turned a two-tier grow rack across the foot of the bunks and mounted dry stores and a return tank under its lower tray. The old berth wall now separates a sleeper’s pillow from the grow lamps. From the bench, the cook can see across the service rail into the mess. At the stern, the wet entry and the repair bench have their own doorways. [Plan of the fitted geometry](progression/15-sheltered-mess-plan.svg)
+
+![Walking-height views of the passage, corner bench, vise and galley](progression/15-sheltered-mess.jpg)
+
+The first row below looks across the mess from the same 1.55 m eye height. The second uses the same exterior camera on each revision. The new ladder, wheel and kick plate register to the last port porthole. The two forward cab doors retain their outlines and hardware. The aft port door is the playable boarding point.
+
+![Prior draft and sheltered mess from matching interior and exterior cameras](progression/15-mess-hatch-comparison.jpg)
+
+[Portrait touch views of the bunks, grow rack and boarding wheel](progression/15-sheltered-touch.jpg)
+
+The bench cushions, bolsters, stitched edges, table pedestals and enamel bowls share a 59,596-byte Blender-authored GLB. The nursery gains 10,448 bytes for the fitted cases, straps and plumbing changes. The room reuses the existing upholstery, painted-metal and timber surfaces. The workshop vise, tracing and mitred serving rail are built in the bay mesh code. The new props introduce no third-party licenses. The exterior retains Snupp’s original port-side paint around the ladder. [Exterior credit](../public/models/kharkovchanka.LICENSE.txt)
+
+### What the layout costs
+
+Cold local production builds at DPR 1. Each pair compares the preceding draft with the sheltered mess. Desktop used 1152 × 720 and touch emulation used 390 × 844. The station shortcuts now frame the activities in their new positions. Triangles include visible adjacent bays. Transfer is cumulative. Texture storage counts observed WebGL allocations and excludes driver overhead.
+
+| Station | Desktop draws | Desktop triangles | Touch draws | Touch triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Opening desk | 387 → 387 | 316,529 → 316,961 | 76 → 76 | 84,684 → 84,900 |
+| Wheelhouse | 34 → 33 | 28,755 → 24,339 | 32 → 32 | 23,255 → 24,227 |
+| Bunks | 38 → 50 | 58,265 → 84,098 | 27 → 40 | 33,113 → 71,741 |
+| Galley | 39 → 44 | 53,267 → 63,409 | 38 → 40 | 48,973 → 50,557 |
+| Grow rack and mess | 41 → 59 | 66,717 → 85,029 | 33 → 46 | 39,359 → 78,569 |
+| Aft vestibule | 29 → 33 | 34,696 → 44,406 | 25 → 29 | 27,189 → 34,114 |
+| Exterior | 10 → 9 | 62,640 → 62,678 | 10 → 9 | 62,640 → 62,678 |
+
+| Cumulative cost | Desktop | Touch |
+| --- | ---: | ---: |
+| Desk transfer | 5.717 → 5.718 MiB | 5.053 → 5.053 MiB |
+| Transfer through five stations | 7.041 → 7.108 MiB | 5.904 → 5.971 MiB |
+| Transfer through exterior orbit | 8.205 → 8.272 MiB | 6.887 → 6.955 MiB |
+| Texture storage at desk | 320.2 → 320.2 MiB | 157.9 → 157.9 MiB |
+| Texture storage after orbit | 419.4 → 406.8 MiB | 226.3 → 222.5 MiB |
+
+The bunks and garden carry the largest increases. Their views can include the dining furniture, both crop tiers and the adjacent work area. Each plant species shares one instanced mesh. Loaded bays now use their fitted bounds for culling, and small printed labels use smaller textures. The new mess mesh streams with the garden.
+
+Desktop and emulated touch completed all five shortcuts, walking, picking the hatch, exterior orbit and return to the saved position and orientation. The exchange docket opened from the aisle. Cassette insertion and ejection, standby power, and night lighting also passed. A flood test of the 0.18 m player radius found connected walking routes to both sides of the galley rail, the shower, the workshop and the inner boarding threshold. Laptop and physical phone frame times remain unmeasured.

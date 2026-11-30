@@ -3,7 +3,7 @@ import { compactTouch } from "./device";
 import {
   Box3, CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping, Float32BufferAttribute, Fog, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
-  PlaneGeometry, RepeatWrapping, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
+  PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -135,35 +135,6 @@ function addTrackDust(hull: Group) {
   });
 }
 
-// The replacement door carries the strip of Snupp's original lettering that it covers.
-// Rear skin UVs measured at the two horizontal welds are affine to within 0.2 atlas texel.
-function matchRearPaint(hatch: Group, hull: Group) {
-  let paint: MeshStandardMaterial | undefined;
-  hull.traverse(part => {
-    if (part instanceof Mesh && part.material instanceof MeshStandardMaterial && part.material.map) paint ??= part.material;
-  });
-  if (!paint) return;
-  const face = new Shape(), halfWidth = .431, halfHeight = .918, radius = .05;
-  for (let corner = 0; corner < 4; corner++) {
-    const cy = (corner === 0 || corner === 3 ? 1 : -1) * (halfHeight - radius);
-    const cz = (corner < 2 ? 1 : -1) * (halfWidth - radius);
-    for (let arc = 0; arc < 4; arc++) {
-      const angle = (corner + arc / 3) * Math.PI / 2;
-      const u = -(cz + radius * Math.sin(angle)), v = cy + radius * Math.cos(angle);
-      if (!corner && !arc) face.moveTo(u,v);
-      else face.lineTo(u,v);
-    }
-  }
-  const geometry = new ShapeGeometry(face);
-  const points = geometry.attributes.position, uv = geometry.attributes.uv;
-  for (let i = 0; i < points.count; i++) {
-    const z = -points.getX(i), y = 3.04 + points.getY(i);
-    uv.setXY(i, .32724 - .06703*z, -.08405 + .06703*y - .0000615*z);
-  }
-  geometry.rotateY(Math.PI / 2).translate(4.2594,3.04,0);
-  hatch.add(new Mesh(geometry,paint));
-}
-
 function release(root: Scene | Group, shared: Texture | null) {
   const textures = new Set<Texture>(), materials = new Set<Material>();
   root.traverse(o => {
@@ -241,7 +212,6 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
       addTrackDust(hull);
       scene.add(hull);
       if (aftHatch.status === "fulfilled") {
-        matchRearPaint(aftHatch.value.scene,hull);
         scene.add(aftHatch.value.scene);
       }
       if (modeledKit.status === 'fulfilled') {

@@ -14,19 +14,19 @@ That leaves room for people on both ends of the radio to matter. Eleven people n
 
 ## Inside the vehicle
 
-![Fitted deck plan of the expedition refit, with the bow to the left](progression/14-expedition-plan.svg)
+![Fitted deck plan of the sheltered mess, with the bow to the left](progression/15-sheltered-mess-plan.svg)
 
-Facing forward, the computer bench and galley are on your right. Across the passage, two berths occupy the old sleeping area. The crew gave up part of the common workroom for hydroponics and kept a wall-hinged table for meals and the seed ledger. The radio partition carries a physical isolation switch. The bench can receive a voice report while automatic dispatch stays disconnected.
+Facing forward, the Apple II, local compute rack and galley are on your right. Across the passage, a two-tier garden stands across the foot of two stacked berths. Its solid back screens the pillows. Its trays face the mess table, where Nika keeps the seed ledger. A fixed corner bench seats both crew members. The galley partition ends in an angled timber rail, low enough to pass a hot bowl across. The radio partition carries a physical isolation switch so the operator can take voice reports while automatic dispatch stays disconnected.
 
 The compartment order follows Figure 6 in expedition engineer S. A. Zakharov's 1963 report. Its drawing gives no fabrication dimensions. The fitted geometry uses metre-scale measurements from Snupp's exterior at the game's 8.50 m overall length. The finished cabin spans 3.84 m between its liners and has 2.09 m of headroom. At full scale the in-game side glass centres are 1.47 m above the deck. The forward face follows the measured windshield rake. Historical furniture dimensions, wall thicknesses and the position of the finished deck are estimates. [Period plan and key](https://btvt.info/5library/vbtt_1963_03_antarktida.files/image006.jpg)
 
-The original side doors remain visible behind the refit. The crew boards through a new rear door, with a ladder on the ice side, an inner sliding door and a wet threshold. Fuel and the replacement meter travel under restraint. Wet boots drain below the sealed arms locker. The wash closet and tanks occupy opposite sides of this entrance, a departure from the expedition plan that leaves the route from the hatch to the bench clear. [Before and after at walking height](visual-history.md#expedition-layout-refit)
+The forward side doors survive on both flanks. The working boarding wheel is at the last port porthole. Outside, its ladder lands at deck height. Inside, a boot seat, drying loop and grate keep slush in the wet lobby. Through the opening, Oleg has bolted a vise to the end-wall workbench. The shower and toilet occupy the starboard corner. Fuel and a replacement meter ride under restraint beside the outer door, ready for the handover at Six. [Compare the mess and boarding ladder](visual-history.md#the-sheltered-mess)
 
 Type `exit` and choose **Walk**. Move with WASD or the touch arrows and drag to look around. The keyboard arrow keys also move forward, back and turn. Click or tap a cabin plate to read it. **Resume walk** returns you to the same spot and facing. While walking, **Back to desk** or Escape returns to the Apple II bench. **Explore cabin** offers shortcuts to the five stations.
 
-Nika and Oleg first slept in their coats and ate from tins. The bunks now have stitched covers, individual rolls and lockers. They take opposite radio and engine watches. The mess stool stands across the aisle from the stove. Two enamel cups sit by the stove.
+Nika and Oleg first slept in their coats and ate from tins. The bunks now have stitched covers, individual rolls and lockers. They take opposite radio and engine watches. Two bowls and a flask share the mess table. In the workshop, Oleg has traced a worn gasket on the back of an allocation form.
 
-The galley stores the calories. The grow rack supplies fresh greens from six shallow trays, with a return tank underneath. The crew keeps seed for Relay Six. Drinking water and wash water occupy separate strapped tanks by the rear service hatch. A heater, flue and spare batteries share the dry side of the service bay. A pulled-back curtain screens the toilet across the aisle. In the wheelhouse, the driver can compare the route card and the flags outside before committing both tracks to a crossing.
+The galley stores the calories. Six shallow trays supply fresh greens, with two strapped cases and a short return tank underneath. The crew keeps seed for Relay Six. Drinking water and wash water occupy separate tanks under the worktop. In the wheelhouse, the driver can compare the route card and the flags outside before committing both tracks to a crossing.
 
 ## Scene and loading
 

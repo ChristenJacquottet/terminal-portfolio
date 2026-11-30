@@ -16,24 +16,25 @@ export const stations: Record<Station, View> = {
   },
   berths: {
     label: "Crew bunks",
-    eye: [.42,1.40,1.92], at: [-.39,1.02,3.44],
-    min: [-1.24,0,2.84], max: [.60,1.96,3.84],
+    eye: [-.58,1.46,1.92], at: [.47,1.01,3.42],
+    min: [-.51,0,2.84], max: [1.39,1.96,3.84],
   },
   galley: {
     label: "Galley",
-    eye: [2.57,1.53,1.69], at: [3.26,1.13,.32],
+    eye: [2.05,1.54,1.67], at: [3.21,.97,.44],
     portrait: { eye: [3.45,1.53,2.15], at: [2.91,1.14,.31] },
-    min: [2.06,0,0], max: [4.09,1.94,.76],
+    min: [2.06,0,0], max: [4.09,1.94,1.47],
   },
   garden: {
     label: "Grow rack & mess",
-    eye: [1.24,1.48,1.71], at: [1.77,1.02,3.46],
-    min: [.67,0,2.78], max: [3.50,2.04,3.84],
+    eye: [3.52,1.50,1.99], at: [1.93,.98,3.14],
+    portrait: {eye: [3.11,1.48,2.05], at:[1.72,.96,3.15]},
+    min: [1.34,0,2.47], max: [3.58,1.65,3.84],
   },
   service: {
     label: "Aft vestibule",
-    eye: [3.79,1.46,2.05], at: [4.96,1.08,2.37],
-    portrait: { eye: [3.67,1.46,1.95], at: [5.04,1.08,1.96] },
+    eye: [4.00,1.50,1.68], at: [4.56,1.02,3.19],
+    portrait: { eye: [4.09,1.47,2.04], at: [4.50,.99,3.48] },
     min: [3.63,0,0], max: [5.17,2.09,3.84],
   },
 };
@@ -52,6 +53,7 @@ export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas
     ]),
   );
   const pending = new Map<Station, Promise<void>>();
+  const loaded = new Map<Station, Group>();
   const retryAfter = new Map<Station, number>();
   const frustum = new Frustum(),
     projection = new Matrix4();
@@ -65,6 +67,9 @@ export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas
         fittings.position.set(placement.x, 0, placement.z);
         fittings.rotation.y = placement.turn ? Math.PI : 0;
         group.add(fittings);
+        loaded.set(k, fittings);
+        fittings.updateWorldMatrix(true, false);
+        bounds.get(k)!.setFromObject(fittings);
         retryAfter.delete(k);
         request();
       })
@@ -85,17 +90,21 @@ export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas
       };
     },
     load,
-    visible(camera: PerspectiveCamera) {
-      if (pending.size === names.length) return;
+    visible(camera: PerspectiveCamera, stream: boolean) {
+      if (!stream && !loaded.size) return;
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(
         projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       );
       const now = performance.now();
-      for (const k of names)
-        if (!pending.has(k) && now >= (retryAfter.get(k) ?? 0) && frustum.intersectsBox(bounds.get(k)!)) {
+      for (const k of names) {
+        const inView = frustum.intersectsBox(bounds.get(k)!);
+        const fittings = loaded.get(k);
+        if (fittings) fittings.visible = inView;
+        else if (stream && inView && !pending.has(k) && now >= (retryAfter.get(k) ?? 0)) {
           void load(k).catch((err) => console.warn("Cabin bay could not load", err));
         }
+      }
     },
   };
 }

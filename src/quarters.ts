@@ -11,8 +11,10 @@ import {
   Color,
   CylinderGeometry,
   DoubleSide,
+  ExtrudeGeometry,
   DataTexture,
   RepeatWrapping,
+  Shape,
   Group,
   InstancedMesh,
   LatheGeometry,
@@ -34,6 +36,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import { aftDoorX, fittingPlacement, width } from "./hull-layout";
 import { mapSurface, type Surface } from "./cabin-surfaces";
 type Finish = string | { tint: string; surface: Surface };
 const cloth = (tint: string): Finish => ({ tint, surface: "canvas" });
@@ -138,9 +141,9 @@ class Bay {
       g.lineWidth = 3;
       g.strokeRect(12, 12, 744, 296);
       g.fillStyle = fg;
-      g.font = "bold 53px monospace";
-      g.fillText(header, 33, 80, 700);
-      g.fillRect(32, 101, 704, 3);
+      g.font = lines.length ? "bold 53px monospace" : "bold 120px monospace";
+      g.fillText(header, 33, lines.length ? 80 : 200, 700);
+      if (lines.length) g.fillRect(32, 101, 704, 3);
       g.font = "40px monospace";
       lines.forEach((line, i) => g.fillText(line, 33, 161 + i * 58, 700));
       for (const x of [18, 750])
@@ -149,12 +152,19 @@ class Bay {
           g.arc(x, y, 5, 0, 2 * Math.PI);
           g.fill();
         }
-    });
+    }, lines.length ? 640 : 320);
     plate.userData.hotspot = { kind: "cabinPlate", label: header, hint: "inspect plate" };
   }
 }
 
 function wheelhouse(b: Bay) {
+  // The short end of the navigator's former berth now takes provisions.
+  b.box([-3.195,.395,3.42],[.33,.76,.44],olive,.018);
+  for (const y of [.25,.59]) {
+    b.box([-3.195,y,3.197],[.302,.311,.019],wood,.007);
+    b.box([-3.195,y+.088,3.180],[.084,.019,.023],steel,.003);
+    b.box([-3.087,y+.096,3.182],[.022,.063,.016],brass,.003);
+  }
   // Narrow side-by-side seats, steering clutches, engine cover and a paper route kept at eye level.
   for (const z of [1.45, 2.48]) {
     b.box([-3.01, 0.31, z], [0.45, 0.38, 0.48], olive, 0.045);
@@ -545,27 +555,6 @@ function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStand
     b.group.add(crop);
   }
   b.group.add(rack);
-  // Original workroom table. The leaf meets a wall cleat and the near edge bears on a folding leg.
-  b.box([2.52,.77,3.027],[.79,.045,.86],wood,.018);
-  b.box([2.52,.735,3.458],[.76,.08,.066],olive,.009);
-  for (const x of [2.23,2.81]) {
-    b.can([x,.778,3.42],.014,.095,brass,[0,0,half]);
-    b.box([x,.74,3.41],[.076,.01,.094],steel,.004);
-  }
-  b.pipe([[2.23,.749,2.70],[2.23,.046,2.70],[2.25,.025,2.70],
-    [2.78,.025,2.70],[2.81,.049,2.70],[2.81,.749,2.70]],.018,steel);
-  for (const x of [2.23,2.81]) b.box([x,.013,2.70],[.055,.026,.054],rubber,.005);
-  b.box([2.53,.46,2.60],[.38,.076,.30],blue,.028);
-  for (const x of [2.39,2.67]) b.box([x,.222,2.60],[.033,.445,.22],steel);
-  // Nika records seed viability on paper whenever the local inference rack is off.
-  const ledger = b.panel([2.52,.795,3.00],.242,.163,0,g => {
-    g.fillStyle="#d8c9a5"; g.fillRect(0,0,768,320);
-    g.fillStyle="#48544b"; g.font="bold 49px monospace"; g.fillText("GERMINATION  /  23",27,67);
-    g.font="37px monospace"; g.fillText("CRESS     18 / 20",28,145); g.fillText("CHARD      7 / 12",28,208);
-    g.font="italic 34px Georgia"; g.fillText("Keep the last tray for Six.   N.",27,280);
-  },384);
-  ledger.rotation.set(-half,0,.11);
-
   for (const [x, note] of [[.382, "leave for seed"], [1.613, "cut  05:40"]] as const) {
     b.panel([x, 1.474, 2.958], .132, .052, Math.PI, g => {
       g.fillStyle = "#d2c6a5";
@@ -580,7 +569,7 @@ function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStand
       g.fillText(note, 0, 0, 692);
     }, 192);
   }
-  b.plate([1.08, .25, 2.899], .46, .16, Math.PI, "RETURN / 18 L", ["TOP UP AT DUSK"]);
+  b.plate([1.62, .24, 2.90], .32, .12, Math.PI, "RETURN", ["CHECK AT DUSK"]);
   for (const [i, x] of [.52, 1.06, 1.60].entries()) {
     b.plate([x, .655, 2.909], .19, .055, Math.PI, ["CHARD", "CRESS", "CHARD"][i], []);
   }
@@ -588,7 +577,54 @@ function garden(b: Bay, rack: Group, hasPower: () => boolean, enamel?: MeshStand
     ["CHARD   ·   CRESS", "SAVE SEED FOR RELAY 6"], "#dbce9c");
 }
 
-function service(b: Bay) {
+// The original berth-end panel and angled galley return are at different
+// heights: a standing operator can see across the hatch while the pillow is screened.
+function sharedMess(b: Bay) {
+  b.box([1.378,.81,3.165],[.046,1.62,1.30],cloth("#7d7264"),.018);
+  for (const z of [2.53,3.80]) {
+    b.box([1.381,.81,z],[.061,1.62,.025],steel,.006);
+    b.box([1.381,.018,z],[.10,.036,.080],olive,.006);
+  }
+  b.box([2.65,.748,3.026],[.94,.05,.50],wood,.022);
+  // Nika records seed viability on paper whenever the local inference rack is off.
+  const ledger = b.panel([2.63,.774,3.015],.231,.151,0,g => {
+    g.fillStyle="#d8c9a5"; g.fillRect(0,0,768,320);
+    g.fillStyle="#48544b"; g.font="bold 49px monospace"; g.fillText("GERMINATION  /  23",27,67);
+    g.font="37px monospace"; g.fillText("CRESS     18 / 20",28,145); g.fillText("CHARD      7 / 12",28,208);
+    g.font="italic 34px Georgia"; g.fillText("Keep the last tray for Six.   N.",27,280);
+  },384);
+  ledger.rotation.set(-half,0,.11);
+
+  // A torn portion of the survey chart is held under a clear clip beside the watch ledger.
+  b.box([2.64,.777,3.09],[.15,.005,.014],brass,.002);
+}
+
+function servingHatch(b: Bay) {
+  // Working side is accessed from the aft end of the counter; this 1.05 m
+  // partition is low enough to pass a hot bowl across from the standing cook.
+  // Mitre the casing, kick strip and timber cap along the same broken line.
+  // The offset on each 45-degree corner is the half-width times tan(22.5°).
+  function casing(y: number, height: number, width: number, finish: Finish) {
+    const r = width/2, m = r*Math.tan(Math.PI/8);
+    const outline = new Shape([
+      [2.12-r,.72],[2.12-r,1.02+m],[2.52-m,1.42+r],[3.10,1.42+r],
+      [3.10,1.42-r],[2.52+m,1.42-r],[2.12+r,1.02-m],[2.12+r,.72]
+    ].map(([x,z]) => new Vector2(x,-z)));
+    const rail = new ExtrudeGeometry(outline,{depth:height-.004,bevelThickness:.002,
+      bevelSize:.002,bevelSegments:1,steps:1}).rotateX(-half);
+    b.shape(rail,finish,[0,y+.002,0]);
+  }
+  casing(.008,1.00,.046,olive);
+  casing(.005,.12,.056,steel);
+  casing(1.002,.048,.083,wood);
+  for (const [x,z] of [[2.12,1.02],[2.52,1.42],[3.10,1.42]]) {
+    b.box([x,.51,z],[.052,1.0,.057],steel,.003);
+    b.can([x,1.052,z],.009,.005,brass);
+  }
+}
+
+function wash(b: Bay) {
+
   // Opposite ends of the wet bay keep the wash closet separate from the drinking-water circuit.
   b.box([4.09,0.09,3.15], [.90, 0.11, 0.91], steel, 0.04);
   const porcelain = "#dddaca", seat = "#736d5c";
@@ -630,6 +666,11 @@ function service(b: Bay) {
   curtain.computeVertexNormals();
   b.shape(curtain, cloth("#a19c77"), [3.665,.44,3.232]);
   for (let i=0; i<=8; i++) b.loop([3.691,1.869,3.232+.47*i/8],.035,.0045,steel);
+  b.box([4.48,1.13,3.63], [.15,.26,.32], blue,.023);
+  b.plate([4.399,1.13,3.63], .22,.13,-half,"SOAP",[]);
+}
+
+function service(b: Bay) {
   // Transit cradle for the two fuel cans recorded in watch.log. The meter rides above splash height.
   b.box([4.815,.142,2.858], [.394,.024,.46], steel, .006);
   for (const x of [4.65,4.97]) {
@@ -661,88 +702,77 @@ function service(b: Bay) {
   docket.rotateZ(-.09);
   docket.userData.hotspot = { kind: "cabinPlate", label: "Six · exchange docket", hint: "inspect docket" };
   b.pipe([[4.744,.820,2.979],[4.731,.806,2.967],[4.732,.760,2.946]], .003, cloth("#ada284"));
-  // Rear insulated hatch with a dogged wheel, kick plate and rubber perimeter.
-  b.box([5.17,1.0,1.92], [0.08, 1.88, 0.92], rubber, 0.035);
-  b.box([5.115,1.0,1.92], [0.072, 1.79, 0.84], olive, 0.033);
-  b.box([5.071,0.37,1.92], [0.014, 0.4, 0.73], steel);
-  b.can([5.068,.98,1.92], .061, .023, steel, [0,0,half]);
-  b.can([5.038,.98,1.92], .023, .054, brass, [0,0,half]);
+  // The boarding leaf now uses the aft port porthole. The wheel is on
+  // the inside and below the glazing, directly above the exterior sill.
+  b.can([aftDoorX,.98,width-.087],.061,.066,steel,[half,0,0]);
+  b.can([aftDoorX,.98,width-.134],.026,.04,brass,[half,0,0]);
   // Keep the working hatch wheel pickable without splitting the other fittings into draw calls.
   const rim = new TorusGeometry(.115,.012,5,24);
   const spokes = [0, Math.PI/3, 2*Math.PI/3].map(a => new BoxGeometry(.219,.014,.019).rotateZ(a));
   const wheel = new Mesh(mergeGeometries([rim,...spokes]), new MeshStandardMaterial({ color: primer, roughness:.68, metalness:.2 }));
   rim.dispose(); spokes.forEach(spoke => spoke.dispose());
-  wheel.position.set(5.005,.98,1.92);
-  wheel.rotation.y = -half;
+  wheel.position.set(aftDoorX,.98,width-.16);
+  wheel.rotation.y = Math.PI;
   wheel.name = "aft hatch wheel";
   wheel.userData.hotspot = {kind:"exterior", label:"Aft hatch", hint:"step outside"};
   b.group.add(wheel);
-  b.plate([5.07,1.5,1.92], 0.57, 0.21, -half, "AFT HATCH / 23", ["DOG BEFORE MOVING"]);
-  for (const [i, z] of [0.41, 0.94].entries()) {
-    b.can([4.89,0.68,z], 0.22, 1.04, i ? blue : olive);
-    for (const y of [0.32, 0.88]) b.can([4.89,y,z], 0.225, 0.045, steel);
-    b.soft([4.89,1.19,z], [0.215, 0.08, 0.215], i ? blue : olive);
-    b.pipe(
-      [
-        [4.89,1.23,z],
-        [4.89,1.47,z],
-        [5.11,1.5,z],
-        [5.12,1.5,z],
-      ],
-      0.025,
-      brass,
-    );
+  b.plate([aftDoorX,1.13,width-.05],.47,.078,Math.PI,"PORT / 23",[]);
+  // Water bottles in cradles under the end-wall bench. They leave the
+  // removable top and the vise bolts accessible for the next repair.
+  for (const [i,z] of [1.55,2.04].entries()) {
+    b.can([4.93,.36,z],.178,.64,i ? blue : olive);
+    for (const y of [.13,.56]) b.can([4.93,y,z],.183,.032,steel);
+    b.soft([4.93,.68,z],[.173,.052,.173],i ? blue:olive);
+    b.pipe([[4.93,.72,z],[4.93,.76,z],[5.09,.76,z]],.018,brass);
+    b.plate([4.745,.42,z],.23,.10,-half,i ? "DRINK / 02":"WASH / 01",[]);
   }
-  b.box([5.015,1.62,0.65], [0.28, 0.31, 0.78], cream, 0.016);
-  b.plate([4.864,1.62,0.65], 0.66, 0.24, -half, "MELT / FILTER", ["BLUE  ·  POTABLE", "GREEN ·  WASH"]);
-  // Diesel-fired heater under the finned exchanger. The flue exits through a bolted roof collar.
-  b.box([4.40,0.52,0.37], [0.45, 0.35, 0.37], primer, 0.035);
-  b.pipe(
-    [
-      [4.31,0.67,0.41],
-      [4.22,0.87,0.37],
-      [4.22,1.58,0.37],
-      [4.22,2.06,0.37],
-    ],
-    0.049,
-    steel,
-  );
-  for (const y of [1.09, 1.61]) b.can([4.22,y,0.37], 0.062, 0.04, brass);
-  b.box([4.24,2.055,0.37], [0.20, 0.035, 0.26], steel);
-  b.plate([4.39,0.53,0.511], 0.36, 0.12, 0, "HEAT / 24 V", ["PRIME BY HAND"], ink, cream);
-  b.can([4.53,0.92,0.37], 0.12, 0.55, primer);
-  b.loop([4.53,1.27,0.37], 0.054, 0.012, brass);
-  for (let i = 0; i < 6; i++) b.box([4.41, 0.77 + i * 0.085, 0.25], [0.53, 0.035, 0.26], steel);
-  for (const [i, z] of [0.41, 0.94].entries()) {
-    b.plate(
-      [4.665,0.74,z],
-      0.28,
-      0.13,
-      -half,
-      i ? "DRINK / 02" : "WASH / 01",
-      [i ? "BOILED  05:40" : "FILTER RETURN"],
-      i ? cream : "#c6af76",
-    );
-    b.can([4.65,0.38,z], 0.019, 0.13, brass, [0, 0, half]);
-    b.loop([4.57,0.38,z], 0.053, 0.009, i ? blue : primer, [0, half, 0]);
+  b.box([4.905,.835,1.93],[.46,.077,1.28],wood,.014);
+  for (const z of [1.38,2.45]) {
+    b.pipe([[5.12,.81,z],[4.73,.81,z],[5.12,.48,z],[5.12,.81,z]],.019,steel);
+    b.box([5.131,.66,z],[.026,.43,.073],steel,.005);
   }
-  b.pipe(
-    [
-      [5.05,1.75,0.2],
-      [5.05,1.9,0.2],
-      [5.11,1.93,0.4],
-      [5.11,1.93,1.43],
-    ],
-    0.016,
-    ink,
-  );
-  b.box([4.48,1.13,3.63], [0.15, 0.26, 0.32], blue, 0.023);
-  b.plate([4.399,1.13,3.63], 0.22, 0.13, -half, "SOAP", []);
-  b.panel([4.83,1.38,3.329], .40,.12,Math.PI, g => {
-    g.fillStyle = cream; g.fillRect(0,0,768,320);
-    g.fillStyle = ink; g.font = "bold 83px monospace"; g.fillText("ARMS LOCKER",47,132);
-    g.font = "49px monospace"; g.fillText("SEALED  /  No. 06",49,246);
-  }, 384);
+  // Bolt-down swivel vise, slide, two parallel jaws and sliding tommy bar.
+  b.can([4.83,.895,1.63],.115,.041,primer);
+  b.box([4.818,.978,1.63],[.182,.143,.13],primer,.026);
+  b.box([4.705,1.00,1.63],[.152,.059,.082],steel,.008);
+  for (const x of [4.716,4.847]) {
+    b.box([x,1.053,1.63],[.065,.118,.18],primer,.012);
+    b.box([x+(x<4.8?.033:-.033),1.089,1.63],[.009,.039,.177],steel,.002);
+  }
+  b.can([4.642,1.002,1.63],.028,.093,steel,[0,0,half]);
+  b.can([4.605,1.002,1.63],.009,.195,brass,[.19,0,0]);
+  for (const z of [1.55,1.71]) b.can([4.884,.917,z],.012,.01,steel);
+  // Retained track pin and bushing waiting on Oleg's next watch.
+  b.can([4.91,.898,2.12],.025,.238,steel,[half,0,0]);
+  b.loop([4.96,.892,2.30],.036,.008,brass,[half,0,0]);
+  // A gasket tracing saved on the back of an old allocation form.
+  const tracing = b.panel([5.137,1.36,1.86],.44,.27,-half,g => {
+    g.fillStyle="#ccbc9e"; g.fillRect(0,0,768,320);
+    g.strokeStyle="#ae9d84"; g.lineWidth=2;
+    for(let y=35;y<320;y+=29){g.beginPath();g.moveTo(0,y);g.lineTo(768,y);g.stroke();}
+    g.fillStyle="#736e5e"; g.font="18px monospace"; g.fillText("ALLOCATION OFFICE   /   CARBON 2",22,28);
+    g.strokeStyle="#524f43"; g.lineWidth=5;
+    for (const [rx,ry] of [[117,91],[68,54]]) {
+      g.beginPath();g.ellipse(192,171,rx,ry,-.10,0,Math.PI*2);g.stroke();
+    }
+    for(const [x,y] of [[110,128],[263,113],[117,224],[268,214]]) {
+      g.beginPath();g.arc(x,y,8,0,Math.PI*2);g.stroke();
+    }
+    g.fillStyle="#3b5262"; g.font="italic 39px Georgia,serif";
+    g.fillText("Trace the old seal",342,122); g.fillText("before it tears.",363,168);
+    g.font="italic 32px Georgia,serif"; g.fillText("O.   /   return run",370,259);
+  },512);
+  tracing.rotateZ(.033);
+  tracing.userData.hotspot = {kind:"cabinPlate",label:"Oleg’s gasket tracing",hint:"inspect tracing"};
+  for (const z of [1.71,2.01]) b.box([5.132,1.476,z],[.006,.051,.068],cloth("#ad9a71"),0,[.13,0,0]);
+  // Removable slatted wet grate and an outboard boot seat clear the door landing.
+  for (let j=0;j<12;j++) b.box([4.23+j*.047,.033,3.37],[.027,.026,.66],steel,.004);
+  for (const z of [3.08,3.65]) b.box([4.49,.015,z],[.57,.025,.035],rubber);
+  for (const z of [3.50,3.575,3.65,3.725]) b.box([3.84,.448,z],[.42,.033,.061],wood,.007);
+  for (const x of [3.69,3.99]) b.pipe([[x,.427,3.75],[x,.427,3.47],[x,.18,3.75]],.016,steel);
+  // Oleg ran a return from the cabin heating loop under the drying bench.
+  for (const y of [.12,.32]) b.pipe([[3.61,y,3.77],[4.02,y,3.77]],.016,brass);
+  for (let i=0;i<11;i++) b.box([3.66+i*.031,.22,3.75],[.013,.221,.07],steel,.004);
 }
 
 export const builders = { wheelhouse, berths, galley, garden, service };
@@ -812,20 +842,43 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
   const path = name === "service" && compactTouch()
     ? "/models/relay-cargo-small.glb" : modelPaths[name];
   const paintedBay = name === "wheelhouse" || name === "galley" || name === "garden";
-  const [finishes, asset, enamel, hide, vestibule] = await Promise.all([
+  const [finishes, asset, enamel, hide, vestibule, seat] = await Promise.all([
     materials,
     path ? bayLoader.loadAsync(path) : undefined,
     paintedBay ? closeMaterial("enamel").catch(() => undefined) : undefined,
-    name === "wheelhouse" ? closeMaterial("upholstery").catch(() => undefined) : undefined,
+    (name === "wheelhouse" || name === "garden") ? closeMaterial("upholstery").catch(() => undefined) : undefined,
     name === "service" ? bayLoader.loadAsync("/models/vestibule.glb") : undefined,
+    name === "garden" ? bayLoader.loadAsync("/models/mess-metalwork.glb") : undefined,
   ]);
   if (path) Cache.remove(`file:${path}`);
   const bay = new Bay(...finishes);
   if (name === "garden") {
-    if (asset) garden(bay, asset.scene, hasPower, enamel);
+    if (asset) {
+      const nursery = new Bay(...finishes);
+      garden(nursery,asset.scene,hasPower,enamel);
+      const screen = nursery.finish();
+      screen.scale.set(.71,.83,.82);
+      screen.rotation.y = -half;
+      screen.position.set(4.20,0,2.40);
+      bay.group.add(screen);
+    }
+    if (seat) {
+      seat.scene.traverse(o => {
+        if (o instanceof Mesh) o.material = o.name === "upholstery" ? hide ?? o.material : finishes[0];
+      });
+      bay.group.add(seat.scene);
+      Cache.remove("file:/models/mess-metalwork.glb");
+    }
+    sharedMess(bay);
   } else if (name === "berths") {
     berths(bay, asset?.scene);
   } else if (name === "service") {
+    const cubicle = new Bay(...finishes);
+    wash(cubicle);
+    const fittings = cubicle.finish();
+    fittings.rotation.y = Math.PI;
+    fittings.position.set(8.75,0,width);
+    bay.group.add(fittings);
     service(bay);
     if (asset) {
       asset.scene.position.set(.84,0,.50);
@@ -834,6 +887,15 @@ export async function buildBay(name: keyof typeof builders, atlas: Texture | nul
     if (vestibule) bay.group.add(vestibule.scene);
     Cache.remove("file:/models/vestibule.glb");
   } else {
+    if (name === "galley") {
+      const returnWall = new Bay(...finishes);
+      servingHatch(returnWall);
+      // Counter fittings are authored on the opposite flank and half-turned by the station.
+      const wall = returnWall.finish();
+      wall.rotation.y = Math.PI;
+      wall.position.set(fittingPlacement.galley.x,0,fittingPlacement.galley.z);
+      bay.group.add(wall);
+    }
     builders[name](bay);
     if (asset) {
       asset.scene.traverse(object => {

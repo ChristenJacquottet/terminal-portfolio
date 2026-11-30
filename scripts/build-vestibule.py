@@ -122,6 +122,9 @@ for z in (3.17,3.24,3.31,3.38,3.45,3.52,3.59,3.66):
 for x in (4.75,4.89):
     boot(x,3.34)
 
+# Stow the cabinet against the solid end wall, clear of the side boarding leaf.
+verts[:] = [(4.99 + (-by-3.55)*.70, -(3.40-(bx-4.84)), h) for bx,by,h in verts]
+
 # A salt-stiffened anorak hangs above the return cargo, its sleeves folded inward.
 panel((5.115,1.81,2.87),(.043,.08,.56),khaki)
 rod((5.10,1.81,2.88),(5.01,1.84,2.88),.017,brass)
@@ -139,6 +142,7 @@ for side in (-1,1):
     ring_mesh(sleeve,khaki)
 rod((4.983,1.49,2.88),(4.988,1.63,2.88),.007,rubber)
 
+wash_start = len(verts)
 # Hand shower, mixer and coiled hose on the wash closet's hull liner.
 for y in (.91,1.67):
     rod((3.90,y,3.81),(3.90,y,3.72),.019,steel)
@@ -153,15 +157,18 @@ for x,color in ((4.00,red),(4.08,steel)):
     rod((x,.94,3.80),(x,.94,3.73),.026,color)
 for i in range(6):
     panel((3.91,.147,2.93+.014*i),(.105,.004,.006),rubber)
+# Turn the wash assembly onto the starboard liner with its tap handles toward the passage.
+verts[wash_start:] = [(8.75-bx, -(3.84+by), h) for bx,by,h in verts[wash_start:]]
 save('vestibule')
 
 # A landing at the cabin sill, a fixed ladder, and a dogged two-skin hatch.
-panel((4.211,3.04,0),(.044,1.91,.94),rubber,.055)
-panel((4.24,3.04,0),(.037,1.84,.865),olive,.05)
-panel((4.262,2.39,0),(.008,.40,.735),worn)
-for z in (-.345,.345):
-    for y in (2.24,2.51):
-        rod((4.266,y,z),(4.274,y,z),.009,steel,8)
+# The original side skin and porthole form the leaf. A narrow rubber seam and
+# pressed retainer surround it without covering Snupp's paint or glazing.
+for z in (-.453,.453):
+    panel((4.219,3.02,z),(.028,1.86,.021),rubber)
+for y in (2.09,3.95):
+    panel((4.219,y,0),(.028,.022,.92),rubber)
+panel((4.238,2.39,0),(.012,.32,.74),worn)
 for y in (2.46,3.60):
     panel((4.277,y,-.389),(.039,.072,.155),steel)
     rod((4.295,y-.056,-.433),(4.295,y+.056,-.433),.02,worn)
@@ -172,12 +179,12 @@ for i,a in enumerate(rim):
     if i%8==0:
         rod((4.325,3.02,0),a,.01,steel)
 for z in (-.31,.31):
-    rod((4.19,.62,z),(4.62,2.07,z),.021,steel)
-    rod((4.61,2.04,z),(4.26,2.04,z),.021,worn)
-    rod((4.21,1.1,z),(4.34,1.1,z),.02,steel)
-for i in range(6):
-    y=.67+i*.26
-    x=4.19+(y-.62)*.43/1.45
+    rod((4.74,.34,z),(4.52,2.07,z),.021,steel)
+    rod((4.52,2.04,z),(4.21,2.04,z),.021,worn)
+    rod((4.21,1.58,z),(4.58,1.58,z),.02,steel)
+for i in range(7):
+    y=.37+i*.27
+    x=4.74-(y-.34)*.22/1.73
     rod((x,y,-.32),(x,y,.32),.023,worn,12)
 for x in (4.32,4.39,4.46,4.53):
     rod((x,2.05,-.32),(x,2.05,.32),.019,worn)
@@ -185,4 +192,7 @@ for z in (-.56,.56):
     hand=[(4.20,2.21,z),(4.36,2.21,z),(4.39,2.27,z),(4.39,2.86,z),(4.36,2.91,z),(4.20,2.91,z)]
     for a,b in zip(hand,hand[1:]):
         rod(a,b,.017,brass)
+# Author in the hatch's normal/tangent frame, then register to the measured last
+# port window. Outboard steps clear the hull skirt above the port track.
+verts[:] = [(3.395+by, -(2.012 + bx-4.20), h) for bx,by,h in verts]
 save('aft-hatch')

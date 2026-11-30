@@ -1098,7 +1098,7 @@ export async function createDesk(opts: {
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
-      if (exploring && !transitioning && !seated && canWalkOnSupply()) quarters.visible(camera);
+      quarters.visible(camera, exploring && !transitioning && !seated && canWalkOnSupply());
       renderer.render(scene, camera);
       css.render(terminalScene, camera);
       const server = props.get("server");

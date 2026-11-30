@@ -18,4 +18,5 @@ Relay 23 crew refit: the viewer applies a snow-dust material treatment to
 the lower running gear. A separately authored Blender field kit adds the
 service scoop and its mounts, snow displaced by the tracks and glazing
 detail. The original hull geometry and paint maps retain the credit above.
-The aft hatch leaf reuses a registered strip of Snupp's rear hull paint.
+The aft port hatch frame and boarding ladder are original additions. Snupp's
+original port-side paint and aft porthole remain visible inside the frame.

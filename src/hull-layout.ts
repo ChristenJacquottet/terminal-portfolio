@@ -17,6 +17,7 @@ export const hull = {
 } as const;
 
 export const cabinX = (x: number) => x + hull.deskOffset;
+export const aftDoorX = cabinX(hull.ports[3]);
 export const width = 2 * hull.innerHalfWidth;
 export const noseX = (altitude: number) => cabinX(Math.max(hull.bow, .40008 * altitude - 5.1873 + .050));
 export const rearX = cabinX(hull.rear);
@@ -25,8 +26,8 @@ export const rearX = cabinX(hull.rear);
 // a fitting to the other flank while keeping the writing, hinges and handed tools intact.
 export const fittingPlacement = {
   wheelhouse: { x: 1.52, z: .17, turn: false },
-  berths: { x: -3.14, z: width, turn: true },
+  berths: { x: -2.33, z: width, turn: true },
   galley: { x: 2.14, z: 3.50, turn: true },
-  garden: { x: .55, z: width - 3.50, turn: false },
+  garden: { x: 0, z: 0, turn: false },
   service: { x: 0, z: 0, turn: false },
 };

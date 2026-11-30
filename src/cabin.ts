@@ -9,7 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { mapSurface, type Surface } from "./cabin-surfaces";
 
-import { cabinX, hull, noseX, rearX, width } from "./hull-layout";
+import { aftDoorX, cabinX, hull, noseX, rearX, width } from "./hull-layout";
 const ports = hull.ports.map(cabinX);
 const radius = hull.portRadius;
 const metal = (color: string, roughness = 0.65) => new MeshStandardMaterial({ color, roughness, metalness: 0.24 });
@@ -349,7 +349,11 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
   for (let x=bow+.31; x<rearX-.25; x+=.62) {
     box(.609,.014,1.20,x,floorY+.008,1.92,tread);
     for (const z of [1.39,2.45]) box(.57,.003,.012,x,floorY+.017,z,alloy);
-    box(.608,.86,.022,x,floorY+.44,width-.014,veneer);
+    // Keep full sheets between doors and trim the last board against each jamb.
+    for (const [start,end] of [[bow,ports[0]-.48],[ports[0]+.48,aftDoorX-.47],[aftDoorX+.47,rearX]]) {
+      const left = Math.max(start,x-.304), right = Math.min(end,x+.304);
+      if (right > left) box(right-left,.86,.022,(left+right)/2,floorY+.44,width-.014,veneer);
+    }
   }
 
   // Surviving cross partitions. The central opening through both frames stays on the aisle.
@@ -362,9 +366,9 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
     for (const face of [-.039,.039]) box(.014,.019,span,x+face,floorY+.907,center,alloy);
   }
   partition(-1.85,0,1.11);
-  partition(-1.36,2.96,width);
+  partition(-.46,3.00,width);
   partition(4.10,0,1.20);
-  partition(3.60,2.67,width);
+  partition(3.60,2.62,width);
   box(.076,.16,width,4.10,roof-.08,width/2,casePaint);
   box(.086,height-.16,.036,4.10,floorY+(height-.16)/2,1.22,alloy);
   // The insulated inner door slides along its starboard rail into a pocket behind the return.
@@ -372,6 +376,29 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
   box(.030,1.78,1.12,4.204,floorY+.965,.65,casePaint);
   box(.034,.19,.040,4.236,floorY+1.08,1.17,alloy);
   box(.12,.046,2.70,4.14,roof-.16,1.37,steel);
+  // The sanitary cubicle opens off the repair lobby. The short near return
+  // and back jamb leave a 0.81 m opening without a door swinging into the vise.
+  for (const [x,span] of [[4.15,.16],[5.12,.10]]) {
+    box(span,height,.046,x,floorY+height/2,1.23,casePaint);
+    box(span,.13,.052,x,floorY+.07,1.23,steel);
+  }
+  box(1.08,.14,.056,4.63,roof-.07,1.23,steel);
+  // A boot lobby keeps snow off the repair bench. Its pocket opening sits
+  // on the route from the boarding wheel to the warm cabin.
+  for (const [left,right] of [[3.60,3.84],[4.76,rearX]]) {
+    box(right-left,height,.042,(left+right)/2,floorY+height/2,2.60,casePaint);
+    box(right-left,.16,.048,(left+right)/2,floorY+.09,2.60,alloy);
+  }
+  box(rearX-3.60,.12,.065,(3.60+rearX)/2,roof-.06,2.60,steel);
+  // Crew-cut port boarding leaf. The original hull liner and its porthole remain
+  // visible through the pressed frame, directly inside the exterior ladder.
+  for (const x of [aftDoorX-.455,aftDoorX+.455])
+    box(.026,1.86,.033,x,floorY+.98,width-.030,gasket);
+  for (const h of [.055,1.91]) box(.935,.025,.033,aftDoorX,floorY+h,width-.030,gasket);
+  box(.74,.31,.022,aftDoorX,floorY+.34,width-.043,alloy);
+  for (const x of [ports[0]-.32,ports[0]+.32]) {
+    for (const z of [.047,width-.047]) box(.125,.035,.062,x,floorY+1.06,z,steel);
+  }
   // The old radio partition carries the physical break between the outside relay and the bench.
   box(.062,.31,.43,-1.782,floorY+1.35,.62,steel);
   box(.016,.289,.410,-1.744,floorY+1.35,.62,casePaint);

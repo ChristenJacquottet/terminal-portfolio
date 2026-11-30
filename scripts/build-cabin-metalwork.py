@@ -38,7 +38,7 @@ PAINT = {
     "Seat back pressing",
     "Folding radio shelf",
 }
-LEATHER = {"Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
+LEATHER = {"Mess cushion", "Mess bolster", "Mess welt", "Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
 
 
 def part(name, rings, color, smooth=False, tile=(0, 1), cap=True, ring_colors=None):
@@ -791,7 +791,48 @@ def galley():
         )
 
 
-for name, build in [("wheelhouse", wheelhouse), ("galley", galley)]:
+def mess():
+    """Fixed L-banquette recovered from the expedition mess; coordinates in cabin metres."""
+    # Shallow crown on each seat, rolled corners and a separate cord at the sewn seam.
+    # The corner return has its own footwell; no loose dining stool occupies the passage.
+    def cushion(x, z, w, d, level, dye):
+        profile = [(0, -.025), (.014, 0), (.075, .012), (.102, -.005), (.111, -.055)]
+        press("Mess cushion", x, z, [(level+h,w+edge,d+edge,.055) for h,edge in profile], dye)
+        outline = rounded(x, z, w+.011, d+.011, .054)
+        tube("Mess welt", [(a,level+.078,b) for a,b in outline+[outline[0]]], .0043, "#a18e75", 6)
+
+    for x, z, w, d in [(2.78,3.58,1.53,.47), (3.33,2.95,.43,.78)]:
+        press("Locker plinth", x,z,[(.012,w-.045,d-.035,.013),(.064,w,d,.019),
+                                    (.330,w,d,.019),(.343,w+.018,d+.01,.02)],"#717865")
+    for x, w, dye in [(2.39,.745,"#aa8d75"),(3.16,.745,"#ad957b")]:
+        cushion(x,3.57,w,.49,.346,dye)
+        # Back bolster leans into the liner, with eased shoulder and lower return.
+        rings = [rounded(x,3.75+shift,w+edge,thick,r) for shift,edge,thick,r in
+                 [(-.035,-.02,.095,.034),(-.03,.008,.113,.043),(.02,0,.079,.03),(.023,-.04,.05,.02)]]
+        part("Mess bolster", [[(a,y,b) for a,b in rr] for rr,y in zip(rings,[.437,.52,.805,.834])], dye, True)
+        tube("Locker pull",[(x-.062,.257,3.337),(x-.062,.247,3.317),(x+.062,.247,3.317),
+                           (x+.062,.257,3.337)],.008,BRASS)
+    cushion(3.33,2.947,.455,.776,.346,"#9d8775")
+    press("Mess bolster",3.505,2.945,[(.439,.078,.76,.027),(.54,.081,.78,.03),
+                                       (.80,.065,.75,.025),(.82,.055,.72,.02)],"#a28c77")
+    # Heavy floor flange and a telescoping leg; the tabletop drops onto the bolted spider.
+    for x in [2.43,2.87]:
+        turned("Table pedestal",x,3.026,[(.012,.088),(.025,.088),(.038,.04),(.065,.031),
+                                     (.66,.029),(.711,.043),(.714,.084),(.724,.084)],STEEL)
+        for dx in [-.055,.055]:
+            turned("Anchor head",x+dx,3.026,[(.025,.008),(.031,.008)],BRASS,8)
+    # Two enamel bowls with rolled lips and unbroken inner profiles; the second watch has a cover.
+    for x,z in [(2.42,3.045),(2.89,3.11)]:
+        turned("Mess bowl",x,z,[(.773,.035),(.778,.046),(.802,.065),(.827,.079),(.834,.083),
+               (.838,.083),(.839,.077),(.83,.075),(.799,.054),(.782,.032),(.782,.001)],"#c9c2a6")
+    turned("Flask",2.83,2.89,[(.773,.044),(.782,.052),(.979,.051),(1.001,.033),
+                              (1.011,.031),(1.014,.037),(1.047,.037)],"#8a9187",24)
+    for x,z in [(2.12,3.75),(3.45,2.62)]:
+        turned("Bench anchor",x,z,[(.001,.048),(.012,.048),(.012,.022),(.023,.018)],STEEL,12)
+
+
+
+for name, build in [("wheelhouse", wheelhouse), ("galley", galley), ("mess", mess)]:
     if "--" in sys.argv and name not in sys.argv[sys.argv.index("--") + 1:]:
         continue
     bpy.ops.object.select_all(action="SELECT")
