@@ -1,6 +1,6 @@
 # Field props for the 2032 cabin
 
-**Twelve models are fitted in the weathered solo cutaway.** The repair bench uses Owen.Barden’s CB faceplate, lukewest’s cast vise, Coozy’s service tin and Matthew Meyers’s trowel. The galley, bunk and vestibule carry the other eight. The tables below retain the original download measurements and proposed budgets for comparison. [Fitted models and artist credits](../public/models/salvage/CREDITS.md)
+**The six-month fit ships 28 adapted models.** The first twelve include Owen.Barden’s CB faceplate, lukewest’s cast vise, Coozy’s service tin and Matthew Meyers’s trowel. The next sixteen cover the field kit, clothing and mismatched cargo. The pump shotgun remains a researched alternative. The tables record the source downloads before conversion. [Fitted models and artist credits](../public/models/salvage/CREDITS.md)
 
 ## Download and credit record
 
@@ -73,6 +73,31 @@ Each source below passed a full GLB download and preview check. All seven creato
 
 ## Rejected for this cabin
 
+The high-resolution [Fur Hooded Parka Coat](https://sketchfab.com/3d-models/fur-hooded-parka-coat-d2b0dd07ed9a433387c620208d6eff34) listed by 2021-Hydrema912-2021 has the right olive silhouette, but its GLB is 48.36 MiB with 1,446,799 triangles. The listing describes the garment and gives no account of how the model was made. The [Pile of Clothes](https://sketchfab.com/3d-models/pile-of-clothes-7b427315315a42b0a73939fe453314a5) by lyricizt is an original bed-top scan, but its folded graphic T-shirts read as clean laundry.
+
 - The full bunker would add nearly 59 MiB and 416 mesh objects for a handful of fittings. Keep the complete scene as a lighting reference.
 - SmallpolyArt identifies the 303,347-face backpack as a photogrammetry reconstruction. The 2,304-triangle rucksack already supplies a compact, worn silhouette. [Backpack (photogrammetry)](https://sketchfab.com/3d-models/none-d4b6b11d41ea401e98384401df735c12)
 - The Rust bedroll skin credits the original game’s mesh. Fochdog’s independently listed roll and the project’s own blanket cover both bunk positions. [Cozy Blood Bag](https://sketchfab.com/3d-models/none-0302621453a54ae7a31ec56f22d7eb44)
+
+## Cargo, winter clothing and woods tools
+
+The local source cache under `art/sources/field/` contains the full Sketchfab-converted GLBs. On November 30, 2026, the model records, download permissions, file headers, geometry counts and artist previews were checked. Every source in this table carries [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sizes describe the source files before scene fitting and texture reduction.
+
+| Source file and creator | Triangles / meshes / materials / embedded images | MiB | Visual and fitting notes |
+| --- | ---: | ---: | --- |
+| `milk-crate.glb` · [Milk Crate](https://sketchfab.com/3d-models/milk-crate-fb01473792a541b09cc0acc07ac3dbc1) by Fairyflosslord7 | 8,726 / 1 / 1 / 0 | 0.31 | The artist copied their own backyard crate. Its pale open lattice has modeled handholds that will remain visible under a darker plastic finish. |
+| `hard-case.glb` · [Military Tactical Case](https://sketchfab.com/3d-models/military-tactical-case-332a57798ede43159cedd8d18d26c26a) by curichenkow | 18,189 / 123 / 2 / 10 | 7.46 | The artist links a portfolio render. The preview includes open and closed examples. Extract one closed ribbed shell and its fittings for the cargo rack. |
+| `toolbox.glb` · [Toolbox](https://sketchfab.com/3d-models/toolbox-88b9a7ffb832444e9d8b05c4fcbbd9a7) by BB ARTS | 6,720 / 2 / 1 / 3 | 2.30 | Built in Blender after a toolbox in the artist’s garden. Its flat metal lid, faded printing and front handle give the service shelf a different profile from the molded case. |
+| `cardboard.glb` · [Ration cardboard box](https://sketchfab.com/3d-models/ration-cardboard-box-29e117f496344efca7ae99ad69a11468) by Sousinho | 466 / 4 / 1 / 3 | 2.74 | A strapped tan carton with dark stenciling. The author describes a PBR background prop. Keep its four components together for one low-cost stores item. |
+| `hatchet.glb` · [Hatchet](https://sketchfab.com/3d-models/hatchet-30c5a2054fd9469796c0771dc52a0fa0) by MaX3Dd | 1,404 / 1 / 1 / 3 | 3.07 | A static game prop with a short wooden handle and worn gray head. Its outline remains distinct on the service wall at reduced texture resolution. |
+| `stylized-shotgun.glb` · [Stylized Pump Shotgun](https://sketchfab.com/3d-models/stylized-pump-shotgun-7b920a14896c4e008940d59c37ba1ba6) by Kieran3D | 4,392 / 1 / 1 / 3 | 2.09 | Shortlist only. Kieran3D identifies this as their original game prop, and the embedded credit matches. The single exterior mesh has one draw primitive, zero skins and zero animations. Orange-brown and silver surfaces separate clearly at cabin scale. A subdued finish would suit the weathered rack. |
+| `jacket.glb` · [Corduroy Jacket](https://sketchfab.com/3d-models/corduroy-jacket-dfdeb2523f9548efa39981aec119233d) by Autumn Tullis | 6,390 / 1 / 1 / 3 | 3.86 | Tullis modeled the jacket in Maya and sculpted its seams and folds in ZBrush. Lower the sleeves for a hook pose. The author credits [QiYu Dai (Aiden)’s corduroy material](https://www.artstation.com/a/3942076) in the original finish. Use project-authored material for the fitted jacket. |
+| `tossed-layer.glb` · [Clothespile](https://sketchfab.com/3d-models/clothespile-18b6f2e3cae4441795d2bf9d6f4b1030) by takuser | 717 / 1 / 1 / 2 | 1.82 | A close-fitting scan of crumpled dark clothing with one tapered end. It reads as a tossed layer at cot scale. The artist identifies the subject as a pile of clothing. |
+| `winter-coat.glb` · [Day 1 - Winter Coat](https://sketchfab.com/3d-models/day-1-winter-coat-988e8aa36f6b47beb4fa85b5076cf172) by Lilly! | 1,134 / 1 / 1 / 1 | 0.18 | Original #3December parka study. The hood and cuffs read at a distance. The source has a stylized yellow finish and stained front, so it would need new cloth and a hanging pose. |
+| `hanging-jackets.glb` · [jackets 8k](https://sketchfab.com/3d-models/jackets-8k-05b4af2706c743399a6b60989273768a) by Kv3D | 343,486 / 3 / 1 / 1 | 9.92 | A scan of multiple coats drooping from hooks with a wall surface behind them. Keep as a reference for shoulder collapse and overlapping hems. |
+
+The previously reviewed rifle exterior, long case, empty holster, respirator, jerry can, boot, thermos, cassette recorder and headlamp also have complete, verified source GLBs in the local cache. Their artist credits and source measurements appear in the earlier tables.
+
+The holster’s current listing credits [Nullified (@Nullifiedit)](https://sketchfab.com/Nullifiedit). Its downloaded GLB also names [fdehell](https://sketchfab.com/fdehell) in the embedded author notice. Retain both attributions with the adaptation.
+
+Poly Haven also offers two CC0 alternatives for future storage variants. PierreB3D’s open beverage crate has deep lattice and Rahul Chaudhary’s carton has torn flaps and crushed edges. The carton listing gives a width of 0.5 m and 17K triangles. The cached 466-triangle ration carton better fits a repeated shelf prop. [Plastic Crate 01](https://polyhaven.com/a/plastic_crate_01) · [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01)

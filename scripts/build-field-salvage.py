@@ -3,6 +3,7 @@ Place the credited downloads in art/sources/field/<key>.glb, then run
 blender -b --python-exit-code 1 -P scripts/build-field-salvage.py
 """
 import math
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,7 @@ RADIO = Matrix.Rotation(math.atan2(-.345, .518), 3, 'Y')
 # The vise's tommy bar hangs below the timber. Its cast foot is 113 mm above
 # the source mesh minimum, so a 0.64 scale puts the foot on the 883.5 mm top.
 FITS = {
+    'hatchet': (Matrix.Rotation(-math.pi/2,3,'Z'), (.027,.390,.141), (4.105,.618,1.714)),
     'vise': (TURN.inverted(), (.329,.227,.119), (-.145,.811,.46)),
     'radio': (RADIO, (.035,.089,.258), (-.084,.894,.74)),
     'skillet': (Matrix(((0,-1,0),(0,0,1),(-1,0,0))), (.345,.052,.238), (1.133,.910,-1.62)),
@@ -36,7 +38,20 @@ FITS = {
     'trowel': (TURN.inverted(), (.028,.271,.062), (.193,1.063,.804)),
 }
 
+# Additional passes supply fitted envelopes, palette mappings and optional
+# Blender callbacks (mesh selection, then placement of repeated/tilted pieces).
+profiles = {}
+for bundle in ('field-gear', 'stowage-donors'):
+    script = ROOT/'scripts'/f'{bundle}.py'
+    if script.exists():
+        profile = runpy.run_path(str(script))
+        for key, fit in profile['FITS'].items():
+            FITS[key] = fit
+            profiles[key] = (bundle, profile)
+
 def retain(key, obj):
+    if key in profiles and 'retain' in profiles[key][1]:
+        return profiles[key][1]['retain'](key, obj)
     if key == 'vise':
         return obj.data.materials[0].name == 'vice'
     if key == 'radio':
@@ -76,6 +91,8 @@ def prepare(key, dest):
                 can.matrix_world = (Matrix.Translation(axis+Vector((0,0,i*.035))) @
                                     Matrix.Rotation(math.radians(angle),4,'Z') @ Matrix.Translation(-axis))
                 can.select_set(True)
+    if key in profiles and 'post_fit' in profiles[key][1]:
+        profiles[key][1]['post_fit'](key, parts)
     bpy.ops.export_scene.gltf(filepath=str(dest),use_selection=True,export_animations=False,export_cameras=False)
 
 if __name__ == '__main__':
@@ -84,6 +101,7 @@ if __name__ == '__main__':
         for key in (sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else FITS):
             raw, styled = tmp/f'{key}-raw.glb', tmp/f'{key}.glb'
             prepare(key,raw)
+            config = ROOT/'art'/((profiles[key][0] if key in profiles else 'field-salvage')+'.json')
             subprocess.run([bpy.app.binary_path,'-b','--python-exit-code','1','-P',str(ROOT/'scripts/restyle.py'),
-                            '--',str(raw),str(styled),str(ROOT/'art/field-salvage.json'),'--prop',key],check=True)
-            subprocess.run(['node',str(ROOT/'scripts/pack-field-salvage.mjs'),key,str(styled)],cwd=ROOT,check=True)
+                            '--',str(raw),str(styled),str(config),'--prop',key],check=True)
+            subprocess.run(['node',str(ROOT/'scripts/pack-field-salvage.mjs'),key,str(styled),str(config)],cwd=ROOT,check=True)

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { FIELD_PBR, type FieldFinish } from './field-pbr';
+import { trackedDeck } from './period-winter';
 
 const hullPaint = new Set(['side-port', 'side-starboard', 'stern', 'nose', 'roof', 'partitions',
   'wet-door', 'wash-door', 'sealed-door', 'galley-infill']);
@@ -156,11 +157,30 @@ export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotrop
     throw new Error('Could not load the field surfaces.');
   }
   overlay.add(marks);
-  let previous: boolean | undefined;
-  return (enabled: boolean) => {
-    if (enabled === previous) return;
-    previous = enabled;
-    marks.visible = enabled;
-    for (const { mesh, base, worn } of assignments) mesh.material = enabled ? worn : base;
+  const tracked=new Map<T.Material,T.Material>();
+  const finishSamples=new Map<string,T.MeshStandardMaterial>();
+  for(const {mesh,worn} of assignments){
+    const family=mesh.name.split('__')[1];
+    if(['textile','timber','alloy'].includes(family) && mesh.name.startsWith('repair-bench__'))
+      finishSamples.set(family,worn);
+    if(family==='textile' && !finishSamples.has(family))finishSamples.set(family,worn);
+  }
+  return {
+    dress(root:T.Object3D){
+      root.traverse(o=>{
+        if(!(o instanceof T.Mesh))return;
+        const sample=finishSamples.get(o.name.split('__')[1]);
+        if(sample) o.material=sample;
+      });
+    },
+    apply(enabled:boolean,deck?:T.Texture){
+      marks.visible=enabled;
+      for(const {mesh,base,worn} of assignments){
+        if(enabled && deck && mesh.name.startsWith('deck__')){
+          if(!tracked.has(worn))tracked.set(worn,trackedDeck(worn,deck));
+          mesh.material=tracked.get(worn)!;
+        } else mesh.material=enabled?worn:base;
+      }
+    }
   };
 }

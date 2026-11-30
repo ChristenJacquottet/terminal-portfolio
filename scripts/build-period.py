@@ -218,12 +218,25 @@ class Fittings:
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-kit=Fittings(field_finishes='--port-bay' in sys.argv)
+stores = sys.argv[sys.argv.index('--six-stores')+1] if '--six-stores' in sys.argv else None
+kit=Fittings(field_finishes='--port-bay' in sys.argv or bool(stores))
 radio_fit='--radio-fit' in sys.argv
 compact='--compact-radio' in sys.argv
 forward='--forward-radio' in sys.argv
 port_bay='--port-bay' in sys.argv
-if port_bay:
+if stores:
+    if stores not in ('airlock','mess','bunk','wash'):
+        raise ValueError('Unknown stowage compartment')
+    runpy.run_path(str(ROOT/'scripts/six-month-stores.py'))['build'](kit)
+    if stores=='airlock':
+        kit.category('six-stores-airlock')
+        kit.box('Salvaged tool board',(4.128,.814,1.711),(.017,.433,.158),'wood',.003)
+        for y,z in ((.696,1.672),(.959,1.714)):
+            kit.box('Retaining web',(4.086,y,z),(.010,.022,.061),'linen',.003)
+            for side in (-1,1):
+                kit.box('Webbing return',(4.106,y,z+side*.028),(.039,.022,.007),'linen')
+    kit.batches={key:value for key,value in kit.batches.items() if key[0]=='six-stores-'+stores}
+elif port_bay:
     runpy.run_path(str(ROOT/'scripts/port-bay.py'))['build'](kit)
 elif compact or forward:
     runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
@@ -270,5 +283,6 @@ with TemporaryDirectory() as temp:
     run(['node',str(ROOT/'scripts/period-occlusion.mjs'),str(raw)],check=True)
     target=next((name for enabled,name in [(port_bay,'port-bay'),(forward,'forward-radio'),(compact,'compact-radio'),
                 (radio_fit,'radio-fit')] if enabled),'expedition-period')
+    out = ROOT/'public/models'/('salvage/stores-'+stores+'.glb' if stores else target+'.glb')
     run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(raw),
-         str(ROOT/'public/models'/f'{target}.glb'),'--level','high'],check=True)
+         str(out),'--level','high'],check=True)

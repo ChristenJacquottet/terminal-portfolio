@@ -1,11 +1,15 @@
 """2032 aft port boarding vestibule. All coordinates are metres above the period deck."""
 from math import cos, sin, tau
+from pathlib import Path
+import runpy
 
 
 def build(b):
     for mat, color in [('shell cloth','#947555'),('pack nylon','#536b60'),
                        ('visor','#769d9b'),('foil','#a9aca1'),('charge red','#a45040')]:
         b.material(mat,color,metal=.52 if mat=='foil' else 0)
+    runpy.run_path(str(Path(__file__).with_name('period-service.py')))['vestibule'](b,split_boots=True)
+    runpy.run_path(str(Path(__file__).with_name('field-gear.py')))['mounts'](b)
     trim_and_seat(b)
     loadout(b)
     salvage(b)
@@ -49,6 +53,7 @@ def trim_and_seat(b):
     # Coat hung by its neck loop from the inner face of the jamb return.
     rod('Coat hook',(3.837,1.80,.732),(3.837,1.80,.827),.012,'steel')
     rod('Hook tip',(3.837,1.80,.827),(3.837,1.835,.828),.01,'steel')
+    b.category('six-proxy-parka')
     stitched(b,'Parka shell',[(3.837,.78,.858,.166,.085),(3.837,.811,.858,.181,.09),
         (3.832,1.10,.864,.144,.094),(3.837,1.40,.858,.164,.105),
         (3.837,1.53,.855,.159,.085),(3.837,1.59,.841,.07,.062)],'shell cloth')
@@ -71,6 +76,7 @@ def loadout(b):
         for z in (.87,1.33,1.83):
             rod('Rail coach bolt',(2.430,y,z),(2.438,y,z),.012,'steel',6)
     # Solid exterior silhouette of a stowed sporting long gun, fixed scenery.
+    b.category('six-proxy-rifle')
     z=1.684
     profile=[(.75,-.058),(.76,.067),(.94,.058),(1.09,.012),(1.14,.034),
              (1.33,.028),(1.33,-.018),(1.13,-.026),(.96,-.012)]
@@ -81,6 +87,7 @@ def loadout(b):
     box('Blued exterior',(2.475,1.36,z),(.039,.197,.051),'oxide',.004)
     rod('Solid barrel silhouette',(2.475,1.43,z+.009),(2.475,1.79,z+.009),.015,'black',10)
     box('Wood fore-end',(2.475,1.466,z-.013),(.049,.19,.042),'wood',.009)
+    b.category('airlock-gear')
     for y in (.873,1.556):
         box('Rack cradle',(2.468,y-.022,z),(.105,.021,.118),'steel',.004)
         box('Leather keeper',(2.512,y+.005,z),(.012,.036,.112),'webbing',.003)
@@ -92,6 +99,7 @@ def loadout(b):
         rod('Suspension web',(2.49,1.807,1.089),(2.505,1.66,1.089+s*.069),.006,'rubber',8)
         b.ellipsoid('Rubber eyecup',(2.510,1.652,1.089+s*.048),(.053,.076,.103),'rubber')
         b.ellipsoid('Goggle lens',(2.525,1.652,1.089+s*.048),(.043,.058,.094),'visor')
+    b.category('six-proxy-mask')
     b.ellipsoid('Half mask',(2.513,1.55,1.089),(.11,.135,.142),'rubber')
     for s in (-1,1):
         rod('Mask filter',(2.516,1.545,1.089+s*.045),(2.554,1.529,1.089+s*.079),.033,'trim',12)
@@ -154,6 +162,7 @@ def salvage(b):
     b.category('airlock-stores')
     box('Canvas tie',(2.538,.723,1.62),(.196,.007,.031),'webbing')
     box('Can strap',(2.633,.635,1.62),(.009,.173,.032),'webbing')
+    b.category('six-proxy-diesel')
     for x in (2.52,2.752):
         z=1.775
         box('Diesel reserve',(x,.194,z),(.199,.368,.218),'surplus',.021)
@@ -163,6 +172,7 @@ def salvage(b):
             box('Raised handle end',(cx,.398,z+.048),(.018,.062,.025),'surplus',.004)
         box('Bridge grip',(x+.003,.425,z+.048),(.127,.015,.025),'surplus',.004)
         rod('Filler cap',(x-.048,.378,z-.053),(x-.048,.393,z-.053),.025,'brass',12)
+    b.category('airlock-stores')
     box('Fuel tray',(2.639,.008,1.774),(.495,.012,.253),'steel',.003)
     box('Diesel belt',(2.636,.224,1.662),(.459,.042,.008),'webbing')
     for x in (2.407,2.866):

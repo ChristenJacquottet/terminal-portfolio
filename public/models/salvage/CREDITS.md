@@ -1,6 +1,8 @@
 # Scavenged fittings in the solo winter conversion
 
-All twelve source models are licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The artists created the source geometry and textures. For this scene the models were reoriented, scaled to the cabin fittings, color-graded in Blender, repacked with WebP textures at two resolutions and compressed with meshopt. Some meshes were also simplified.
+The solo conversion uses 28 source models under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The first twelve are credited below. Nine more are listed in [cabin equipment](GEAR.md), and six in [clothing and stowage](STOWAGE.md). The hatchet on the vestibule tool board is by MaX3Dd. Its exterior mesh was scaled, recolored and compressed for this fit. [Original Hatchet](https://sketchfab.com/3d-models/hatchet-30c5a2054fd9469796c0771dc52a0fa0)
+
+The artists created the source geometry and textures. The fitted versions use cabin-scale geometry and meshopt compression with two texture sizes. The four cargo assemblies, floor wear and freight labels were authored for the conversion.
 
 | File | Original work and artist | Adaptation |
 | --- | --- | --- |

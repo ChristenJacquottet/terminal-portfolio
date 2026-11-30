@@ -7,6 +7,9 @@ import { hull } from './hull-layout';
 import { salvageFittings } from './period-salvage';
 import { installSpotSharing, readCoordinates } from './period-share';
 
+document.querySelector<HTMLAnchorElement>('#loadout-gallery')!.href =
+  new URL('../docs/progression/29-six-month-loadout.jpg',import.meta.url).href;
+
 type XYZ = [number, number, number];
 type Plate = { title: string; eye: XYZ; at: XYZ; caption: string; kind?: 'eye' | 'outside' | 'plan' | 'side' };
 const plates: Record<string, Plate> = {
@@ -96,6 +99,17 @@ const plates: Record<string, Plate> = {
     caption:'The provision shelves sit against the end partition beside the sink.'}
 };
 
+// Fixed camera pairs share one pose across every stage of the refit.
+Object.assign(plates,{
+  wetload:{title:'Packed boarding vestibule',kind:'eye',eye:[3.56,1.43,1.68],at:[2.46,.97,1.29],caption:'Look over the shelf and salvage load beside the hatch.'},
+  bootbench:{title:'At the wet boot bench',kind:'eye',eye:[3.02,1.22,1.39],at:[3.90,.55,1.47],caption:'The boot bench, wet gear and threshold viewed from the hatch.'},
+  messload:{title:'Stowage below the mess table',kind:'eye',eye:[.71,.80,-.09],at:[1.44,.53,1.27],caption:'Look across the under-table stores toward the occupied spare seat.'},
+  bunkload:{title:'Upper berth from the cab',kind:'eye',eye:[-2.97,1.52,.22],at:[-1.86,1.50,.87],caption:'Look along the original upper berth from beside the driver.'},
+  wetfloor:{title:'Washroom corner and mat',kind:'eye',eye:[3.48,.79,-1.65],at:[3.91,.13,-1.73],caption:'The strapped overflow case fits beside the bladder, just clear of the shower drain.'},
+  spareseat:{title:'The spare mess seat',kind:'eye',eye:[1.50,1.34,1.08],at:[1.88,.73,1.61],caption:'Look along the mess seat at the spare load by the window.'},
+  benchpath:{title:'Deck beside the repair bench',kind:'eye',eye:[-.86,1.28,.03],at:[-.22,.28,.78],caption:'Look down beside the vise at the catch tray and the stains on the deck.'},
+  coatpeg:{title:'The coat on the jamb',kind:'eye',eye:[3.10,1.45,1.47],at:[3.83,1.30,.84],caption:'The jacket hangs by its collar tape beside the inner door.'},
+});
 const repairCaptions: Record<string,string> = {
   benchrepair: 'The radio lid is off. Its loose lead trails across three salvaged boards beside the vise.',
   supper: 'A blackened skillet shares the range with the old kettle. The towel and scrubber hang above the sink.',
@@ -116,8 +130,8 @@ for(const [key,value] of Object.entries(plates)) select.add(new Option(value.tit
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
 state.value=Array.from(state.options).some(o=>o.value===params.get('state'))?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
-repairs.value=['before','bare','weathered'].includes(params.get('repairs') ?? '') ? params.get('repairs')! : 'after';
-const hasWeathering=()=>repairs.value==='after'||repairs.value==='weathered';
+repairs.value=['before','bare','weathered','after'].includes(params.get('repairs') ?? '') ? params.get('repairs')! : 'six';
+const hasWeathering=()=>['six','after','weathered'].includes(repairs.value);
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
 scene.background=bg;
@@ -179,7 +193,20 @@ function requestDraw(){
   requestAnimationFrame(()=>{
     scheduled=false;
     const interior=active.kind==='eye', camera=interior?eye:ortho;
-    updateSalvage?.(camera,shownFit==='port-bay' && state.value==='port-bay' && repairs.value==='after' && active.kind!=='outside',repairs.value!=='before',interior);
+    const fitted=shownFit==='port-bay' && state.value==='port-bay' && active.kind!=='outside';
+    const six=fitted && repairs.value==='six';
+    updateSalvage?.(camera,fitted && (six||repairs.value==='after'),six,repairs.value!=='before',interior);
+    if(winter){
+      winter.group.visible=six;
+      for(const mesh of winter.group.children){
+        const surface=mesh.name.slice('Winter mark '.length);
+        if(surface==='roof')mesh.visible=interior;
+        else if(surface==='port'||surface==='starboard'){
+          const liner=inside?.getObjectByName('side-'+surface+'__paint') as T.Mesh|undefined;
+          mesh.visible=interior || !(liner?.material as T.Material|undefined)?.clippingPlanes?.length;
+        }else mesh.visible=!!structures.get('port-bay')?.getObjectByName('Salvaged '+surface)?.visible;
+      }
+    }
     renderer.render(scene,camera);sharing.project();drawMeasures();
   });
 }
@@ -248,7 +275,18 @@ function drawMeasures(){
     text.setAttribute('x',String((x+right)/2));text.setAttribute('y',String(y-8));
   });
 }
-let applyWeather: ((enabled:boolean)=>void) | undefined;
+let weather:Awaited<ReturnType<typeof import('./period-weathering').weatherCabin>>|undefined;
+let winter:Awaited<ReturnType<typeof import('./period-winter').winterMarks>>|undefined;
+let winterJob:Promise<void>|undefined;
+let winterFailed=false;
+function requestWinter(conversion:T.Group){
+  winterJob??=import('./period-winter').then(module=>module.winterMarks()).then(result=>{
+    winter=result;conversion.add(winter.group);orientation='';clipping();requestDraw();
+  }).catch(error=>{
+    winterFailed=true;
+    console.warn('Unable to load winter wear',error);
+  }).finally(()=>{winterJob=undefined;});
+}
 let weatherJob: Promise<void> | undefined;
 function requestWeather(){
   const conversion=structures.get('port-bay'), forward=structures.get('forward-radio');
@@ -257,7 +295,8 @@ function requestWeather(){
   weatherJob=import('./period-weathering').then(({weatherCabin})=>
     weatherCabin(roots,conversion,Math.min(4,renderer.capabilities.getMaxAnisotropy()))
   ).then(apply=>{
-    applyWeather=apply;
+    weather=apply;
+    conversion.children.filter(o=>o.name.startsWith('Salvaged stores-')).forEach(o=>weather!.dress(o));
     orientation='';clipping();requestDraw();
   }).catch(error=>{
     weatherJob=undefined;
@@ -281,17 +320,21 @@ function clipping(){
   orientation=key;
   const testing=!!trialState() && shownFit===state.value && !!fitGroup;
   const weathered=testing && state.value==='port-bay' && hasWeathering();
-  if(weathered&&!applyWeather)requestWeather();
-  applyWeather?.(weathered);
+  if(weathered&&!weather)requestWeather();
+  const six=weathered && repairs.value==='six';
+  if(!six)winterFailed=false;
+  if(six && !closed && !winter && !winterFailed)requestWinter(structures.get('port-bay')!);
+  weather?.apply(weathered,six?winter?.deck:undefined);
   if(fitGroup) {
     fitGroup.visible=testing&&!closed;
-    // Both fixed vestibule eye positions see the desk through the solid mess bulkhead.
-    if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && (select.value==='entry'||select.value==='staging'));
+    // At these fixed eye positions the aft partitions fully occlude the desk.
+    if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && ['entry','staging','wetload','bootbench','wetfloor','coatpeg'].includes(select.value));
     fitGroup.traverse(o=>{
+      if(o instanceof T.Mesh && o.name.startsWith('six-mounts__'))o.visible=six;
       if(o instanceof T.Mesh && o.name.startsWith('before-'))o.visible=repairs.value==='before';
       if(o instanceof T.Mesh && o.name.startsWith('repair-')){
         o.visible=repairs.value!=='before';
-        if(o.name.startsWith('repair-flat-oil__'))o.visible=repairs.value==='bare'||weathered&&!applyWeather;
+        if(o.name.startsWith('repair-flat-oil__'))o.visible=repairs.value==='bare'||weathered&&!weather;
         if(o.name.startsWith('repair-port__')||o.name.startsWith('repair-starboard__'))
           o.material.clippingPlanes=!interior&&!plan&&o.name.startsWith(side.replace('side-','repair-')+'__')?[cutNear]:null;
       }
@@ -315,7 +358,7 @@ function clipping(){
     if(!(o instanceof T.Mesh))return;
     const room=o.name.split('__')[0];
     const bareCab=state.value==='stripped'||testing&&forwardDesk();
-    const portReplacement=state.value==='port-bay'&&['berths','utility','survey-chart','mess-tea','wash-pipes'].includes(room);
+    const portReplacement=state.value==='port-bay'&&['berths','utility','vestibule','survey-chart','mess-tea','wash-pipes'].includes(room);
     o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(testing && (room==='radio'||room==='partitions'||portReplacement||room==='galley'&&state.value==='radio-fit'));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
@@ -394,7 +437,9 @@ function updateCaption(){
     if(select.value==='cabkit')document.querySelector('#caption')!.textContent='Rolled windshield quilts hang above the glass. A flashlight and a rescue hammer clip to the liner beside the driver.';
     if(select.value==='fieldmap')document.querySelector('#caption')!.textContent='Denton is circled in grease pencil. The margin holds a single reminder to try again at dusk.';
     if(select.value==='washstores')document.querySelector('#caption')!.textContent='Two straps secure the bladder at the hull. A towel dries above it, within reach of the shower.';
-    if(select.value==='entry')document.querySelector('#caption')!.textContent='Felt boots drain beneath the slatted seat. Beside the parka, the salvaged charge controller hangs below the original porcelain fuse panel.';
+    if(select.value==='entry')document.querySelector('#caption')!.textContent=repairs.value==='six'
+      ? 'Leather boots drain beneath the slatted seat. The field jacket hangs beside the original porcelain fuse panel.'
+      : 'Felt boots drain beneath the slatted seat. Beside the parka, the salvaged charge controller hangs below the original porcelain fuse panel.';
     if(select.value==='staging')document.querySelector('#caption')!.textContent='The pack, face protection and salvage tools hang on the old forward bulkhead. Reserve cans ride low beside the boarding hatch.';
     if(select.value==='pantry')document.querySelector('#caption')!.textContent='Two shelves of reserve rations rise above the table edge. The beans, rice and onions pull out beneath them from the aisle end.';
     if(select.value==='spares')document.querySelector('#caption')!.textContent='Lift-out organizers of seals, filters and belts fill the space above the service can, hose and tools. Each lower tray has a folding pull and a turn button.';
@@ -410,7 +455,7 @@ function updateCaption(){
 function syncLink(){
   const url=new URL(location.href);url.searchParams.set('view',select.value);
   url.searchParams.set('state',state.value);
-  if(state.value==='port-bay'&&repairs.value!=='after')url.searchParams.set('repairs',repairs.value);else url.searchParams.delete('repairs');
+  if(state.value==='port-bay'&&repairs.value!=='six')url.searchParams.set('repairs',repairs.value);else url.searchParams.delete('repairs');
   if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
   history.replaceState(null,'',url);
 }
@@ -546,7 +591,7 @@ function loadStructure(key:TrialState){
         scene.add(readingLight,readingLight.target);
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
         scene.add(portGrow(plants.scene));
-        updateSalvage=salvageFittings(scene,loader,()=>{renderer.shadowMap.needsUpdate=true;requestDraw();});
+        updateSalvage=salvageFittings(scene,loader,()=>{renderer.shadowMap.needsUpdate=true;requestDraw();},root=>weather?.dress(root));
       }
       structures.set(key,scene);return scene;
     }).catch(err=>{structureJobs.delete(key);throw err;});

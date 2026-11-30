@@ -27,6 +27,12 @@ uv run --no-project --with numpy --with pillow scripts/build-field-pbr.py path/t
 The existing enamel maps have their own rebuild instructions. [Cabin material sources](./cabin-pbr.LICENSE.md)
 
 
+## Six-month wear and freight marks
+
+Two original ImageGen sheets provide the tread, salt edges, oil drops, corrosion tails, foil patches, freight paint and handwritten tape. The working sources live in `art/winter-mark-source.webp` and `art/freight-stencil-source.webp`. Run `python scripts/build-winter-wear.py art/winter-mark-source.webp` with Pillow to rebuild the game maps.
+
+The data mask covers 8.15 × 3.84 m of deck at 1536 × 724 or 768 × 362. Red tracks salt and silt, green marks oil and blue marks rubbed rubber. The shader applies these to the deck color and roughness while retaining its existing normals. The separate sRGB decal atlas measures 384 × 256 or 216 × 144. Cargo marks use the same rotated faces as the boards and stock cards carrying them.
+
 ## Generated marks
 
 The transparent `field-marks.webp` atlas is original ImageGen artwork for this conversion. It contains a foil and duct-tape patch, chipped SPARES 04 lettering, a greasy wipe and an oil-ring impression. The viewer places these individually on the liner, surplus case and bench. The marked-up areas share one 640 px texture or a 320 px phone copy. Third-party source licenses above apply to the photographed surfaces.

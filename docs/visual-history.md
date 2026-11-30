@@ -474,3 +474,22 @@ At the hatch the rucksack hangs from the old peg, the bolt cutters and prybar si
 Chromium used the same camera and the previous weathered GLB from `9e7ad1c` for the baseline. The shared port-bay geometry grew by 45,564 bytes to isolate the replaceable fittings. Loading all twelve donor GLBs transfers 710,160 bytes on desktop or 452,208 on the touch viewport. At the full port cutaway the desktop color pass rose from 761 to 787 calls and from 760,904 to 798,840 triangles. The viewer draws on demand. These counts describe rendered frames on the test machine.
 
 Verified all four repair settings, the expedition fit, five camera positions at both sizes, the failed-download fallback and retry, and the separate terminal-to-desk and garden paths. The 0.80 m midship route, 0.52 m aft route, washroom door swing and cargo withdrawal envelopes clear the fitted geometry.
+
+## Six months on the road
+
+![Seven matched views of the boarding rack, field jacket, boot grate, mess stores, repair bench, berth and washroom. The earlier fit is on the left.](progression/29-six-month-loadout.jpg)
+
+At the boots, a left and a right tread turn toward the seat. Farther into the cabin the impressions fade. The coat hangs from a short strip sewn into the collar. A milk crate holds a folded sack of flour and three tins under the table. The carton on the upper bunk has two cords looped back to the old berth rails. Beside the shower, a pair of wood cleats carries the filter tin on a closed hard case. The worn tape and freight paint identify where particular loads came from. [Artists, licenses and adaptations](../public/models/salvage/CREDITS.md) · [Generated marks and PBR sources](../public/textures/field-pbr.LICENSE.md)
+
+In `period.html`, choose **Solo winter fit** and alternate **Scavenged fittings** and **Six months on the road**. The camera stays put. **The spare mess seat** shows the dropped layer up close. **Deck beside the repair bench** shows the grease on the route into the work bay. Both finishes share the same weathered base and lighting.
+
+| Desktop camera | New gear and wear maps | Color-pass calls, previous → six months | Triangles, previous → six months | Additional RGBA8 storage |
+| --- | ---: | ---: | ---: | ---: |
+| Boarding vestibule | 297.4 KiB | 146 → 152 | 159,760 → 176,323 | 8.10 MiB |
+| Under the mess table | 341.2 KiB | 86 → 100 | 112,336 → 126,453 | 8.51 MiB |
+| Washroom corner | 181.9 KiB | 26 → 33 | 36,349 → 39,195 | 12.82 MiB |
+| Full port cutaway | 967.2 KiB | 811 → 851 | 798,840 → 880,860 | 23.19 MiB |
+
+Each measurement started in a fresh Chromium page at 1240 × 800 or a touch viewport at 390 × 844. The transfer column counts encoded GLB and wear-map response bodies requested when switching from the previous fit. Separately, the shared solo-fit GLB grew by 91,740 bytes to split replaceable objects and carry their mounts. The largest addition across ten tested interior views was 349,398 bytes on desktop and 283,482 bytes on the touch viewport. At the touch mess view, calls rose from 59 to 72 and triangles from 65,898 to 79,639. The complete touch cutaway added 811,134 bytes and 5.84 MiB of RGBA8 storage with mipmaps. These are on-demand render counts. Hardware frame rates on the owner's laptop and a physical handset remain unmeasured.
+
+Production checks covered eleven matched camera pairs at each size, all previous finish settings, the period fit, and a deliberately failed boot download followed by a successful retry. Swept triangle tests cleared the 0.80 m midship and 0.52 m aft paths, the washroom branch, the 65-degree washroom door sweep, and the three cargo withdrawal envelopes. The terminal exit, opening desk and playable garden passed their separate loading check.

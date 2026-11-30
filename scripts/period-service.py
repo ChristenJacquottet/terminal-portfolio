@@ -32,9 +32,8 @@ def drying_locker(b, converted=False):
                         (3.92,.09,-.63),(4.04,.09,-.63),(4.04,.09,.45)],.028,"black")
 
 
-def build(b, radio_fit=False):
-    box, rod = b.box, b.rod
-
+def service_shapes(b):
+    rod=b.rod
     def pipe(name, path, radius=.013, material="steel"):
         for start, end in zip(path, path[1:]):
             rod(name, start, end, radius, material)
@@ -47,6 +46,14 @@ def build(b, radio_fit=False):
                   (j+1)*segments+(i+1)%segments, j*segments+(i+1)%segments)
                  for j in range(len(profile)-1) for i in range(segments)]
         b.mesh(name, verts, quads, material, smooth=True)
+
+    return pipe,shell
+
+
+def build(b, radio_fit=False):
+    box, rod = b.box, b.rod
+
+    pipe,shell = service_shapes(b)
 
     def knob(name, x, y, z):
         rod(name, (x,y,z), (x,y,z+.032), .024, "black")
@@ -170,7 +177,14 @@ def build(b, radio_fit=False):
         box("Drain slot",(3.15+offset,.019,-1.43),(.007,.002,.057),"black")
 
     drying_locker(b)
-    b.category("vestibule")
+    vestibule(b)
+
+
+def vestibule(b, split_boots=False):
+    box,rod=b.box,b.rod
+    pipe,shell=service_shapes(b)
+    room="airlock-period" if split_boots else "vestibule"
+    b.category(room)
     box("Electrical distribution case",(4.03,1.35,1.26),(.14,.59,.38),"paint",.012)
     for i in range(6):
         z=1.16+(i%2)*.18
@@ -180,10 +194,13 @@ def build(b, radio_fit=False):
     for i in range(4):
         z=1.13+i*.072
         pipe("Armoured conduit",[(4.02,1.06,z),(4.02,.86,z),(4.066,.78,z),(4.066,.12,z)],.011)
+    if split_boots:
+        b.category("six-proxy-boots")
     for x,z in ((3.88,1.59),(3.91,1.76)):
         b.ellipsoid("Felt boot toe",(x-.059,.089,z),(.283,.151,.117),"wool")
         shell("Open felt boot upper",x,z,[(.07,.070,.054),(.16,.069,.055),(.225,.058,.050),
               (.38,.074,.064),(.38,.063,.053),(.249,.051,.044)],"wool")
         b.ellipsoid("Leather sole",(x-.056,.037,z),(.285,.035,.12),"rubber")
+    b.category(room)
     for z in (.96,1.12):
         pipe("Wet gear hook",[(2.458,1.57,z),(2.523,1.55,z),(2.538,1.58,z)],.011,"brass")

@@ -254,10 +254,12 @@ def sleeping(b,line):
     box('Night gear backboard',(-1.557,.929,1.40),(.026,.353,.40),'work oak',.007)
     for zz in (1.24,1.56):
         for yy in (.79,1.065):rod('Board bolt',(-1.575,yy,zz),(-1.539,yy,zz),.008,'steel',8)
+    b.category('repair-proxy-holster')
     box('Holstered sidearm',(-1.605,.930,1.451),(.081,.208,.124),'leatherette',.022,(.15,0,0))
     box('Buckled leather flap',(-1.635,.995,1.446),(.037,.092,.134),'oxide',.014,(.15,0,0))
     box('Keeper strap',(-1.656,.966,1.456),(.009,.072,.028),'webbing',.003)
     rod('Flap snap',(-1.664,.942,1.455),(-1.660,.942,1.455),.008,'brass')
+    b.category('repair-cot')
     rod('Heavy torch',(-1.626,.812,1.285),(-1.626,1.033,1.285),.023,'rubber',16)
     rod('Torch head',(-1.626,1.029,1.285),(-1.626,1.069,1.285),.037,'oxide',20)
     rod('Lens',(-1.626,1.068,1.285),(-1.626,1.071,1.285),.030,'glass',20)

@@ -1,5 +1,6 @@
 {
   "props": {
+    "hatchet": {"default":{"swatch":"walnut","flatten":0.12,"metalness":0.21,"roughnessBand":[0.36,0.82]},"budget":{"color":256,"ratio":0.88}},
     "cutters": {"default":{"swatch":"dark-metal","flatten":0.12,"metalness":0.36,"roughnessBand":[0.36,0.79]}},
     "crate": {"default":{"swatch":"walnut","flatten":0.12,"metalness":0,"roughnessBand":[0.55,0.85]}},
     "trowel": {"default":{"swatch":"warm-grey","flatten":0.14,"metalness":0.23,"roughnessBand":[0.36,0.81]}},
