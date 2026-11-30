@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="620" viewBox="0 0 960 620">
+  <defs>
+    <pattern id="grid" width="67" height="44" patternUnits="userSpaceOnUse"><path d="M0 0h67v44" fill="none" stroke="#988a6b" stroke-width=".8" stroke-dasharray="4 3"/></pattern>
+    <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M-3 12L14 -5M9 12l5 -5" fill="none" stroke="#ae3928" stroke-width="2"/></pattern>
+    <path id="highways" d="M320 43l8 55 24 37 22 24m0 0l-27 47 -22 47 -33 31 -15 99 -16 56 -10 95 -20 66m143-441 23 29 44 62 48 34 27 42 53 33 42 20 27 44 -2 55 -24 114M18 429l99 6 60 10 84-6 63-21 94 4 58 7 72-9 90 3 72-11 61-57 98-33 65-40M16 474l87 9 92 34 74 1 84-9 69-10 128 13 67 3 93-26 73-12 154 5M638 423l38-65 43-59 36-78 31-67 43-63M638 423l26 49 51 54 46 66M18 178l129-4 130 2 50-10 47-7 120-3 117 3 104-9 71 4 147 12"/>
+    <path id="secondary" d="M51 270l100-3 75 18 66-1 58 30 138 9 47 22 64-1 120-45 104-18 91 7M100 415l69-76 72-39 46-31 66-37 99-2 68 2 87 4 61-13 87-2 134 14M185 533l-5-80 6-70 6-102 34-96 23-70M387 574l-4-83 32-57 25-70 49-45 46-34 33-76 29-92M541 585l-5-91 38-50 6-66 39-54 42-91 77-42M902 365l-92 12-79-19-63 0-70-23-76 9-66 15-66-17-55 4-59 25M784 526l-21-77 6-70-24-32-8-66M92 367l51 10 56-12 31-21M313 386l56-28 7-49-16-31m94 210 3-48 34-50 47-26M587 163l20 73 8 37 42 15"/>
+  </defs>
+  <path fill="#dfd7b7" d="M0 0h960v620H0z"/>
+  <path d="M17 64H943v522H17z" fill="#e9e2c6" stroke="#79765f" stroke-width="2"/>
+  <path d="M143 385l59-29 73-17 51-40 70-5 34-24 60 17 60-2 41-18 52 9 43-29 75 6 33 83-56 95-65 36-92-14-46 14-49-14-64 12-56-19-69 5-47-20-60-10z" fill="#d4c7ac"/>
+  <g fill="none" stroke="#81a4ac" stroke-width="3">
+    <path d="M24 284q54 35 80 36t52 37q39 26 77 52t54 28l69 10q68 10 116-4t65-20q53-16 93 16l33 38q18 29 48 41t32 62"/>
+    <path d="M398 65q18 60 42 97t40 55q15 56 33 87t48 38q40 28 49 58t27 44"/>
+  </g>
+  <g fill="#9fb9b6"><path d="M441 130l17 18 23-8-4 31 19 18-19 26-8-17-21-16 5-21z"/><path d="M356 260l18-3 12 15 37 8-8 12-23 3-20-9-9-15z"/><path d="M805 261l18-11 4 20-10 22-24 15 4-23z"/></g>
+  <path d="M20 65h920v518H20z" fill="url(#grid)"/>
+  <use xlink:href="#secondary" fill="none" stroke="#b2a782" stroke-width="4"/>
+  <use xlink:href="#secondary" fill="none" stroke="#fcf0cc" stroke-width="2"/>
+  <use xlink:href="#highways" fill="none" stroke="#9d6657" stroke-width="6" stroke-linejoin="round"/>
+  <use xlink:href="#highways" fill="none" stroke="#fff1b2" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M24 49h912" stroke="#3c5349" stroke-width="3"/>
+  <g fill="#303f38" font-family="Georgia,serif">
+    <text x="22" y="37" font-size="32" font-weight="bold">NORTH TEXAS</text><text x="322" y="34" font-size="19" letter-spacing="3">DALLAS–FORT WORTH</text>
+    <text x="735" y="34" font-size="15" letter-spacing="2">HIGHWAY INDEX / 04</text>
+    <g font-size="20"><text x="377" y="145">Denton</text><text x="785" y="144">McKinney</text><text x="476" y="244">Lewisville</text><text x="752" y="236">Plano</text><text x="367" y="409">Arlington</text><text x="481" y="347">Irving</text></g>
+    <g font-size="27" font-weight="bold"><text x="128" y="424">Fort Worth</text><text x="648" y="417">Dallas</text></g>
+  </g>
+  <g font-family="monospace" font-size="16" font-weight="bold" fill="white" text-anchor="middle">
+    <path fill="#506873" d="M288 253h40v19h-40zM475 274h40v19h-40zM436 416h31v19h-31zM445 492h32v19h-32zM709 297h37v19h-37z"/>
+    <text x="308" y="268">35W</text><text x="495" y="289">35E</text><text x="451" y="431">30</text><text x="461" y="507">20</text><text x="727" y="312">75</text>
+  </g>
+  <g fill="none" stroke="#8b4433" stroke-width="3.5" stroke-linecap="round">
+    <path d="M584 395q46-35 99-10l18 32-29 42-65-3-28-34z" fill="url(#hatch)"/>
+    <path d="M342 149c-6-22 46-34 72-16s10 41-25 43-60-2-54-24q7-20 43-24"/>
+    <path d="M261 434l15 17m-15 1 15-20m159-17 14 14m-14 1 14-16M405 147q59-64 117-64"/>
+    <path d="M547 442q-8-108 64-154m-105 155q-12-154 77-210" stroke-dasharray="13 7" opacity=".66"/>
+  </g>
+  <g font-family="Georgia,serif" font-style="italic" font-weight="bold" fill="#823c30"><text x="527" y="94" font-size="21" transform="rotate(-4 527 94)">try again at dusk</text><text x="693" y="457" font-size="19" transform="rotate(5 693 457)">bleed</text></g>
+  <text x="22" y="607" fill="#45534a" font-family="monospace" font-size="13" letter-spacing="2">FIELD COPY     /     METROPLEX AND NORTHERN APPROACHES</text>
+  <path d="M925 539v29m0-29-5 11 5-3 5 3z" stroke="#46574e" fill="#46574e"/><text x="920" y="532" fill="#46574e" font-size="15">N</text>
+</svg>

@@ -399,3 +399,23 @@ Open **Life support locker** in the **Port workshop and utilities** state. From 
 **Galley from the mess** shows the 1.43 m opening between the old jambs. A metal cap covers the cut edge above the original folding fittings. **Aft circulation plan** shows the shared route to the wet vestibule and the washroom. Parking the glazed washroom door inward exposes the water equipment and clears the basin and WC. A 0.52 m wide, 1.73 m high envelope swept the three doorways against the modeled fittings with the doors in the positions shown. The 0.80 m midship route still clears the furniture.
 
 The new fittings are original Blender geometry in `scripts/utility-core.py`. The shared locker frame is in `scripts/period-service.py`. The two on-demand trial models together grew by 201,528 bytes. The port model gained 11,064 triangles. Both files retain their existing 256 × 1 occlusion ramps and share the cabin textures. At the matched 1240 × 800 utility doorway view (`view=utility`), renderer submissions rose from 288 draws / 233,493 triangles to 307 / 250,165. These counts include shadow passes. The production build and Chromium checks covered the cutaway, the deep-linked locker, switching fits, the galley sightline and the plan at 1240 × 800 and 390 × 844.
+
+## The solo washroom, mess and forward cab
+
+![Matched washroom, mess and navigator views before and after the solo refit.](progression/25-solo-winter-fit.jpg)
+
+In **Solo winter fit**, the aid cabinet bolts to the liner over the basin. Foam sleeves stop short of the shower mixer and cistern joints. The water bladder is strapped down beside the shower, with the floor drain exposed. Two rebent stays support the basin from below. The offset flush pipe enters the back of the WC below its seat. Select **Shower corner** to inspect the fit.
+
+At the mess, the window seat carries a folded blanket and supplies. One enamel cup holds down a corner of the map, with a clamp lamp and field book beside it. The folded copy in the cab uses the same print beside a strapped receive-only radio. The four windshield quilts fasten individually overhead. A flashlight and sheathed rescue hammer clip to the port liner beside the driver.
+
+The road artwork in `art/dfw-field-map.svg` is an original schematic. The highway fork at Denton and the east–west connections between Fort Worth and Dallas follow the regional district map. The grease-pencil marks and margin note belong to the fictional trip. The two sheets share one embedded 960 × 620 print. The Blender sources are in `scripts/solo-fittings.py`. [TxDOT Dallas District map](https://www.txdot.gov/content/dam/docs/district/dal/dallas-district-map.pdf)
+
+The converted model grew from 879,880 to 1,148,992 bytes. Separating the removable cups, chart and plumbing added 11,948 bytes to the historical viewer model, which still has 75,950 triangles. Desktop measurements below include shadows and use the previous and new models at identical camera positions.
+
+| 1240 × 800 view | Draw calls, before → after | Triangles submitted, before → after |
+| --- | ---: | ---: |
+| Washroom fittings | 297 → 315 | 246,197 → 258,465 |
+| Route planning at the mess | 333 → 357 | 304,003 → 319,902 |
+| Navigator’s chart table | 269 → 287 | 215,412 → 228,761 |
+
+The 0.52 m aft route and 0.80 m midship route cleared the loaded geometry. The washroom door swept 65° from its parked position to closed, checked at one-degree intervals against the new fittings. The production cutaway was checked on desktop and at a 390 × 844 touch viewport, including switching from the solo fit back to the expedition objects.

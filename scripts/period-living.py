@@ -92,6 +92,7 @@ def build(b):
         faces=[tuple(range(n)),tuple(reversed(range(n,2*n)))]
         faces.extend((j,n+j,n+(j+1)%n,(j+1)%n) for j in range(n))
         b.mesh("Shaped upholstery",verts,faces,"leatherette")
+    b.category("mess-tea")
     for x,z in ((1.02,1.23),(1.24,1.04)):
         rod("Enamel beaker",(x,.778,z),(x,.861,z),.038,"enamel",20)
         rod("Beaker rim",(x,.861,z),(x,.865,z),.039,"trim",20)
@@ -99,6 +100,7 @@ def build(b):
         for start,end in [((0,.847),(.051,.847)),((.051,.847),(.051,.799)),
                           ((.051,.799),(0,.799))]:
             rod("Beaker handle",(x+start[0],start[1],z),(x+end[0],end[1],z),.004,"enamel")
+    b.category("mess")
     # Wall clock and expedition plotting sheet above the bench, visible across the mess.
     rod("Clock casing",(2.32,1.73,.42),(2.35,1.73,.42),.113,"trim",40)
     rod("Clock face",(2.314,1.73,.42),(2.322,1.73,.42),.100,"paper",40)

@@ -68,7 +68,19 @@ const plates: Record<string, Plate> = {
   core: {title:'Life support locker',kind:'eye',eye:[2.55,1.18,-.27],at:[3.925,1.025,-.075],
     caption:'Look directly into the aft drying locker. Switch vehicle states to compare its fittings.'},
   serving: {title:'Galley from the mess',kind:'eye',eye:[1.54,1.34,1.327],at:[1.54,1.10,-.67],
-    caption:'Look over the mess table at the folding fittings on the aisle side of the galley.'}
+    caption:'Look over the mess table at the folding fittings on the aisle side of the galley.'},
+  washkit: {title:'Washroom fittings',kind:'eye',eye:[3.10,1.36,-1.10],at:[2.87,1.13,-1.90],
+    caption:'From inside the washroom doorway, look across the basin and shower.'},
+  routetable: {title:'Route planning at the mess',kind:'eye',eye:[1.93,1.43,.47],at:[1.09,.83,1.15],
+    caption:'The mess table viewed from the inboard seat.'},
+  cabchart: {title:'Navigator’s chart table',kind:'eye',eye:[-3.13,1.144,-1.40],at:[-3.51,.824,-1.485],
+    caption:'Look down at the shelf ahead of the navigator.'},
+  cabkit: {title:'Driver’s cab fittings',kind:'eye',eye:[-2.52,1.36,.36],at:[-3.34,1.36,1.57],
+    caption:'The port windshield and side liner from the driver’s station.'},
+  fieldmap: {title:'Field map from the bench',kind:'eye',eye:[1.57,1.24,1.17],at:[1.09,.78,1.17],
+    caption:'The mess worktop, viewed from the centre seat.'},
+  washstores: {title:'Shower corner',kind:'eye',eye:[3.32,1.35,-1.65],at:[3.64,.43,-1.765],
+    caption:'Look down from the shower at the drain and the WC.'}
 };
 
 const canvas=document.querySelector('canvas')!;
@@ -240,7 +252,7 @@ function clipping(){
     if(!(o instanceof T.Mesh))return;
     const room=o.name.split('__')[0];
     const bareCab=state.value==='stripped'||testing&&forwardDesk();
-    const portReplacement=state.value==='port-bay'&&(room==='berths'||room==='utility');
+    const portReplacement=state.value==='port-bay'&&['berths','utility','survey-chart','mess-tea','wash-pipes'].includes(room);
     o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(testing && (room==='radio'||room==='partitions'||portReplacement||room==='galley'&&state.value==='radio-fit'));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
@@ -308,9 +320,15 @@ function updateCaption(){
       document.querySelector('#caption')!.textContent='The rack faces the keyboard with its back to the galley partition. The travel map and its six postcards hang between the portholes. Christen’s cameras, slate and books share the expedition radio shelf.';
   }
   if(state.value==='port-bay'){
-    document.querySelector('#edition')!.textContent='2032 conversion · Port workshop and utilities';
+    document.querySelector('#edition')!.textContent='2032 conversion · Solo winter fit';
     if(select.value==='utility'||select.value==='core')document.querySelector('#caption')!.textContent='The heater grid survives under the battery shelf. Above it, a lipped water tray separates the snow-melt equipment from the power bank. The last 35 cm of coat rod dries one pair of gloves.';
     if(select.value==='serving')document.querySelector('#caption')!.textContent='The upper galley panel has been cut out between its two jambs. The capped sill and the original folding fittings remain on the mess side.';
+    if(select.value==='washkit'||select.value==='bath')document.querySelector('#caption')!.textContent='The first-aid tin hangs over the basin. Spare water rides in a low sling beside the shower, clear of the drain and mixer handles.';
+    if(select.value==='routetable')document.querySelector('#caption')!.textContent='One enamel cup holds the highway sheet down. The lamp clips to the edge above the food bins. A blanket and spare stores take the window seat.';
+    if(select.value==='cabchart')document.querySelector('#caption')!.textContent='The navigator’s board carries the northern approach to Dallas. The receive-only scanner sits in a strapped cradle beside the chart.';
+    if(select.value==='cabkit')document.querySelector('#caption')!.textContent='Rolled windshield quilts hang above the glass. A flashlight and a rescue hammer clip to the liner beside the driver.';
+    if(select.value==='fieldmap')document.querySelector('#caption')!.textContent='Denton is circled in grease pencil. The margin holds a single reminder to try again at dusk.';
+    if(select.value==='washstores')document.querySelector('#caption')!.textContent='Two straps secure the bladder at the hull. A towel dries above it, within reach of the shower.';
     if(select.value==='entry')document.querySelector('#caption')!.textContent='Felt boots drain beneath the slatted seat. Beside the parka, the salvaged charge controller hangs below the original porcelain fuse panel.';
     if(select.value==='staging')document.querySelector('#caption')!.textContent='The pack, face protection and salvage tools hang on the old forward bulkhead. Reserve cans ride low beside the boarding hatch.';
     if(select.value==='pantry')document.querySelector('#caption')!.textContent='Two shelves of reserve rations rise above the table edge. The beans, rice and onions pull out beneath them from the aisle end.';
@@ -419,6 +437,11 @@ function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
     if(!mat){
       mat=source.clone();mat.clipShadows=true;mat.side=T.DoubleSide;
       if(source.name==='vinyl'){mat.side=T.FrontSide;mat.depthWrite=false;}
+      if(room==='reading-bulb'){mat.emissive.setHex(0xffc77d);mat.emissiveIntensity=1.1;}
+      if(source.name==='Highway paper'&&mat.map){
+        mat.color.setRGB(.71,.66,.53);
+        mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      }
       const surface=tiles[source.name];
       if(surface){
         mat.map=surface;mat.bumpMap=surface;
@@ -447,6 +470,9 @@ function loadStructure(key:TrialState){
         }
       }
       if(key==='port-bay'){
+        const readingLight=new T.SpotLight(0xffce89,.51,.95,.85,.65);
+        readingLight.position.set(.97,1.158,1.48);readingLight.target.position.set(1.07,.78,1.38);
+        scene.add(readingLight,readingLight.target);
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
         scene.add(portGrow(plants.scene));
       }

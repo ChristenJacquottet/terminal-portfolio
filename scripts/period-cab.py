@@ -114,6 +114,7 @@ def navigator(b):
     for t in [z-.33,z+.33]:
         tube(b,'Chart table bracket',[(x-.17,.38,t),(x+.18,.748,t),(x-.17,.748,t),
                                       (x-.17,.38,t)],.014,'trim')
+    b.category('survey-chart')
     b.box('Survey sheet',(x,.799,z+.06),(.39,.006,.54),'paper',.002)
     for i in range(-2,3):
         b.box('Meridian',(x,.803,z+.06+.084*i),(.36,.001,.0014),'cab ink')
@@ -122,6 +123,7 @@ def navigator(b):
     tube(b,'Pencilled traverse',[(x-.12,.804,z-.15),(x-.068,.804,z-.10),
          (x-.05,.804,z+.015),(x+.034,.804,z+.07),(x+.09,.804,z+.19)],.0021,'cab ink')
     b.rod('Chart pencil',(x-.075,.803,z-.28),(x+.07,.803,z-.29),.004,'wood',6)
+    b.category('cab')
 
 
 def berths(b, storage=False):

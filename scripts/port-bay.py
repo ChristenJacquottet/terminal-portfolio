@@ -149,3 +149,4 @@ def build(b):
     runpy.run_path(str(Path(__file__).with_name('port-stores.py')))['build'](b)
     runpy.run_path(str(Path(__file__).with_name('aft-airlock.py')))['build'](b)
     runpy.run_path(str(Path(__file__).with_name('utility-core.py')))['build'](b)
+    runpy.run_path(str(Path(__file__).with_name('solo-fittings.py')))['build'](b)
