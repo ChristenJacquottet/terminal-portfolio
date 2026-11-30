@@ -3,7 +3,7 @@ import { EMPLOYER, FOLDERS, HOST, SOCIAL, STACK, USER, art, endYear, fileName, p
 import { HOME, display, findFile, lookup, resolve, type DirNode, type Node } from "./fs";
 import { isBlock, link, pad, run, s, swatch, text, type Line, type Span } from "./output";
 import { THEMES, crtOn, currentTheme, isTheme, nextTheme, setCrt, setTheme } from "./themes";
-import { MODEL_CREDIT, PROP_CREDITS, SALVAGE_CREDITS, GEAR_CREDITS, STOWAGE_CREDITS } from "./credit";
+import { MODEL_CREDIT, PROP_CREDITS, SALVAGE_CREDITS, GEAR_CREDITS, STOWAGE_CREDITS, REFIT_CREDITS } from "./credit";
 
 export interface TermApi {
   clear(): void;
@@ -406,6 +406,7 @@ export const COMMANDS: Record<string, Command> = {
       ...PROP_CREDITS.map((c, i): Line => [s(i ? "                             " : "desk props                   ", "dim"), link(`“${c.title}”`, c.url), s(` by ${c.author}, `), link(MODEL_CREDIT.license, MODEL_CREDIT.licenseUrl)]),
       [s("                             ", "dim"), link("Poly Haven", "https://polyhaven.com"), s(" (CC0): the oak, lamp, camera, plant, clock, frame, pens, spectacles, duck, multimeter, the lab's shelving, pliers and screwdrivers")],
       [s("solo cabin fittings          ", "dim"), link("Original fittings", SALVAGE_CREDITS), s(" · "), link("Equipment", GEAR_CREDITS), s(" · "), link("Clothing and stowage", STOWAGE_CREDITS), s(" · CC BY 4.0")],
+      [s("salvage robotics refit       ", "dim"), link("Model and material credits", REFIT_CREDITS), s(" · CC BY 4.0, CC0 and original Blender work")],
       [s("crawler exterior             ", "dim"), link("Kharkovchanka by Snupp", "https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3"), s(" · CC BY 4.0")],
       [s("crawler materials and cargo  ", "dim"), link("Poly Haven", "https://polyhaven.com"), s(" and "), link("ambientCG", "https://ambientcg.com"), s(" · CC0. "), link("Cargo credits", "/models/relay-cargo.LICENSE.txt")],
       [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, card, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],

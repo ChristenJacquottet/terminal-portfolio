@@ -241,7 +241,7 @@ elif port_bay:
 elif compact or forward:
     runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
     for key in list(kit.batches):
-        if key[0] not in ('partitions','wet-door','wash-door','galley-infill'):
+        if key[0] not in ('partitions','wet-door','wash-door','galley-infill','galley-folded'):
             del kit.batches[key]
     if forward:
         kit.category('radio-shelf')

@@ -29,9 +29,12 @@ def reserve_load(b):
         for i,z in enumerate((.477,.833,1.189,1.550)):
             height=(.204,.225,.186,.217)[(i+tier)%4]
             color=('wax paper','blue bin','ochre','surplus')[(i+tier)%4]
+            b.category('pantry-cartons')
             box('Wholesale dry ration carton',(.522,y+height/2,z),(.306,height,.328),color,.006)
+            b.category('pantry-tape')
             box('Folded carton seam',(.519,y+height+.001,z),(.040,.002,.327),'paper')
             box('Packaging tape over flap',(.519,y+height-.035,z-.165),(.040,.070,.002),'paper')
+            b.category('reserve-pantry')
             if i==0:
                 box('Stock ticket',(.522,y+.112,z-.166),(.247,.061,.002),'paper')
                 b.text('Box tally',('LENTILS  6 x 2','OATS  /  WEEK 6')[tier],(.522,y+.103,z-.168),.024,'label ink',(0,0,-1))

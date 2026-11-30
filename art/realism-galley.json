@@ -1,0 +1,8 @@
+{
+  "oilAndSpices": [
+    {"label":"OIL", "x":0.635, "radius":0.036, "height":0.177, "finish":"amber", "lid":"black", "neck":0.43},
+    {"label":"CUMIN", "x":0.735, "radius":0.030, "height":0.084, "finish":"spice", "lid":"cream", "neck":0.89},
+    {"label":"CHILE", "x":0.816, "radius":0.033, "height":0.097, "finish":"oxide", "lid":"red", "neck":0.88},
+    {"label":"PEPPER", "x":0.902, "radius":0.031, "height":0.079, "finish":"brown", "lid":"black", "neck":0.91}
+  ]
+}

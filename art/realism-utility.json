@@ -1,0 +1,32 @@
+{
+  "props": {
+    "utility-gloves": {
+      "budget": {
+        "ratio": 0.022,
+        "error": 0.014,
+        "quality": 36
+      }
+    },
+    "utility-batteries": {
+      "budget": {
+        "ratio": 0.14,
+        "error": 0.012,
+        "quality": 57
+      }
+    },
+    "cot-sleeping-bag": {
+      "budget": {
+        "ratio": 0.033,
+        "error": 0.012,
+        "quality": 35
+      }
+    },
+    "cot-holster": {
+      "budget": {
+        "ratio": 0.7,
+        "error": 0.004,
+        "quality": 65
+      }
+    }
+  }
+}

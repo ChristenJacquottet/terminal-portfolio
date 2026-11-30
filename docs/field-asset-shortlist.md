@@ -101,3 +101,9 @@ The previously reviewed rifle exterior, long case, empty holster, respirator, je
 The holster’s current listing credits [Nullified (@Nullifiedit)](https://sketchfab.com/Nullifiedit). Its downloaded GLB also names [fdehell](https://sketchfab.com/fdehell) in the embedded author notice. Retain both attributions with the adaptation.
 
 Poly Haven also offers two CC0 alternatives for future storage variants. PierreB3D’s open beverage crate has deep lattice and Rahul Chaudhary’s carton has torn flaps and crushed edges. The carton listing gives a width of 0.5 m and 17K triangles. The cached 466-triangle ration carton better fits a repeated shelf prop. [Plastic Crate 01](https://polyhaven.com/a/plastic_crate_01) · [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01)
+
+## Salvage robotics refit
+
+The download checks for this pass covered adamaf's CLO3D work glove, Ashley Mawson's labeled car battery, Woh's sleeping bag, GreekmythTR's arranged blanket and Guy in a Poncho's camping pot. All five source models grant CC BY 4.0. The glove retains its cuff and reinforced leather fingers after simplification. The battery keeps the post spacing needed for the fitted clamps. The blanket scan supplies the folds and edge of a single continuous covering. The galley also uses three pieces from Kenney's CC0 Food Kit. Individual URLs, adaptations, transfer sizes and alternative Poly Haven references accompany the shipped assets. [Utility and bedding](../public/models/realism/UTILITY.md) · [Cookware and provisions](../public/models/realism/GALLEY.md)
+
+The motor assembly was built for the remaining space beside the radio and vise. The field coat keeps Autumn Tullis's hanging silhouette and gets a newly authored twill finish. [Robotics geometry and placement](../public/models/realism/ROBOTICS.md) · [Garment sources](../public/models/realism/COAT.md)

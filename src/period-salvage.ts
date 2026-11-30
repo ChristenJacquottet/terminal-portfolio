@@ -3,6 +3,8 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gearFittings } from './period-gear';
 import { stowageFittings } from './period-stowage';
 
+import { inSight, setSightlineCamera } from './period-sightlines';
+
 // Bounds in cabin deck metres, including the handles. The files are already
 // fitted in Blender, so the downloaded shapes and their fallback mounts coincide.
 const fittings = [
@@ -57,51 +59,87 @@ const sixMonthFittings=[
   ['stores-airlock',3.28,1.17,1.26,1.24], ['stores-bunk',-1.88,1.58,.48,.48],
   ['stores-mess',1.116,.19,.82,.55], ['stores-wash',3.925,.18,-1.76,.17],
 ] as const;
-export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void) {
+const shopFittings=[
+  ['robotics',-.04,.96,.70,.57], ['galley-kit',1.35,.95,-1.12,1.32],
+  ['utility-gloves',3.86,1.49,.39,.21], ['utility-batteries',3.89,.54,-.16,.54],
+  ['cot-sleeping-bag',-1.88,.69,.98,.97],
+] as const;
+const sourceFinish=new Set(['vise','radio','skillet','ruck','tin','diesel','boots','cardboard','toolbox',
+  'hard-case','tossed-layer','bedroll','jacket','holster']);
+const replaced:Record<string,string>={'utility-gloves':'core-proxy-gloves','utility-batteries':'core-proxy-batteries',
+  'cot-sleeping-bag':'repair-proxy-sleeping-bag','galley-kit':'galley-folded'};
+
+export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void,
+  forward:()=>Group|undefined) {
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
-  const eyeLocal = new Vector3();
+  const eyeLocal = new Vector3(), projected = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
-  const slots = [...fittings,...sixMonthFittings].map(([key,x,y,z,radius])=>{
+  const slots = [...fittings,...sixMonthFittings,...shopFittings].map(([key,x,y,z,radius])=>{
     const six=sixMonthFittings.some(([name])=>name===key);
     const proxy=key==='jacket'?'parka':key;
     const proxies:Mesh[] = [];
     parent.traverse(o=>{
-      if (o instanceof Mesh && [`proxy-${proxy}`,`repair-proxy-${proxy}`,`six-proxy-${proxy}`].includes(o.name.split('__')[0])) proxies.push(o);
+      if (o instanceof Mesh && [`proxy-${proxy}`,`repair-proxy-${proxy}`,`six-proxy-${proxy}`,replaced[key]].includes(o.name.split('__')[0])) proxies.push(o);
     });
-    return {key, six, center:new Vector3(x,y,z), radius, proxies,
-      model:undefined as Group|undefined, pending:false, failed:false};
+    const shop=shopFittings.some(([name])=>name===key);
+    return {key,six,shop,center:new Vector3(x,y,z),radius,proxies,
+      models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
   });
-  return (camera:Camera, scavenged:boolean, winter:boolean, repairs:boolean, interior:boolean)=>{
-    camera.updateWorldMatrix(true,false);
+  return (camera:Camera, scavenged:boolean, winter:boolean, repairs:boolean, interior:boolean, realism:boolean)=>{
+    const galley=slots.find(slot=>slot.key==='galley-kit')!;
+    if(!galley.proxies.length)forward()?.traverse(o=>{
+      if(o instanceof Mesh && o.name.startsWith('galley-folded__'))galley.proxies.push(o);
+    });
+    setSightlineCamera(camera);
     parent.updateWorldMatrix(true,false);
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     parent.worldToLocal(eyeLocal.copy(camera.position));
     for (const slot of slots) {
-      const enabled=slot.six?winter:scavenged;
+      const enabled=slot.shop?realism:slot.six?winter:scavenged;
+      const rich=realism && (slot.shop || sourceFinish.has(slot.key));
+      const batch=slot.key.startsWith('stores-');
+      const overview=!interior && 'zoom' in camera && Number(camera.zoom)<3;
+      projected.copy(slot.center).applyMatrix4(parent.matrixWorld).project(camera);
+      const peripheral=Math.abs(projected.x)>.85 || Math.abs(projected.y)>1.1;
+      const acrossVestibule=slot.key==='jacket' && eyeLocal.z<.71;
+      const reduced=folder.endsWith('/half') || overview || interior && (peripheral || acrossVestibule || eyeLocal.distanceTo(slot.center)>1.85);
+      const tier=rich ? (reduced&&slot.key!=='robotics'?'realism/half':'realism') : batch?'salvage':folder;
+      const model=slot.models.get(tier);
+      const fallback=rich?(slot.models.get('realism/half')??slot.models.get('realism')??slot.models.get(folder)):undefined;
+      const active=model??fallback;
       // All parts of this long batch lie aft of the wall and outboard of the
       // jamb. Its enclosing sphere also covers empty space in the next room.
       const behindJamb=slot.key==='stores-airlock' && eyeLocal.x<2.38 && eyeLocal.z>.125;
       const blocked=interior && (behindJamb || behindVestibuleWall(eyeLocal,slot.center,slot.radius) || hiddenUnderTable(eyeLocal,slot.key));
-      if(slot.model)slot.model.visible=enabled && !blocked;
-      for(const mesh of slot.proxies)
-        mesh.visible=!blocked && (!mesh.name.startsWith('repair-') || repairs) && !(enabled && slot.model);
+      for(const cached of slot.models.values())cached.visible=enabled && !blocked && cached===active;
+      for(const mesh of slot.proxies){
+        // The folded fittings belong to the forward structure in every earlier trial.
+        mesh.visible=(!blocked || slot.shop) && (!mesh.name.startsWith('repair-') || repairs) && !(enabled && active);
+      }
       sphere.center.copy(slot.center).applyMatrix4(parent.matrixWorld);
       sphere.radius=slot.radius;
-      const inRange = !interior || (!blocked && eyeLocal.distanceTo(slot.center)<2.65);
-      const wanted=enabled && inRange && frustum.intersectsSphere(sphere);
-      if (!wanted) { slot.failed=false; continue; }
-      if (slot.pending || slot.model || slot.failed)continue;
-      slot.pending=true;
-      const batch=slot.key.startsWith('stores-');
-      loader.loadAsync(`/models/${batch?'salvage':folder}/${slot.key}.glb`).then(({scene})=>{
+      // From the front of the workshop the range is behind its partition.
+      // A glimpse of the far end of the serving rail does not need the full kitchen kit.
+      const distantGalley=slot.key==='galley-kit' && eyeLocal.x<.32 && eyeLocal.z>-.46;
+      const inRange = !interior || (!blocked && !distantGalley && eyeLocal.distanceTo(slot.center)<2.65);
+      const wanted=enabled && inRange && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior));
+      if (!wanted) { slot.failed.clear(); continue; }
+      if (slot.pending.has(tier) || model || slot.failed.has(tier))continue;
+      slot.pending.add(tier);
+      const file=rich && slot.key==='holster'?'cot-holster':slot.key;
+      const directory=slot.key==='robotics'?'realism':tier;
+      const path=slot.key==='galley-kit'?
+        `/models/realism/galley${reduced?'-phone':''}.glb`:`/models/${directory}/${file}.glb`;
+      const load=loader.loadAsync(path).then(gltf=>gltf.scene);
+      load.then(scene=>{
         if(batch)dress(scene);
-        scene.name='Salvaged '+slot.key;
+        scene.name=(rich?'Refit ':'Salvaged ')+slot.key;
         scene.traverse(o=>{if(o instanceof Mesh){o.castShadow=true;o.receiveShadow=true;}});
         scene.visible=false;
-        parent.add(scene);slot.model=scene;
+        parent.add(scene);slot.models.set(tier,scene);
         redraw();
-      }).catch(error=>{slot.failed=true;console.warn('Unable to load salvage',slot.key,error);})
-        .finally(()=>{slot.pending=false;});
+      }).catch(error=>{slot.failed.add(tier);console.warn('Unable to load salvage',slot.key,error);})
+        .finally(()=>{slot.pending.delete(tier);});
     }
   };
 }

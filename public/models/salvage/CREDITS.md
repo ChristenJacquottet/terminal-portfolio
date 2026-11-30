@@ -18,3 +18,5 @@ The artists created the source geometry and textures. The fitted versions use ca
 | `crate.glb` | [Wooden Crate](https://sketchfab.com/3d-models/2a3ac54357bb4b92bfbc119111c09fd1) by Memorie | Fitted under the labeled salvage case and secured by the existing straps. |
 | `crowbar.glb` | [Crowbar](https://sketchfab.com/3d-models/2d9bace237a9478380c54ec7c2fead3e) by RED2000 | Fitted to the wall clip by the boarding hatch. |
 | `cutters.glb` | [GAP Tool - Worn Bolt Cutters](https://sketchfab.com/3d-models/99bf6799691449f4bb4c6f9ef53f18c0) by Arina Melnyk | Individual modeled parts joined and hung alongside the prybar. |
+
+The later solo fit restores donor material maps and adds a galley, stripped motor, gloves and batteries. [Salvage robotics refit credits](../realism/CREDITS.md)

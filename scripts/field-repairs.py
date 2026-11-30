@@ -200,7 +200,7 @@ def galley(b,line):
 
 
 def sleeping(b,line):
-    b.category('repair-cot')
+    b.category('repair-proxy-sleeping-bag')
     box,rod=b.box,b.rod
     # A compressed foot and a bunched shoulder. The stitched lines shape the loft.
     def point(u,v):

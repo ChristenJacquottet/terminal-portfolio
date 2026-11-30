@@ -10,6 +10,7 @@ export const MODEL_CREDIT = {
 export const SALVAGE_CREDITS = "/models/salvage/CREDITS.md";
 export const GEAR_CREDITS = "/models/salvage/GEAR.md";
 export const STOWAGE_CREDITS = "/models/salvage/STOWAGE.md";
+export const REFIT_CREDITS = "/models/realism/CREDITS.md";
 
 /** CC BY props on the desk (Sketchfab). Poly Haven props are CC0 and need no credit, but get one anyway. */
 export const PROP_CREDITS = [

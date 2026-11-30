@@ -493,3 +493,30 @@ In `period.html`, choose **Solo winter fit** and alternate **Scavenged fittings*
 Each measurement started in a fresh Chromium page at 1240 × 800 or a touch viewport at 390 × 844. The transfer column counts encoded GLB and wear-map response bodies requested when switching from the previous fit. Separately, the shared solo-fit GLB grew by 91,740 bytes to split replaceable objects and carry their mounts. The largest addition across ten tested interior views was 349,398 bytes on desktop and 283,482 bytes on the touch viewport. At the touch mess view, calls rose from 59 to 72 and triangles from 65,898 to 79,639. The complete touch cutaway added 811,134 bytes and 5.84 MiB of RGBA8 storage with mipmaps. These are on-demand render counts. Hardware frame rates on the owner's laptop and a physical handset remain unmeasured.
 
 Production checks covered eleven matched camera pairs at each size, all previous finish settings, the period fit, and a deliberately failed boot download followed by a successful retry. Swept triangle tests cleared the 0.80 m midship and 0.52 m aft paths, the washroom branch, the 65-degree washroom door sweep, and the three cargo withdrawal envelopes. The terminal exit, opening desk and playable garden passed their separate loading check.
+
+## Salvage robotics refit
+
+![Eleven pairs from the same cameras. The six-month fit is on the left and the refit is on the right.](progression/30-salvage-robotics.jpg)
+
+On the bench, the loose rotor bell is parked beside the open motor, with the board clamped for soldering and the optical head unplugged. In the galley, the old folding seat leaves four fastener scars. The reused wood leaf now holds a serving lip and three utensils. The wet utility gloves hang by their cuffs above the strapped battery bank. [Artists, licenses and editable sources](../public/models/realism/CREDITS.md)
+
+In `period.html`, choose **Solo winter fit**, then a close-up. Alternate **Six months on the road** and **Salvage robotics refit** under **Field repairs** to compare the same pose and lighting. The gallery also includes the pantry cartons, both upholstery colors, the field coat, the lower cot and the washroom porcelain.
+
+| Camera | Additional cold transfer | Color-pass draws, six months → refit | Triangles, six months → refit | Change in RGBA8 texture storage |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop · Motor and vise | +370.1 KiB | 104 → 107 | 132,600 → 142,928 | +18.89 MiB |
+| Desktop · Stove and drainboard | +364.8 KiB | 106 → 113 | 94,584 → 107,810 | +13.27 MiB |
+| Desktop · Utility locker | +497.4 KiB | 52 → 54 | 62,356 → 75,386 | +12.81 MiB |
+| Desktop · Mess upholstery | +583.1 KiB | 80 → 81 | 80,018 → 88,485 | +14.95 MiB |
+| Desktop · Cab cot | +597.8 KiB | 150 → 155 | 162,466 → 163,465 | +21.39 MiB |
+| Desktop · Full port cutaway | +609.2 KiB | 869 → 888 | 880,860 → 956,496 | -4.78 MiB |
+| Phone · Motor and vise | +125.2 KiB | 81 → 84 | 101,374 → 111,702 | +0.97 MiB |
+| Phone · Stove and drainboard | +181.6 KiB | 35 → 40 | 53,650 → 62,523 | +0.56 MiB |
+| Phone · Utility locker | +115.0 KiB | 44 → 46 | 52,531 → 59,263 | +0.60 MiB |
+| Phone · Full port cutaway | +816.3 KiB | 869 → 888 | 880,860 → 956,496 | +14.84 MiB |
+
+These are production Chromium measurements at 1240 × 800 and 390 × 844 with touch emulation. Each finish started in its own fresh browser context. Transfer is the difference in the sum of encoded resource bodies after streaming settled. The GPU column counts 2D RGBA8 and sRGBA8 allocations with mipmaps. The cutaway renders on demand. Frame rates on a physical handset and the owner’s laptop remain unmeasured.
+
+The shared port-bay and forward structural GLBs grew by 15,360 and 4,288 bytes respectively to split removable pieces. Near the workbench, full-size receiver and vise maps retain their original material response. The disassembled motor, boards, tools and bins use a shared 89,408-byte GLB and two draws. The desktop hero views exceed the earlier 350 KiB trial target. Phones, distant surfaces and the wide cutaway use reduced textures. The separate terminal, opening desk and playable garden requested no refit assets in the smoke test.
+
+Twelve camera pairs passed at both viewport sizes. A blocked glove download kept the original gloves on the rail, and returning to the refit retried the asset. A sweep against the packed triangles cleared the 0.80 m midship path, the 0.52 m aft and washroom paths, the washroom door through 65°, and all three cargo withdrawal envelopes. The serving ledge moved 420 mm forward during that check, leaving 71 mm beyond the required route radius at its closest approach. All 37 GLB variants passed glTF validation with zero errors. The validator reports renderer-generated tangent space for 34 material primitives across the two tiers.

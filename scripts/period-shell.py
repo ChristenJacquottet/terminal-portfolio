@@ -265,6 +265,8 @@ def build(b, radio_fit=False, compact=False, forward=False):
     for x,w,h,mat in [(1.08,.32,.31,'blue'),(1.75,.66,.44,'wood')]:
         if shift_galley:
             continue
+        if forward:
+            b.category('galley-folded')
         b.box('Folded fitting',(x,.72,-.426),(w,h,.052),mat,.012)
         b.rod('Hinge pin',(x-w*.44,.72-h/2,-.402),(x+w*.44,.72-h/2,-.402),.012,'steel')
         b.box('Spring turn button',(x,.72+h/2,-.390),(.029,.062,.016),'brass',.003)

@@ -68,6 +68,7 @@ def power(b):
             rod('Cleat bolt',(x-.013,.343,flange-.009),(x-.013,.343,flange+.013),.008,'oxide',6)
     box('Ply battery deck',(3.911,.362,-.066),(.397,.030,1.232),'wood',.005)
     box('Front angle iron',(3.708,.369,-.066),(.010,.046,1.234),'steel',.002)
+    b.category('core-proxy-batteries')
     cells=[(-.494,.286,'cobalt case','B-01'),(-.17,.303,'surplus',''),(.153,.278,'trim','SPARE')]
     for i,(z,w,finish,label) in enumerate(cells):
         x=3.905
@@ -89,6 +90,7 @@ def power(b):
             tape(b,x-.144,.556,z+.069,.084,label,.019)
         else:
             box('Field patch on cracked casing',(x-.144,.581,z-.087),(.004,.031,.070),'foil',.002,(.21,0,0))
+    b.category('core-power')
     box('Insulated cable trunk',(4.079,.605,-.055),(.026,.045,1.165),'trim',.004)
     box('Inverter mounting cleat',(4.054,.784,.415),(.137,.067,.237),'steel',.003)
     box('Blue inverter case',(3.944,.790,.412),(.206,.411,.238),'cobalt case',.011)
@@ -196,9 +198,11 @@ def dry_slot(b):
     rod('New drop strap',(3.89,1.69,.202),(3.89,1.844,.202),.008,'steel')
     # One pair of lined mitts dries cuff-up on salvaged spring clips.
     for i,z in enumerate((.328,.441)):
+        b.category('core-dry')
         x=3.872-i*.023
         line(b,'Glove loop',[(3.89,1.699,z),(3.87,1.67,z),(x,1.607,z+.007)],.005,'webbing')
         box('Spring clip',(x,1.600,z+.006),(.020,.036,.013),'brass',.003)
+        b.category('core-proxy-gloves')
         b.ellipsoid('Work mitten',(x,1.476,z),(.057,.176,.092),'wool')
         b.ellipsoid('Mitten thumb',(x-.012,1.495,z-.043),(.042,.075,.040),'wool')
         rod('Canvas cuff',(x,1.54,z),(x,1.592,z),.035,'webbing',12)
