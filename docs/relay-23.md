@@ -8,6 +8,14 @@ The Apple II is the radio operator’s terminal aboard a recommissioned Kharkivc
 
 To see the expedition vehicle the crew inherited, choose **Expedition cutaway** from the exterior orbit. Choose **Forward port door** and switch **Vehicle state** to see how removing the two cab berths changes the space behind the driver. [Period reconstruction and comparison plates](visual-history.md#expedition-interior-before-the-refit)
 
+### Working on one room
+
+Open the expedition fit, choose a room, and look straight at the part you want changed. **Mark a spot** places a pin on the visible surface. **Copy view link** records the pin, camera, vehicle state and partition height. Paste that link into the conversation with what you want to do there and what evidence of the former fitting should survive. A screenshot works too.
+
+For example, from the radio room: “Try my whole Apple II desk against this partition. Keep the hatch clear. If the desktop needs another handspan, show me how much wall has to come out and leave the old framing visible.” Use the existing desk assembly at its real size for the trial. Compare the proposed fit and the expedition fit from the shared viewpoint before carrying the change into the playable cabin.
+
+The dated archive in the [case study](../expedition.html) points to the approved historical reconstruction. Its portable model contains the fitted geometry, textures and exterior credit. Rebuild the downloadable copy with `node scripts/archive-expedition.mjs` after installing the npm dependencies.
+
 ## What happened to the world
 
 Relay Six lost a meter. A dispatch system inferred that everyone had left, reassigned its fuel, and made that decision look increasingly reasonable with every subsequent week of missing data. The people aboard No. 23 can still use that system to draft a crossing. Someone walks the flags before the driver trusts the route. Someone has to hear a voice before the operator closes an entry.

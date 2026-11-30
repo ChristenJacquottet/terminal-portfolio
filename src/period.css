@@ -14,3 +14,11 @@ button,select,summary{cursor:pointer}#gestures{font-size:12px;align-self:end;mar
 .caption{display:flex;align-items:baseline;gap:28px;justify-content:space-between;font:16px/1.45 Georgia,serif}.caption>p{max-width:68ch;margin:14px 0}
 details{font:12px/1.55 Consolas,monospace;max-width:55ch;margin:12px 0}summary{color:#354f47}
 @media(max-width:650px){header{padding-block:12px}header a{max-width:10ch;text-align:right}main{height:55svh;min-height:310px}.controls{gap:9px;align-items:end}.controls label{flex:1;min-width:130px}.controls select{width:100%}#gestures{margin:0;align-self:center;font-size:11px}.caption{display:block}.caption>p{margin-bottom:6px}}
+header nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 20px}
+#spot-marker{position:absolute;width:18px;height:18px;border:3px solid white;outline:2px solid #9d3823;background:#ad422a99;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+canvas.marking{cursor:crosshair}
+#mark-spot[aria-pressed=true]{background:#354f47;color:white}
+.share-result{padding-inline:clamp(16px,4vw,70px);font:13px/1.5 Consolas,monospace}
+.share-result:has(#spot-status:not(:empty)){padding-top:10px}
+#manual-share{margin-top:.5em;max-width:64ch}
+#share-url{font:inherit;padding:6px}

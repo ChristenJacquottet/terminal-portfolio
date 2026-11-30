@@ -13,6 +13,8 @@ $ exit
 
 [See the desk become a polar radio cabin in the visual development log.](docs/visual-history.md)
 
+The standalone case study is served at `/expedition.html`. It covers the real Antarctic vehicle and the reconstruction, opens the interactive cutaway, and offers a fitted interior and exterior for Blender. [Case study source](expedition.html) · [Approved expedition revision](https://github.com/ChristenJacquottet/terminal-portfolio/tree/4cac46b8d3fb740bd7f2234cddbe25996a7872c0)
+
 ## Run it
 
 ```bash

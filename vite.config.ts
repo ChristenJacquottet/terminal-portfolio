@@ -46,6 +46,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     rollupOptions: { input: { terminal: fileURLToPath(new URL('./index.html', import.meta.url)),
-      period: fileURLToPath(new URL('./period.html', import.meta.url)) } },
+      period: fileURLToPath(new URL('./period.html', import.meta.url)),
+      expedition: fileURLToPath(new URL('./expedition.html', import.meta.url)) } },
   },
 });

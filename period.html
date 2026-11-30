@@ -8,10 +8,11 @@
 </head>
 <body>
   <header><div><h1>Kharkovchanka</h1><p>First-generation expedition interior</p></div>
-    <a href="./">Return to the terminal</a></header>
+    <nav aria-label="Related pages"><a href="./expedition.html">History &amp; model downloads</a><a href="./">Return to the terminal</a></nav></header>
   <main id="plate" aria-label="Interactive model of the expedition vehicle">
     <canvas tabindex="0" aria-label="Vehicle view. Use arrow keys to orbit or look around."></canvas>
     <div class="plate-mark"><span id="view-number"></span><strong id="view-title"></strong></div>
+    <span id="spot-marker" aria-hidden="true" hidden></span>
     <p role="status" id="load-status">Loading the expedition vehicle…</p>
   </main>
   <section class="controls" aria-label="Model controls">
@@ -19,8 +20,11 @@
     <label>Vehicle state<select id="state"><option value="expedition">Expedition fit</option><option value="stripped">Cab berths removed</option></select></label>
     <label id="walls-control">Partitions<select id="walls"><option value="full">Full height</option><option value="cut">Section at 1.29 m</option></select></label>
     <button id="reset" type="button">Reset view</button>
+    <button id="mark-spot" type="button" aria-pressed="false" disabled>Mark a spot</button>
+    <button id="share-view" type="button" disabled>Copy view link</button>
     <span id="gestures"></span>
   </section>
+  <div class="share-result"><span id="spot-status" role="status"></span><label id="manual-share" hidden>View link<input readonly type="url" id="share-url"></label></div>
   <section class="caption"><p id="caption"></p><details><summary>Sources and scale</summary>
     <p>The 1963 plan gives the room order. The two cutaways and the side section guide furniture placement and heights. The Engage side elevation shows five circular windows on the visible flank. This interior follows the four openings in Snupp’s hull, scaled to 8.50 m over the tracks. Joinery, upholstery, colours and equipment details are interpretations. The first refit removes the two forward berths and exposes their mounting sockets.</p>
     <p><a href="https://btvt.info/5library/vbtt_1963_03_antarktida.files/image006.jpg">1963 expedition plan</a> · <a href="https://www.artstation.com/artwork/ZG31KG">Engage Studios gallery</a> · <a href="https://cdna.artstation.com/p/assets/images/images/030/711/260/large/engage-studios-6m2yowbklby.jpg?1601414938">Forward cutaway</a> · <a href="https://cdna.artstation.com/p/assets/images/images/030/711/264/large/engage-studios-6buw0dyprs8.jpg?1601414943">Reverse cutaway</a> · <a href="https://cdnb.artstation.com/p/assets/images/images/030/711/835/large/engage-studios-3ins-2.jpg?1601416456">Side section</a> · <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3">Exterior by Snupp</a> · <a href="/models/kharkovchanka.LICENSE.txt">CC BY 4.0 credit</a></p>

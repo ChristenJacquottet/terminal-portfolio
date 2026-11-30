@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hull } from './hull-layout';
+import { installSpotSharing, readCoordinates } from './period-share';
 
 type XYZ = [number, number, number];
 type Plate = { title: string; eye: XYZ; at: XYZ; caption: string; kind?: 'eye' | 'outside' | 'plan' | 'side' };
@@ -95,7 +96,7 @@ let panorama:T.Texture|undefined;
 function requestDraw(){
   if(scheduled)return;
   scheduled=true;
-  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);});
+  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);sharing.project();});
 }
 function clipping(){
   if(!inside||!outside)return;
@@ -168,11 +169,31 @@ function syncLink(){
   if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
   history.replaceState(null,'',url);
 }
+const sharing=installSpotSharing(canvas,hull.deck,()=>active.kind==='eye'?eye:ortho,()=>[inside,outside],
+  ()=>active.kind==='eye'?[eye.rotation.x,eye.rotation.y]:
+    [...ortho.position.toArray(),...controls.target.toArray(),ortho.zoom]);
+function forgetSharedView(){
+  sharing.clear();
+  const url=new URL(location.href);url.searchParams.delete('pose');url.searchParams.delete('pin');
+  history.replaceState(null,'',url);
+}
+function restoreSharedView(){
+  const pose=readCoordinates(params.get('pose'),active.kind==='eye'?2:7);
+  if(pose && active.kind==='eye'){
+    eye.rotation.set(T.MathUtils.clamp(pose[0],-1.45,1.45),pose[1],0,'YXZ');
+  } else if(pose && pose[6]>=controls.minZoom && pose[6]<=controls.maxZoom){
+    const position=new T.Vector3().fromArray(pose), target=new T.Vector3().fromArray(pose,3);
+    if(position.distanceToSquared(target)>.001){
+      ortho.position.copy(position);controls.target.copy(target);ortho.zoom=pose[6];
+      ortho.updateProjectionMatrix();controls.update();
+    }
+  }
+  sharing.restore(params.get('pin'));requestDraw();
+}
 controls.addEventListener('change',()=>{clipping();requestDraw();});
-select.addEventListener('change',choose);
-state.addEventListener('change',()=>{clipping();syncLink();requestDraw();});
-walls.addEventListener('change',()=>{clipping();syncLink();requestDraw();});
-document.querySelector('#reset')!.addEventListener('click',choose);
+select.addEventListener('change',()=>{forgetSharedView();choose();});
+for(const control of [state,walls])control.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
+document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});
 let pointer:number|undefined,previousX=0,previousY=0;
 function look(dx:number,dy:number){
   eye.rotation.y-=dx*.0045;eye.rotation.x=T.MathUtils.clamp(eye.rotation.x-dy*.0045,-1.45,1.45);
@@ -257,7 +278,9 @@ async function load(){
     }
     o.material=mat;o.castShadow=true;o.receiveShadow=true;
   });
-  scene.add(outside,inside);ready=true;status.hidden=true;choose();requestDraw();
+  scene.add(outside,inside);ready=true;status.hidden=true;choose();
+  if(select.value===(params.get('view')??'starboard'))restoreSharedView();
+  sharing.enable();requestDraw();
 }
 load().catch(error=>{status.hidden=false;status.textContent='The vehicle could not load. Reload to try again.';console.error(error);});
 canvas.addEventListener('webglcontextrestored',()=>{if(ready){renderer.shadowMap.needsUpdate=true;requestDraw();}});
