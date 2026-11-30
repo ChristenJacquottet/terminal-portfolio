@@ -3,12 +3,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // The mask uses measured hull coordinates. Applying it to the underlying deck
 // material lets the salt cross the rib tops and the grooves without floating.
-export function trackedDeck(base:T.MeshStandardMaterial, mask:T.Texture) {
+export function trackedDeck(base:T.MeshStandardMaterial, mask:T.Texture, origin=new T.Vector3(0,2.04,0)) {
   const mat=base.clone();
   mat.onBeforeCompile=shader=>{
     shader.uniforms.trackMask={value:mask};
-    shader.vertexShader='varying vec2 vDeckXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\nvDeckXZ=(modelMatrix*vec4(transformed,1.)).xz;');
+    shader.uniforms.fieldOrigin={value:origin};
+    shader.vertexShader='uniform vec3 fieldOrigin; varying vec2 vDeckXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nvDeckXZ=(modelMatrix*vec4(transformed,1.)).xz-fieldOrigin.xz;');
     shader.fragmentShader='uniform sampler2D trackMask; varying vec2 vDeckXZ;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec3 traffic=texture2D(trackMask,(vDeckXZ+vec2(4.,1.92))/vec2(8.15,3.84)).rgb;

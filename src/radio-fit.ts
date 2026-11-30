@@ -6,17 +6,7 @@ import { addProps } from './props';
 import { featuredDisks, loadModel, mergeStaticLeaves } from './desk';
 import { forwardKeepsakes } from './forward-keepsakes';
 
-const rackItems = new Set('rack crt switch nas c64 patchleads server thinkpad macbook picluster drawers spool soldering ups drives powerstrip'.split(' '));
-
-function physicalBounds(root:Object3D) {
-  const box=new Box3();
-  root.updateWorldMatrix(true,true);
-  root.traverseVisible(o=>{
-    if (!(o instanceof Mesh) || o.geometry.type==='PlaneGeometry' && o.material.transparent) return;
-    box.expandByObject(o,true);
-  });
-  return box;
-}
+import { physicalBounds, rackNames } from './forward-desk-layout';
 
 export async function workstation(loader: GLTFLoader, redraw: () => void) {
   const computer = await loadModel(()=>{});
@@ -60,7 +50,7 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   // complete loaded assembly about its own centre, preserving every shelf height.
   const rack=new Group();
   rack.name='Loaded rack';
-  for(const name of rackItems) {
+  for(const name of rackNames) {
     const item=props.get(name);
     if(item) rack.add(item);
   }

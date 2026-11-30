@@ -714,6 +714,11 @@ export async function createDesk(opts: {
   });
   // The home-lab corner, past the right end of the desk, sits in the wall's shadow from the low
   // left sun; place a soft room fill out in front of the angled rack so every shelf and tool reads.
+  // Start the small wall finish alongside the bench. Cold exit can reveal
+  // the base swatch immediately if the PBR triplet is still in transit.
+  const linerFinish=import('./period-weathering')
+    .then(({finishRadioLiner})=>finishRadioLiner(assets.liner,room.deck.position))
+    .catch(error=>console.warn("Radio liner finish unavailable",error));
   const labLight = new PointLight("#ffd19c", 1.65, 4.2, 1.45);
   labLight.position.set(room.desk.maxX + 0.36, 0.62, room.wallZ + 1.05);
   scene.add(labLight);
@@ -737,6 +742,7 @@ export async function createDesk(opts: {
   /** Dusk (the default: warm, everything reads) or the middle of the night (the window toggles it). */
   let time: Time = "dusk";
   let darken: (() => void) | null = null;
+  let registerBlackoutFittings: ((root: Object3D) => void) | null = null;
   let restoreStrip: (() => void) | null = null;
   let timeK = 0; // 0 dusk … 1 night, where the light is right now
   let screenGlow: PointLight | null = null; // made below, with the screen
@@ -864,7 +870,10 @@ export async function createDesk(opts: {
   const worldH = SCREEN_H * scale;
 
   // A near plane of 5 cm (the close-up is ~30 cm away) keeps depth precision for the flat props.
-  const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request, () => !darken);
+  const quarters = cabinStations(room.deck, assets.liner, assets.tiles, () => {
+    registerBlackoutFittings?.(room.deck);
+    request();
+  });
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
@@ -889,12 +898,13 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
+  const deskFov = () => camera.aspect < 1 ? 67 : 54;
   const stationFov = () => camera.aspect < 1 ? 72 : 61;
   const resize = () => {
     vw = window.innerWidth;
     vh = window.innerHeight;
     camera.aspect = vw / vh;
-    if ((station || walking) && !transitioning) camera.fov = stationFov();
+    if (!transitioning && !seated && !monitorFocused) camera.fov = station || walking ? stationFov() : framedNow ? FOV : deskFov();
     camera.updateProjectionMatrix();
     renderer.setSize(vw, vh);
     css.setSize(vw, vh);
@@ -964,13 +974,12 @@ export async function createDesk(opts: {
     const at = savedView ? new Vector3(...(savedView.target as [number, number, number])) : target.clone();
     // Leave some of the radio bench visible alongside the Apple II in portrait.
     if (camera.aspect < 1) at.x = bounds.getCenter(new Vector3()).x - 0.09;
-    let distance = wideDistance() * (savedView?.k ?? 1);
-    if (camera.aspect < 1 && dir.z > 0) {
-      // A narrow screen can otherwise put the operator behind the opposite wall.
-      // Keep the chair on the aisle side of the galley, with room to lean back.
-      distance = Math.min(distance, (room.wallZ + 2.12 - at.z) / dir.z);
-    }
-    return { position: at.clone().addScaledVector(dir, distance), target: at };
+    // Stop on the radio side of the surviving cab frame. Widen the lens
+    // during the exit glide so the oak surface fits from inside the passage.
+    const distance = Math.min(wideDistance() * (savedView?.k ?? 1), (room.deck.position.z - .24 - at.z) / dir.z);
+    const eye = at.clone().addScaledVector(dir, distance);
+    eye.y = room.floorY + 1.36;
+    return { position: eye, target: at };
   };
 
   // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
@@ -1315,7 +1324,7 @@ export async function createDesk(opts: {
     station = null;
     setMonitorFocus(false);
     setTransitioning(true);
-    await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, FOV, true);
+    await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, deskFov, true);
     sitAt(widePose());
     Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
     updateLook(true);
@@ -1710,7 +1719,7 @@ export async function createDesk(opts: {
       void (monitorFocused ? api.sitDown() : focusMonitor());
     } else if (target) {
       touch.click(target);
-      if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
+      if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "routeChart" && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
         if (touch.hover(target, e)) request(); // the bubble sits over the prop itself
         touchChipTimer = window.setTimeout(() => {
           touchChipTimer = 0;
@@ -1863,7 +1872,7 @@ export async function createDesk(opts: {
       opts.sound?.loop("room", true);
       opts.sound?.loop("hum", true);
       opts.sound?.setInside(0);
-      await fly(widePose, 1050, 1, easeOut);
+      await fly(widePose, 1050, 1, easeOut, deskFov);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
       else {
         sitAt(widePose());
@@ -1927,25 +1936,31 @@ export async function createDesk(opts: {
     const lights: { light: { intensity: number }; was: number; off: number }[] = [];
     const emissives = new Map<MeshStandardMaterial, number>();
     const hidden: Object3D[] = [];
-    scene.traverse((o) => {
+    const seen = new WeakSet<Object3D>();
+    registerBlackoutFittings = (root) => root.traverse((o) => {
       const l = o as unknown as { isLight?: boolean; intensity: number };
-      if (l.isLight && !kept.has(o)) lights.push({
+      if (l.isLight && !kept.has(o) && !seen.has(o)) lights.push({
         light: l, was: l.intensity, off: standby ? o.userData.standbyIntensity ?? 0 : 0,
       });
       const mesh = o as Mesh;
-      if (!mesh.isMesh || kept.has(o)) return;
+      if (!mesh.isMesh || kept.has(o)) {
+        seen.add(o);
+        return;
+      }
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         const std = m as MeshStandardMaterial;
-        if (std.isMeshStandardMaterial && (std.emissiveMap || std.emissive.getHex() !== 0)) {
+        if (std.isMeshStandardMaterial && !emissives.has(std) && (std.emissiveMap || std.emissive.getHex() !== 0)) {
           emissives.set(std, std.emissiveIntensity);
         }
       }
       // LEDs and the like: additive, unlit, not tone mapped
       const basic = mesh.material as MeshBasicMaterial;
-      if (basic.isMeshBasicMaterial && basic.transparent && !basic.toneMapped && mesh.visible) {
+      if (!seen.has(o) && basic.isMeshBasicMaterial && basic.transparent && !basic.toneMapped && mesh.visible) {
         hidden.push(mesh);
       }
+      seen.add(o);
     });
+    registerBlackoutFittings(scene);
     darken = () => {
       for (const l of lights) l.light.intensity = l.off;
       for (const material of emissives.keys()) material.emissiveIntensity = standby ? material.userData.standbyIntensity ?? 0 : 0;
@@ -1961,6 +1976,7 @@ export async function createDesk(opts: {
     relight();
     return () => {
       darken = null;
+      registerBlackoutFittings = null;
       for (const l of lights) l.light.intensity = l.was;
       for (const [material, intensity] of emissives) material.emissiveIntensity = intensity;
       for (const h of hidden) h.visible = true;
@@ -2057,6 +2073,7 @@ export async function createDesk(opts: {
       await uploadTextures(maps, false);
     }
   };
+  void linerFinish.then(relight);
   const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), (f) => opts.onProgress(0.18 + f * 0.37, f >= 1 ? "assembling props" : "loading props")) : Promise.resolve();
   let fittingsJob: Promise<void> | undefined;
   function loadFittings() {
@@ -2124,6 +2141,7 @@ export async function createDesk(opts: {
       lamp.intensity = 14;
       relight();
     }
+    if (baking) await linerFinish;
     // Let any cached TextureLoader callbacks (world-map.webp) attach their maps before final shader compile.
     await new Promise((r) => setTimeout(r, 0));
     // Anisotropic filtering on everything seen at a grazing angle (the mat, the desk, the map, labels):
@@ -2135,6 +2153,8 @@ export async function createDesk(opts: {
     await renderer.compileAsync(scene, camera);
     opts.onProgress(0.83, "uploading textures");
     const firstView = camera.clone();
+    firstView.fov = deskFov();
+    firstView.updateProjectionMatrix();
     const wide = widePose();
     firstView.position.copy(wide.position);
     firstView.lookAt(wide.target);

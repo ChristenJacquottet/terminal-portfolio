@@ -181,7 +181,7 @@ const caption: Feature = {
       if (focus && !desk.framed()) focus = null;
       const object = focus ? scene.getObjectByName(focus) : desk.lookingAt();
       const text = object ? captionOf(desk, object) : null;
-      last = text ?? (desk.time() === "night" ? "Relay 23 · night watch" : "Relay 23 · polar dusk");
+      last = text ?? (desk.time() === "night" ? "Radio cabin · night watch" : "Radio cabin · winter dusk");
       desk.caption(last);
     }
     // A light timer, not a render loop: it only reads the camera (one ray when the view has moved).

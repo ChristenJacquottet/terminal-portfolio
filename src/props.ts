@@ -1,3 +1,4 @@
+import {fitLiveDesk} from './forward-desk-layout';
 // Things on the desk and the wall. Loaded after the computer so `exit` never waits on them.
 // The bench and fittings packs use named glTF scenes: Poly Haven (CC0) and Sketchfab (CC BY, see credit.ts). The rest is made here in code.
 //
@@ -967,11 +968,14 @@ export async function addProps(
   put("floppies", place(diskBox(disks), min.x - 0.14, max.z - 0.02, { width: Math.max(0.152, 0.06 + disks.length * 0.016), rotY: 0.25 }));
   put("notebook", place(notebook(), min.x + 0.02, max.z + 0.17, { width: 0.31, rotY: 0.12 }));
   put("card", place(card(), max.x + 0.42, max.z - 0.14, { width: 0.11, rotY: -0.55 }));
-  // The racquet leans against the wall on the floor by the desk; the ball stays on the desk.
+  // Hang the racquet from the two pegs on the surviving galley partition.
   if ("windowFrame" in room) {
     const bat = racquet();
-    bat.rotation.x = -1.2;
-    put("racquet", place(bat, room.desk.maxX + 0.14, wall + 0.1, { height: 0.66, rotY: -0.35, y: floor, shadow: true }));
+    bat.rotation.x = Math.PI / 2;
+    const holder = put("racquet", hang(bat, 0, 0, 0, 0.66));
+    holder.rotation.set(0, -Math.PI / 2, 0);
+    holder.scale.setScalar(1);
+    holder.position.copy(room.deck.position).add(new Vector3(.266, 1.26, -.99));
   }
   put("ball", place(tennisBall(), room.desk.maxX - 0.3, back + 0.12, { height: 0.067 }));
   // The cutting mat under the computer, and the big world map behind it, like the one in my room.
@@ -1249,6 +1253,7 @@ export async function addProps(
       }
     }
   }
+  if ('deck' in room)fitLiveDesk(props,room,false);
   await prepare(arrivals);
   for (const o of [...arrivals.children]) scene.add(o);
   // The lamp switches on once it's on the desk, at its bulb (desk.ts keeps it off until then).
@@ -1329,6 +1334,7 @@ export async function addProps(
     }
     add("kiev", (o) => onShelf(o, 0.21, { width: 0.13, rotY: -0.4 }));
     add("monstera", (o) => place(o, room.desk.minX - 0.3, wall + 0.35, { height: 0.95, y: floor, shadow: true }));
+    fitLiveDesk(props,room,true);
     await prepare(batch);
     scene.add(...[...batch.children]);
     onChange();

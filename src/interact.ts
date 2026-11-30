@@ -817,6 +817,10 @@ export function createInteractions(o: {
         leave();
         if (!stay) void o.openExterior(object);
         return;
+      case "routeChart":
+        leave();
+        if (!stay) void o.desk()?.frame(object,{dir:new Vector3(-.18,1,.12).normalize(),fill:.84*Math.min(1,camera.aspect),ms:480});
+        return;
       case "cabinPlate":
         leave();
         if (!stay) void o.desk()?.frame(object, { dir: object.getWorldDirection(new Vector3()), fill: .84 * Math.min(1, camera.aspect), ms: 480 });

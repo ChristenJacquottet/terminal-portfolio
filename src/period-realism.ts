@@ -10,15 +10,17 @@ const recipes:Record<string,Finish>={
 };
 const tileNames=['color','normal','response'] as const;
 
-export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>void) {
+export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>void, origin=new T.Vector3(0,2.04,0)) {
   const mobile=matchMedia('(max-width:650px), (pointer:coarse)').matches;
   const directory='/textures/realism/';
   const loader=new T.TextureLoader(),group=new T.Group();
   group.name='Workshop refit surface marks'; group.visible=false;overlay.add(group);
   const targets:{mesh:T.Mesh,finish:Finish,applied?:T.MeshStandardMaterial,original?:T.MeshStandardMaterial}[]=[];
-  for(const root of roots)root.traverse(o=>{
+  function register(root:T.Group){root.traverse(o=>{
     if(o instanceof T.Mesh && recipes[o.name])targets.push({mesh:o,finish:recipes[o.name]});
   });
+  }
+  roots.forEach(register);
   const tiles=new Map<string,T.Texture[]>();
   const failed=new Set<string>();
   const jobs=new Set<string>();
@@ -76,8 +78,9 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
   function seatWear(mat:T.MeshStandardMaterial,tex:T.Texture) {
     mat.onBeforeCompile=shader=>{
       shader.uniforms.detailAtlas={value:tex};
-      shader.vertexShader='varying vec3 vSeat;\n'+shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\nvSeat=(modelMatrix*vec4(transformed,1.)).xyz-vec3(0.,2.04,0.);');
+      shader.uniforms.fieldOrigin={value:origin};
+      shader.vertexShader='uniform vec3 fieldOrigin; varying vec3 vSeat;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nvSeat=(modelMatrix*vec4(transformed,1.)).xyz-fieldOrigin;');
       shader.fragmentShader='uniform sampler2D detailAtlas; varying vec3 vSeat;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         bool cab=vSeat.x<0.;
         float seat=cab ? (vSeat.z>0.?1.42:-1.43) : (.52+clamp(floor((vSeat.z-.25)/.545),0.,2.)*.545);
@@ -97,8 +100,9 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
   // A torn corner exposes the flutes beneath the printed liner of each carton.
   function exposedFlutes(mat:T.MeshStandardMaterial){
     mat.onBeforeCompile=shader=>{
-      shader.vertexShader='varying vec3 vCarton;\n'+shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\nvCarton=(modelMatrix*vec4(transformed,1.)).xyz-vec3(0.,2.04,0.);');
+      shader.uniforms.fieldOrigin={value:origin};
+      shader.vertexShader='uniform vec3 fieldOrigin; varying vec3 vCarton;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nvCarton=(modelMatrix*vec4(transformed,1.)).xyz-fieldOrigin;');
       shader.fragmentShader='varying vec3 vCarton;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         float item=clamp(floor((vCarton.z-.300)/.356),0.,3.);
         float tier=step(.66,vCarton.y);
@@ -129,7 +133,7 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
     for(const t of targets)if(t.applied && t.mesh.material===t.applied)t.mesh.material=t.original!;
     group.visible=false;
   }
-  return {restore,update(enabled:boolean,eye:T.Vector3,interior:boolean,starboardOpen:boolean){
+  return {register,restore,update(enabled:boolean,eye:T.Vector3,interior:boolean,starboardOpen:boolean){
     if(!enabled){
       restore();
       for(const key of failed)jobs.delete(key);

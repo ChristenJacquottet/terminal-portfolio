@@ -547,3 +547,45 @@ The galley rack moved 175 mm toward the entrance. Its nearest bracket clears the
 Measured on the tailnet production preview with fresh Chromium contexts at 1280 × 850 and 390 × 844 with touch emulation. Each pair uses the same camera position, orientation and viewport. Transfer includes page resources through settled streaming. Texture storage estimates RGBA8 allocations and mipmaps. The bench tier carries scanned surfaces on the hand tools and the toolbox. The shelf and lamp are local geometry and the light casts no shadow. The boarding rail camera also benefits from skipping the opaque desk assembly behind its partition. Hardware frame rates on the owner’s laptop and phone remain unmeasured.
 
 Blocked-download tests retained the earlier tools and cookware, then restored the new ones on retry. Switching finishes returned the original rack to its measured location. Sweeps against the assembled meshes covered the 0.80 m midship and 0.52 m aft paths, the washroom doorway and its 65° swing, and all three cargo withdrawal envelopes. The terminal-to-desk and playable garden smoke tests requested no refit assets.
+
+## The solo conversion becomes playable
+
+Typing `exit` brings the original live Apple II, oak desk and rack into the forward radio room. Across the aisle, the old six-berth floor plates lead to the grow rack and electronics bench. The new station menu also reaches the route table, galley, cot, wheelhouse, utility locker, washroom and aft boarding wheel. The starboard porthole changes the watch. The gooseneck, mess clamp and grow strips light their own work surfaces.
+
+![Desktop comparison of the playable opening desk, repair bench and galley](progression/32-playable-cabin.jpg)
+
+![Portrait touch comparison of the opening desk, port workshop and aft wheel](progression/32-playable-touch.jpg)
+
+![The electronics bench at dusk and night, with the utility locker and washroom below](progression/32-practical-light.jpg)
+
+### Walking and interactions
+
+Matched by station and viewport against commit `1540efe`. The earlier cabin had a different floor plan. The dusk and night bench captures use the same camera pose. Chromium ran the production builds at 1152 × 720 and 390 × 844 with touch emulation. The phone checks used touch events for walking, turning and picking.
+
+- In the playable scene, the terminal accepted typed commands after a return to the Apple II. A project floppy opened its portfolio entry. The Walkman accepted a tape, the lamp and mug responded, the rack opened for inspection and the strip stayed off until power was restored.
+- The DFW chart, RF note and dusk watch sheet responded to visible-object picking. Turning the boarding wheel opened the exterior, and returning restored the cabin pose within 0.000001 m.
+- Sweeps against assembled geometry cleared 0.80 m through the midship bay and 0.52 m along the aft route. A connectivity check on the 2.5 cm collision grid reached all eight shortcut positions. Moving the racquet onto its wall hooks cleared its rim from the midship route.
+- The historical case study opened the expedition cutaway, switched to the solo tool wall, and returned to expedition fit. This pass reuses the credited case-study models and materials.
+
+### Cost of the playable refit
+
+Each cell shows the earlier cabin and then the solo conversion. Transfer is cumulative encoded response-body size through that stop on one continuous walk. Draw calls and triangles are for a settled frame. Texture memory counts measured WebGL storage allocations, including mipmaps and cube faces. It excludes geometry, driver overhead and uninstrumented formats.
+
+| View | Transfer (MiB) | Draw calls | Triangles | Texture memory (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop · Opening desk | 5.71 → 6.33 | 387 → 405 | 316,961 → 346,513 | 320.2 → 322.8 |
+| Desktop · Port workshop | 6.94 → 9.36 | 59 → 111 | 85,029 → 139,975 | 336.5 → 397.9 |
+| Desktop · Galley | 7.10 → 9.85 | 44 → 48 | 63,409 → 66,160 | 344.0 → 417.8 |
+| Desktop · Boarding wheel | 7.10 → 10.35 | 33 → 49 | 44,406 → 52,295 | 351.4 → 374.7 |
+| Desktop · Cot | 7.10 → 11.65 | 50 → 116 | 84,098 → 146,430 | 351.4 → 391.9 |
+| Phone · Opening desk | 5.05 → 5.63 | 76 → 93 | 84,900 → 105,623 | 157.9 → 168.9 |
+| Phone · Port workshop | 5.81 → 7.49 | 46 → 88 | 78,569 → 127,135 | 165.0 → 186.2 |
+| Phone · Galley | 5.96 → 8.00 | 43 → 36 | 66,137 → 44,089 | 176.1 → 187.4 |
+| Phone · Boarding wheel | 5.96 → 8.58 | 29 → 39 | 34,114 → 40,841 | 179.6 → 183.4 |
+| Phone · Cot | 5.96 → 9.07 | 40 → 66 | 71,741 → 87,622 | 184.2 → 183.8 |
+
+The terminal and desk retain their separate loading paths. The 0.57 MiB cabin shell supplies the desk backdrop. Eight room files and their detailed fittings stream during exploration. At the workshop, the added cost is the two-tier grow rack, open chassis, vise, optics, tools and their surface maps. After visiting all eight stations, cumulative transfer was 12.95 MiB on desktop and 9.38 MiB in portrait. Distant salvage fittings release private GPU textures while keeping decoded data for the return trip.
+
+With the standard exit animation enabled, three fresh browser contexts per build and viewport timed Enter on `exit` to the Walk control on the same local host. The desktop median changed from 3.06 to 2.74 s and the portrait median from 2.58 to 2.52 s. The first desktop run took 5.10 and 4.63 s respectively. Runs shared a browser process and GPU shader cache. Network and frame rates on a physical phone or the owner's laptop remain unmeasured.
+
+To regenerate the streamed rooms and walk grid from the approved models, run `node scripts/pack-playable-cabin.mjs` from the repository root, then `npm run build`. The Dallas skyline and field-log copy belong to the following passes.

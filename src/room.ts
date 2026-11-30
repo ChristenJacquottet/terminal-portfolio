@@ -6,12 +6,14 @@ import {
   TextureLoader, Vector3, type BufferGeometry, type Scene, type Texture,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { buildCabin } from "./cabin";
+import { cabinSwatches, applySurfaces } from "./expedition-surfaces";
+import { buildCabin, cabinLoader } from "./cabin";
 
-export type RoomAssets = { polarView: Texture | null; surfaceAtlas: Texture | null };
+export type RoomAssets = { liner:Group; polarView: Texture | null; tiles: Record<string,Texture> };
 
 /** What the props need to know about the room. Desk top is y = 0; the wall faces +z. */
 export type Room = {
+  deck: Group;
   windowCenter: Vector3;
   wallZ: number;
   floorY: number;
@@ -51,7 +53,8 @@ export const ROOM_TEXTURES = [
 export async function loadRoom(): Promise<RoomAssets> {
   Cache.enabled = true;
   const images = new ImageLoader();
-  const [polarView, surfaceAtlas] = await Promise.all([
+  const [liner, polarView, surfaceAtlas] = await Promise.all([
+    cabinLoader.loadAsync('/models/playable/liner.glb').then(g=>g.scene),
     new TextureLoader().loadAsync(ROOM_TEXTURES[0]).catch(() => null),
     new TextureLoader().loadAsync(surface("cabin-surfaces")).catch(() => null),
     ...ROOM_TEXTURES.slice(1, -1).map(url => images.loadAsync(url).catch(() => null)),
@@ -61,7 +64,10 @@ export async function loadRoom(): Promise<RoomAssets> {
     surfaceAtlas.colorSpace = SRGBColorSpace;
     surfaceAtlas.anisotropy = 4;
   }
-  return { polarView, surfaceAtlas };
+  const tiles = surfaceAtlas?.image ? cabinSwatches(surfaceAtlas.image,4) : {};
+  surfaceAtlas?.dispose();
+  applySurfaces(liner,tiles);
+  return { liner, polarView, tiles };
 }
 
 const boxGeo = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
@@ -130,7 +136,7 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
   const floorY = deskBox.min.y;
   const wallZ = deskBox.min.z - 0.03;
 
-  const cabin = buildCabin(scene, floorY, wallZ, assets.polarView, assets.surfaceAtlas);
+  const cabin = buildCabin(scene, floorY, wallZ, assets.polarView, assets.liner);
   const { x: cx, y: cy, radius } = cabin;
   const win = { x0: cx - radius, x1: cx + radius, y0: cy - radius, y1: cy + radius };
 
@@ -157,7 +163,9 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
   // The steel shell cuts the daylight to the shape of the portholes.
   scene.traverse((o) => {
     const mesh = o as Mesh;
-    if (!mesh.isMesh || mesh.userData.backdrop || (mesh.material as MeshStandardMaterial).transparent) return;
+    if (!mesh.isMesh || mesh.userData.backdrop) return;
+    const material = mesh.material as MeshStandardMaterial;
+    if (material.transparent || material.colorWrite === false) return;
     // The desk shadow cameras cover the operator station. The long deck extends past their edges.
     mesh.castShadow = !mesh.userData.deck;
     mesh.receiveShadow = !mesh.userData.deck;
@@ -165,6 +173,7 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
 
 
   return {
+    deck:cabin.deck,
     windowCenter: new Vector3(cx, cy, wallZ),
     wallZ,
     floorY,

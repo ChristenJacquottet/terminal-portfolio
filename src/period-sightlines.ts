@@ -1,7 +1,7 @@
 import { Box3, Camera, Frustum, Matrix4, Vector3 } from 'three';
 import { hull } from './hull-layout';
 
-type Envelope=[number,number,number,number,number,number];
+export type Envelope=[number,number,number,number,number,number];
 // Bounds of the shipped game meshes in finished-deck metres. The serving
 // ledge and kitchen are discrete pieces with open space between them.
 const extents:Record<string,Envelope[]>={
@@ -22,17 +22,17 @@ const extents:Record<string,Envelope[]>={
   'stove-marks':[[.39,.86,-1.77,1.21,.87,-1.46]],
   'wash-marks':[[2.9,.62,-1.92,4.04,2.06,-1.15]],
 };
-const frustum=new Frustum(), matrix=new Matrix4(), box=new Box3(),local=new Vector3();
+const frustum=new Frustum(), matrix=new Matrix4(), translation=new Matrix4(), box=new Box3(),local=new Vector3();
 // A full-height panel with a bounded span in the other horizontal axis.
 const panels:[0|2,number,number,number][]=[
   [0,-1.52,0,1.94],[0,2.38,.125,1.94],[0,2.38,-1.94,-.685],
   [2,.71,2.38,2.766],[2,.71,3.54,4.15],[2,-.82,2.38,2.855],[2,-.82,3.59,4.15],
 ];
-function behindPanel(e:Envelope,eye:Vector3) {
+export function behindPanel(e:Envelope,eye:Vector3) {
   return panels.some(([axis,wall,min,max])=>{
     const side=axis===0?2:0;
     const a=eye.getComponent(axis),b=eye.getComponent(side);
-    if((a-wall)*(e[axis]-wall)>=0 || (a-wall)*(e[axis+3]-wall)>=0)return false;
+    if(a===wall || (a-wall)*(e[axis]-wall)>0 || (a-wall)*(e[axis+3]-wall)>0)return false;
     for(const end of [e[axis],e[axis+3]]){
       const t=(wall-a)/(end-a);
       for(const s of [e[side],e[side+3]]){
@@ -43,16 +43,17 @@ function behindPanel(e:Envelope,eye:Vector3) {
     return true;
   });
 }
-export function setSightlineCamera(camera:Camera) {
+export function setSightlineCamera(camera:Camera,origin=new Vector3(0,hull.deck,0)) {
   camera.updateWorldMatrix(true,false);
-  frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  local.copy(camera.position);local.y-=hull.deck;
+  matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(translation.makeTranslation(origin.x,origin.y,origin.z));
+  frustum.setFromProjectionMatrix(matrix);
+  local.copy(camera.position).sub(origin);
 }
 export function inSight(key:string,interior:boolean){
   const candidates=extents[key];
   if(!candidates)return true;
   return candidates.some(e=>{
-    box.min.set(e[0],e[1]+hull.deck,e[2]);box.max.set(e[3],e[4]+hull.deck,e[5]);
+    box.min.set(e[0],e[1],e[2]);box.max.set(e[3],e[4],e[5]);
     return frustum.intersectsBox(box) && (!interior || !behindPanel(e,local));
   });
 }
