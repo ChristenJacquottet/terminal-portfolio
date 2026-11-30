@@ -201,12 +201,28 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 kit=Fittings()
 radio_fit='--radio-fit' in sys.argv
 compact='--compact-radio' in sys.argv
-if compact:
-    runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=True)
+forward='--forward-radio' in sys.argv
+if compact or forward:
+    runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
     for key in list(kit.batches):
         if key[0]!='partitions':
             del kit.batches[key]
-    runpy.run_path(str(ROOT/'scripts/compact-radio.py'))['build'](kit)
+    if forward:
+        kit.category('radio-shelf')
+        runpy.run_path(str(ROOT/'scripts/period-living.py'))['radio_shelf'](kit)
+        for x in (-1.321,-.44):
+            kit.box('Shelf fixing pad',(x,1.275,-1.91),(.046,.205,.027),'paint',.002)
+        # Splice plates bridge the two vertical door seals from inside. The
+        # original leaf, handle, glazing and exterior skin stay in the hull.
+        kit.category('sealed-door')
+        for x in (-1.985-.452,-1.985+.452):
+            for y in (.40,1.71):
+                kit.box('Compression strap',(x,y,-1.891),(.144,.038,.011),'trim',.003)
+                for dx in (-.051,.051):
+                    kit.box('Packing shim',(x+dx,y,-1.907),(.036,.033,.022),'paint',.002)
+                    kit.rod('Hex bolt',(x+dx,y,-1.887),(x+dx,y,-1.877),.011,'steel',6)
+    else:
+        runpy.run_path(str(ROOT/'scripts/compact-radio.py'))['build'](kit)
 elif radio_fit:
     for module in ['shell','service']:
         runpy.run_path(str(ROOT/'scripts'/f'period-{module}.py'))['build'](kit,radio_fit=True)
@@ -229,5 +245,7 @@ with TemporaryDirectory() as temp:
     bpy.ops.export_scene.gltf(filepath=str(raw),export_animations=False,export_yup=True,
                               export_vertex_color='MATERIAL',export_normals=True)
     run(['node',str(ROOT/'scripts/period-occlusion.mjs'),str(raw)],check=True)
+    target=next((name for enabled,name in [(forward,'forward-radio'),(compact,'compact-radio'),
+                (radio_fit,'radio-fit')] if enabled),'expedition-period')
     run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(raw),
-         str(ROOT/'public/models'/('compact-radio.glb' if compact else 'radio-fit.glb' if radio_fit else 'expedition-period.glb')),'--level','high'],check=True)
+         str(ROOT/'public/models'/f'{target}.glb'),'--level','high'],check=True)

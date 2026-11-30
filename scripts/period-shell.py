@@ -6,7 +6,8 @@ SIDE = 1.92
 PORTS = [-1.985, -.14, 1.585, 3.395]
 
 
-def build(b, radio_fit=False, compact=False):
+def build(b, radio_fit=False, compact=False, forward=False):
+    shift_galley=radio_fit and not (compact or forward)
     b.material('liner','#bac3a4',rough=.69)
     b.material('wainscot','#a48a69',rough=.69)
     b.material('linoleum','#85755a',rough=.77)
@@ -148,26 +149,45 @@ def build(b, radio_fit=False, compact=False):
         b.box('Threshold',((a[0]+c[0])/2,.028,(a[1]+c[1])/2),
               (hypot(dx,dz),.056,.074),'steel',.007,(0,-atan2(dz,dx),0))
     # Cab step (14) is immediately outside the radio room, at the navigator's back.
-    for z0,z1 in [(-SIDE,-.95),(-.17,SIDE)]:
-        panel((-1.52,z0),(-1.52,z1),0,H)
-    door((-1.52,-.95),(-1.52,-.17))
-    b.box('Cab step',(-1.385,.036,-.56),(.21,.072,.71),'threshold',.009)
+    if forward:
+        panel((-1.52,0),(-1.52,SIDE),0,H)
+        b.box('Filed jamb cap',(-1.52,1.04,-.030),(.059,2.08,.006),'steel',.002)
+        for z in (-1.84,-1.63,-.22,-.08):
+            b.box('Flush threshold witness',(-1.52,.006,z),(.045,.002,.085),'trim')
+            b.rod('Cut rivet',(-1.52,.007,z),(-1.52,.009,z),.006,'steel',8)
+        for z in (-1.86,-.06):
+            b.box('Cut top channel end',(-1.52,2.063,z),(.045,.032,.12),'trim',.002)
+        b.box('Liner cut edge',(-1.52,1.043,-1.912),(.039,2.071,.016),'trim',.002)
+    else:
+        for z0,z1 in [(-SIDE,-.95),(-.17,SIDE)]:
+            panel((-1.52,z0),(-1.52,z1),0,H)
+        door((-1.52,-.95),(-1.52,-.17))
+        b.box('Cab step',(-1.385,.036,-.56),(.21,.072,.71),'threshold',.009)
     # Original radio booth, canted galley, and separate rear compartments.
     if radio_fit:
-        # Lift the middle strip where the compact chair crosses the old doorway.
-        strips=[(-1.485,-1.02),(-.34,.245)] if compact else [(-1.485,.245)]
+        # Keep only the length of track outside the parked chair's footprint.
+        strips=[(-1.485,.245)]
+        fixings=(-1.40,-.92,-.45,.19)
+        if forward:
+            strips=[(-.86,.245)]
+            fixings=(-.70,.19)
+        elif compact:
+            strips=[(-1.485,-1.02),(-.34,.245)]
+            fixings=(-1.40,.19)
         for a,c in strips:
             b.box('Recessed runner',((a+c)/2,.006,-.81),(c-a,.012,.044),'threshold',.003)
-        for x in ((-1.40,.19) if compact else (-1.40,-.92,-.45,.19)):
+        for x in fixings:
             b.rod('Runner fixing',(x,.011,-.81),(x,.015,-.81),.009,'steel',8)
-        for x,length in [(-1.455,.10),(.26,.075)]:
+        hangers=[(.26,.075)] if forward else [(-1.455,.10),(.26,.075)]
+        for x,length in hangers:
             b.box('Retained track hanger',(x,2.077,-.81),(.050,.032,.056),'trim',.002)
             b.box('Sawed overhead runner',(x,2.039,-.81),(length,.061,.048),'trim',.003)
             b.box('Bare sawn end',(x+length/2,2.039,-.81),(.003,.057,.043),'steel')
-        b.box('Exposed liner flange',(-1.485,1.018,-.812),(.023,2.034,.058),'trim')
-        for y in (.24,.88,1.64,1.94):
-            b.rod('Empty bolt seat',(-1.471,y,-.812),(-1.468,y,-.812),.009,'rubber',8)
-        if not compact:
+        if not forward:
+            b.box('Exposed liner flange',(-1.485,1.018,-.812),(.023,2.034,.058),'trim')
+            for y in (.24,.88,1.64,1.94):
+                b.rod('Empty bolt seat',(-1.471,y,-.812),(-1.468,y,-.812),.009,'rubber',8)
+        if shift_galley:
             # Only the exposed end of the original floor seam shows past the pedestal.
             b.box('Bulkhead floor witness',(.30,.002,-.869),(.046,.004,.092),'threshold')
             b.box('Old bulkhead paint edge',(.30,1.40,-1.919),(.033,1.20,.003),'wainscot')
@@ -178,7 +198,7 @@ def build(b, radio_fit=False, compact=False):
     else:
         panel((-1.52,-.81),(-.52,-.81),0,H)
         door((-.52,-.81),(.28,-.81))
-    if not radio_fit or compact:
+    if not shift_galley:
         panel((.30,-SIDE),(.30,-.81),0,H)
         door((.30,-.81),(.89,-.48))
         panel((.89,-.48),(2.38,-.48),0,H)
@@ -222,7 +242,8 @@ def build(b, radio_fit=False, compact=False):
             b.rod('Latch handle',local(span-.095,.97,d*3),local(span-.196,.97,d*3),.012,'brass')
         for h in (.32,1.52):
             b.rod('Hinge pin',local(.013,h,.03),local(.013,h+.084,.03),.013,'steel')
-    leaf(-1.49,-.165,.72,0)
+    if not forward:
+        leaf(-1.49,-.165,.72,0)
     leaf(3.59,-.80,0,.70)
     leaf(2.78,.74,0,.70)
     # The retracted radio leaf rides beside its bulkhead, on the passage face.
@@ -232,7 +253,7 @@ def build(b, radio_fit=False, compact=False):
     # Period diagram items 8 and 9: a hinged seat and a drop-leaf work surface
     # on the living side of the canted galley. Both are clipped up for travel.
     for x,w,h,mat in [(1.08,.32,.31,'blue'),(1.75,.66,.44,'wood')]:
-        if radio_fit and not compact:
+        if shift_galley:
             continue
         b.box('Folded fitting',(x,.72,-.426),(w,h,.052),mat,.012)
         b.rod('Hinge pin',(x-w*.44,.72-h/2,-.402),(x+w*.44,.72-h/2,-.402),.012,'steel')

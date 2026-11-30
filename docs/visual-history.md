@@ -318,3 +318,21 @@ The second fit uses a 1.48 × 0.70 m wall-mounted bench with a notch for the rac
 Open `period.html?view=fit&state=compact-radio` and switch vehicle states for the matched cutaway. The **Seated at the Apple II** and **Rack from the chair** views share an eye position. The measured plan shows the bench width and the passage with the chair at the keyboard. The galley uses the expedition fittings. The surviving ends of the old door runner stop on either side of the chair. Clearances describe the model in this position. Pulling out the rack for service would require moving the chair.
 
 The new Blender structure loads when this fit is selected. Both desk trials share the same equipment models. Rebuild the bench, shelf and partition geometry with `blender -b --python-exit-code 1 --python scripts/build-period.py -- --compact-radio`.
+
+## Full oak desk behind the navigator
+
+![The compact bench and forward oak desk from one cutaway, followed by the computer and rack seen from the same chair.](progression/19-forward-radio.jpg)
+
+Open `period.html?view=forward&state=forward-radio`. **Navigator to galley** holds the camera in the same place when switching between the expedition, compact and forward fits. **Radio-room measured plan** shows the footprint. **Seated at the Apple II** and **Rack from the chair** share an eye position.
+
+The oak top measures 2.04 × 0.98 m and runs from x = −2.52 to −0.48 m. It crosses the former starboard half of the cab bulkhead at −1.52 m. A capped jamb, short overhead channel ends and flush threshold marks trace the cut. Four pairs of bolts secure the starboard boarding door from inside. Its outline, handle and glazed porthole survive behind the workstation. The expedition shelf carries the cameras and clapperboard between the two portholes. The galley wall stands at its original +0.30 m.
+
+| Loaded rack at the aft end of the desk | Along-hull footprint | Result at the installed offset |
+| --- | ---: | --- |
+| Straight | 0.70 m | Fits alongside the desk |
+| 15° toward the chair | 0.72 m | Fits and turns the controls toward the operator |
+| 20° toward the chair | 0.73 m | Clips the desk edge |
+
+The navigator seat stays upright with about 6 cm between its back and the desk at their closest approach. A second test moving the desk 25 cm farther forward intersected the seat. To clear the driver's route, the two removable cab berths, former cab door leaf and raised step are lifted. A 0.60 m diameter body swept from behind the driver, across the old berth bay and behind the parked chair cleared the modelled furniture and partitions. This checks the route in the installed position. Rack servicing and chair travel are separate clearances.
+
+The 158,852-byte model contains the cut framing, door fixings, shelf and partitions. Equipment instances are shared with the other trials. Rebuild its geometry with `blender -b --python-exit-code 1 --python scripts/build-period.py -- --forward-radio`. Desktop and phone-sized Chromium covered state switching, direct links, cutaway, measured plan and both chair views.

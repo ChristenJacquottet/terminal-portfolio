@@ -121,16 +121,37 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   carrier.position.set(0,-min.y,0);rack.rotation.y=firstRotation+Math.PI;
   const turned=physicalBounds(rack);
   const compactCarrier=new Vector3(.243-turned.max.x,-min.y,-.810-turned.max.z);
-  const firstChair=chair.position.clone();
-  function setCompact(compact:boolean){
-    for(const [item,[before,after]] of positions)item.position.copy(compact?after:before);
+  const firstChair=chair.position.clone(), firstDesktop=desktop.position.clone();
+  // Turn the controls slightly toward the keyboard. Bound the loaded assembly,
+  // including the side leads, before locating it against the galley partition.
+  const forwardRotation=firstRotation-Math.PI/2-Math.PI/12;
+  rack.rotation.y=forwardRotation;
+  const angled=physicalBounds(rack);
+  const forwardCarrier=new Vector3(.247-angled.max.x,-min.y,-1.01-angled.max.z);
+  const shelfItems=new Set(['super8','camera','clapper']);
+  function setFit(state:'radio-fit'|'compact-radio'|'forward-radio'){
+    const compact=state==='compact-radio', forward=state==='forward-radio';
+    desktop.position.copy(firstDesktop);
+    if(forward){
+      desktop.position.x-=1.08;
+      desktop.position.z+=.012; // Leave the oak lip clear of the old door gasket.
+    }
+    for(const [item,[before,after]] of positions){
+      item.position.copy(compact?after:before);
+      if(forward && shelfItems.has(item.name)){
+        // Reuse the compact shelf arrangement on the original shelf datum.
+        item.position.copy(after);
+        item.position.x+=1.08+.045;item.position.y-=.09;item.position.z-=.012;
+      }
+    }
     furniture.visible=!compact;
-    rack.rotation.y=firstRotation+(compact?Math.PI:0);
-    carrier.position.copy(compact?compactCarrier:firstCarrier);
+    rack.rotation.y=forward?forwardRotation:firstRotation+(compact?Math.PI:0);
+    carrier.position.copy(forward?forwardCarrier:compact?compactCarrier:firstCarrier);
     chair.position.copy(firstChair);
     if(compact)chair.position.set(-.68,0,-1.03);
+    if(forward)chair.position.set(firstChair.x-1.08,0,-.94);
     trial.updateMatrixWorld(true);
   }
-  setCompact(false);
-  return {group:trial,setCompact};
+  setFit('radio-fit');
+  return {group:trial,setFit};
 }
