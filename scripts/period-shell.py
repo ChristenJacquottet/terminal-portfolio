@@ -6,7 +6,7 @@ SIDE = 1.92
 PORTS = [-1.985, -.14, 1.585, 3.395]
 
 
-def build(b):
+def build(b, radio_fit=False):
     b.material('liner','#bac3a4',rough=.69)
     b.material('wainscot','#a48a69',rough=.69)
     b.material('linoleum','#85755a',rough=.77)
@@ -153,11 +153,30 @@ def build(b):
     door((-1.52,-.95),(-1.52,-.17))
     b.box('Cab step',(-1.385,.036,-.56),(.21,.072,.71),'threshold',.009)
     # Original radio booth, canted galley, and separate rear compartments.
-    panel((-1.52,-.81),(-.52,-.81),0,H)
-    door((-.52,-.81),(.28,-.81))
-    panel((.30,-SIDE),(.30,-.81),0,H)
-    door((.30,-.81),(.89,-.48))
-    panel((.89,-.48),(2.38,-.48),0,H)
+    if radio_fit:
+        b.box('Recessed runner',(-.62,.006,-.81),(1.73,.012,.044),'threshold',.003)
+        for x in (-1.40,-.92,-.45,.19):
+            b.rod('Runner fixing',(x,.011,-.81),(x,.015,-.81),.009,'steel',8)
+        for x,length in [(-1.455,.10),(.26,.075)]:
+            b.box('Retained track hanger',(x,2.077,-.81),(.050,.032,.056),'trim',.002)
+            b.box('Sawed overhead runner',(x,2.039,-.81),(length,.061,.048),'trim',.003)
+            b.box('Bare sawn end',(x+length/2,2.039,-.81),(.003,.057,.043),'steel')
+        b.box('Exposed liner flange',(-1.485,1.018,-.812),(.023,2.034,.058),'trim')
+        for y in (.24,.88,1.64,1.94):
+            b.rod('Empty bolt seat',(-1.471,y,-.812),(-1.468,y,-.812),.009,'rubber',8)
+        # Only the exposed end of the original floor seam shows past the pedestal.
+        b.box('Bulkhead floor witness',(.30,.002,-.869),(.046,.004,.092),'threshold')
+        b.box('Old bulkhead paint edge',(.30,1.40,-1.919),(.033,1.20,.003),'wainscot')
+        for y in (.88,1.53,1.96):
+            b.rod('Removed wall fixing',(.30,y,-1.916),(.30,y,-1.919),.007,'rubber',8)
+        panel((1.20,-SIDE),(1.20,-1.41),0,1.02)
+        panel((1.85,-.40),(2.38,-.40),0,H)
+    else:
+        panel((-1.52,-.81),(-.52,-.81),0,H)
+        door((-.52,-.81),(.28,-.81))
+        panel((.30,-SIDE),(.30,-.81),0,H)
+        door((.30,-.81),(.89,-.48))
+        panel((.89,-.48),(2.38,-.48),0,H)
     for a,c in [(-SIDE,-.68),(.12,SIDE)]:
         panel((2.38,a),(2.38,c),0,H)
     door((2.38,-.68),(2.38,.12))
@@ -202,11 +221,14 @@ def build(b):
     leaf(3.59,-.80,0,.70)
     leaf(2.78,.74,0,.70)
     # The retracted radio leaf rides beside its bulkhead, on the passage face.
-    leaf(-1.40,-.753,.76,0)
-    b.rod('Radio door rail',(-1.43,1.854,-.756),(.26,1.854,-.756),.013,'steel')
+    if not radio_fit:
+        leaf(-1.40,-.753,.76,0)
+        b.rod('Radio door rail',(-1.43,1.854,-.756),(.26,1.854,-.756),.013,'steel')
     # Period diagram items 8 and 9: a hinged seat and a drop-leaf work surface
     # on the living side of the canted galley. Both are clipped up for travel.
     for x,w,h,mat in [(1.08,.32,.31,'blue'),(1.75,.66,.44,'wood')]:
+        if radio_fit:
+            continue
         b.box('Folded fitting',(x,.72,-.426),(w,h,.052),mat,.012)
         b.rod('Hinge pin',(x-w*.44,.72-h/2,-.402),(x+w*.44,.72-h/2,-.402),.012,'steel')
         b.box('Spring turn button',(x,.72+h/2,-.390),(.029,.062,.016),'brass',.003)

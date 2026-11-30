@@ -115,18 +115,18 @@ function woodDesk(bounds: Box3): Group {
   return g;
 }
 
-export function buildRoom(
-  scene: Scene,
-  assets: RoomAssets,
-  computer: Box3,
-  opts?: { sunMapSize?: number },
-): Room {
+export function deskFurniture(computer: Box3) {
   // ── the desk: 2 m of oak on two drawer pedestals, top at y = 0, the computer towards its left ─
   const deskBox = new Box3(
     new Vector3(0.12 - DESK_SIZE.w / 2, -DESK_SIZE.h, computer.min.z - 0.1),
     new Vector3(0.12 + DESK_SIZE.w / 2, 0, computer.min.z - 0.1 + DESK_SIZE.d),
   );
-  scene.add(woodDesk(deskBox));
+  return { deskBox, furniture: woodDesk(deskBox) };
+}
+
+export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts?: { sunMapSize?: number }): Room {
+  const {deskBox, furniture} = deskFurniture(computer);
+  scene.add(furniture);
   const floorY = deskBox.min.y;
   const wallZ = deskBox.min.z - 0.03;
 

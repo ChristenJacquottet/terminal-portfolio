@@ -884,7 +884,7 @@ export async function addProps(
   scene: Scene,
   loader: GLTFLoader,
   bounds: Box3,
-  room: Room,
+  room: Room | Pick<Room, "desk" | "floorY" | "wallZ" | "window">,
   light: SpotLight,
   props: Map<string, Object3D>,
   prepare: (arrivals: Object3D) => Promise<void>,
@@ -933,54 +933,60 @@ export async function addProps(
   put("notebook", place(notebook(), min.x + 0.02, max.z + 0.17, { width: 0.31, rotY: 0.12 }));
   put("card", place(card(), max.x + 0.42, max.z - 0.14, { width: 0.11, rotY: -0.55 }));
   // The racquet leans against the wall on the floor by the desk; the ball stays on the desk.
-  const bat = racquet();
-  bat.rotation.x = -1.2;
-  put("racquet", place(bat, room.desk.maxX + 0.14, wall + 0.1, { height: 0.66, rotY: -0.35, y: floor, shadow: true }));
+  if ("windowFrame" in room) {
+    const bat = racquet();
+    bat.rotation.x = -1.2;
+    put("racquet", place(bat, room.desk.maxX + 0.14, wall + 0.1, { height: 0.66, rotY: -0.35, y: floor, shadow: true }));
+  }
   put("ball", place(tennisBall(), room.desk.maxX - 0.3, back + 0.12, { height: 0.067 }));
   // The cutting mat under the computer, and the big world map behind it, like the one in my room.
   scene.add(cuttingMat(min.x - 0.12, max.x + 0.16, back + 0.03, max.z + 0.05));
   // Size the paper, postcards and threads together to clear the flange and the bookshelf.
-  const map = hang(wallMap(onChange), 0.005, 0.58, wall, 0.56);
-  addMapPostcards(map);
-  map.scale.setScalar(0.81);
-  put("worldmap", map);
+  if ("windowFrame" in room) {
+    const map = hang(wallMap(onChange), 0.005, 0.58, wall, 0.56);
+    addMapPostcards(map);
+    map.scale.setScalar(0.81);
+    put("worldmap", map);
+  }
   put("cube", place(rubik(), min.x - 0.25, max.z + 0.2, { height: 0.057, rotY: 0.5 }));
   put("bitcoin", place(bitcoin(), max.x + 0.16, max.z + 0.03, { width: 0.04 }));
   // The right wall: a floating shelf (books, the framed things leaning on it, the grad cap), the cork
   // board of places under it and the pennant beside.
   const shelfY = 0.71;
   const shelfX = 1.58;
-  put("shelf", shelf(shelfX, shelfY, wall, 0.76, 0.17));
   const onShelf = (o: Object3D, x: number, opts: PlaceOpts) => place(o, shelfX + x, wall + 0.085, { ...opts, y: shelfY, shadow: true });
-  put("books", onShelf(books(9), -0.22, { width: 0.24 }));
-  put("pennant", hang(pennant(), 1.3, 0.42, wall, 0.14));
-  const diplomaFrame = diploma();
-  diplomaFrame.rotation.x = -0.1; // leaning on the wall
-  put("diploma", onShelf(diplomaFrame, 0.08, { height: 0.15, rotY: -0.05 }));
-  const portrait = pixelPortrait();
-  portrait.rotation.x = -0.12; // leaning back against the glass
-  put("pixelart", onSill(portrait, sill.x0 - 0.32, { height: 0.15 }));
-  put("corkboard", onWall(corkboard(), shelfX, 0.32, 0.3));
-  put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
+  if ("windowFrame" in room) {
+    put("shelf", shelf(shelfX, shelfY, wall, 0.76, 0.17));
+    put("books", onShelf(books(9), -0.22, { width: 0.24 }));
+    put("pennant", hang(pennant(), 1.3, 0.42, wall, 0.14));
+    const diplomaFrame = diploma();
+    diplomaFrame.rotation.x = -0.1; // leaning on the wall
+    put("diploma", onShelf(diplomaFrame, 0.08, { height: 0.15, rotY: -0.05 }));
+    const portrait = pixelPortrait();
+    portrait.rotation.x = -0.12; // leaning back against the glass
+    put("pixelart", onSill(portrait, sill.x0 - 0.32, { height: 0.15 }));
+    put("corkboard", onWall(corkboard(), shelfX, 0.32, 0.3));
+    put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
 
-  // Period paper props from published work: one opaque material each, hoisted onto their holder.
-  const hoistSpot = (sheet: Mesh, holder: Group) => {
-    if (sheet.userData.hotspot) {
-      holder.userData.hotspot = sheet.userData.hotspot;
-      delete sheet.userData.hotspot;
-    }
-    return holder;
-  };
-  const paperOnDesk = (sheet: Mesh, x: number, z: number, opts: PlaceOpts) =>
-    hoistSpot(sheet, place(sheet, x, z, { shadow: false, ...opts }));
-  const paperOnWall = (sheet: Mesh, x: number, y: number, z: number, height: number) =>
-    hoistSpot(sheet, hang(sheet, x, y, z, height));
+    // Period paper props from published work: one opaque material each, hoisted onto their holder.
+    const hoistSpot = (sheet: Mesh, holder: Group) => {
+      if (sheet.userData.hotspot) {
+        holder.userData.hotspot = sheet.userData.hotspot;
+        delete sheet.userData.hotspot;
+      }
+      return holder;
+    };
+    const paperOnDesk = (sheet: Mesh, x: number, z: number, opts: PlaceOpts) =>
+      hoistSpot(sheet, place(sheet, x, z, { shadow: false, ...opts }));
+    const paperOnWall = (sheet: Mesh, x: number, y: number, z: number, height: number) =>
+      hoistSpot(sheet, hang(sheet, x, y, z, height));
 
-  put("crawler", paperOnDesk(crawlerPrintout(), 0.145, 0.395, { width: 0.195, rotY: -0.14, y: 0.0018 }));
-  put("converter", paperOnWall(converterPinout(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
-  put("avocados", paperOnDesk(avocadoSheet(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
-  put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
-  put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
+    put("crawler", paperOnDesk(crawlerPrintout(), 0.145, 0.395, { width: 0.195, rotY: -0.14, y: 0.0018 }));
+    put("converter", paperOnWall(converterPinout(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
+    put("avocados", paperOnDesk(avocadoSheet(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
+    put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
+    put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
+  }
   onChange();
 
   let gltf: GLTF;
@@ -1048,8 +1054,10 @@ export async function addProps(
     if (pencil) put("pencil", place(pencil, min.x - 0.08, max.z + 0.33, { width: 0.094, rotY: -0.3 }));
   }
   add("camera", (o) => place(o, max.x + 0.2, max.z + 0.1, { width: 0.15, rotY: -0.7 }));
-  add("plant", (o) => onSill(o, sill.x1 - 0.42, { height: 0.2 }));
-  add("clock", (o) => hang(o, shelfX + 0.1, 0.88, wall, 0.17));
+  if ("windowFrame" in room) {
+    add("plant", (o) => onSill(o, sill.x1 - 0.42, { height: 0.2 }));
+    add("clock", (o) => hang(o, shelfX + 0.1, 0.88, wall, 0.17));
+  }
   add("clapper", (o) => place(o, min.x - 0.14, back + 0.1, { width: 0.22, rotY: 1.35 })); // imagination side, by the globe
   add("breadboard", (o) => place(o, max.x + 0.58, back + 0.36, { width: 0.15, rotY: -0.3 }));
   add("multimeter", (o) => place(o, max.x + 0.60, back + 0.21, { height: 0.12, rotY: -0.48 }));
@@ -1191,7 +1199,7 @@ export async function addProps(
       powerCords(strip, feeds);
     }
   }
-  if (byName.frame) {
+  if ("windowFrame" in room && byName.frame) {
     byName.frame.traverse((o) => {
       const mesh = o as Mesh;
       const mat = mesh.material as MeshStandardMaterial | undefined;
@@ -1207,12 +1215,14 @@ export async function addProps(
     put("frame", place(byName.frame, shelfX - 0.05, wall + 0.06, { height: 0.24, y: shelfY, shadow: true }));
   }
   // Features (src/features) add or re-dress their props here, so they're prepared with the rest.
-  const featureCtx: PropCtx = { scene, room, bounds, floor, wall, back, front, put, place, hang, byName, props, rack: rackCtx, lamp: light, onChange };
-  for (const f of features) {
-    try {
-      await f.props?.(featureCtx);
-    } catch (e) {
-      console.warn(`feature ${f.name}: props failed`, e);
+  if ("windowFrame" in room) {
+    const featureCtx: PropCtx = { scene, room, bounds, floor, wall, back, front, put, place, hang, byName, props, rack: rackCtx, lamp: light, onChange };
+    for (const f of features) {
+      try {
+        await f.props?.(featureCtx);
+      } catch (e) {
+        console.warn(`feature ${f.name}: props failed`, e);
+      }
     }
   }
   await prepare(arrivals);
@@ -1230,6 +1240,12 @@ export async function addProps(
     for (const item of fittings.scenes) byName[item.name] = item;
     const batch = new Group();
     into = batch;
+    if (!("windowFrame" in room)) {
+      const chair = byName.chair;
+      if (!chair) throw new Error("Missing workstation chair");
+      scene.add(put("chair", place(chair, 0, front+.32, {height:.85, y:floor})));
+      return;
+    }
     add("longhorn", (o) => { // above the map
       o.rotation.set(Math.PI / 2, 0, -Math.PI / 2, "ZYX"); // face out from the wall, nose down
       return hang(o, mid, 1.02, wall, 0.2); // a steer skull over the map, DFW style

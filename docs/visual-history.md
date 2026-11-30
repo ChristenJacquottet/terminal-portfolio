@@ -289,3 +289,15 @@ Choose **Forward port door**, then switch between **Expedition fit** and **Cab b
 The standalone viewer loads a 1,281,420-byte interior and the existing 863,852-byte exterior. The interior contains 75,950 triangles in 48 mesh batches. The sampled cutaway frame submitted 95 draw calls and 238,810 triangles including the exterior and shadow pass. In a cold production run, the terminal requested neither the period entry module nor its interior model. Desktop (1280 × 840) and emulated touch (390 × 844) covered all views, berth switching, camera input and partition height. The exterior link opens the study in a separate tab and the original cabin remains accessible. Physical-device frame times are unmeasured.
 
 Rebuild the model with Blender and the repository’s npm dependencies installed: `blender -b --python-exit-code 1 --python scripts/build-period.py`. [Blender source](../scripts/build-period.py)
+
+## Radio room and desk fit trial
+
+![Matched expedition and converted booth views above a dimensioned deck plan and a seated view of the Apple II.](progression/17-radio-fit.jpg)
+
+Open `period.html?view=fit&state=radio-fit` and change **Vehicle state** to compare from the same camera. **Radio-room measured plan** shows the galley cutback. **Seated at the Apple II** shows the view from the chair. The terminal and historical download still use their existing scenes.
+
+The oak top measures 2.04 × 0.98 m. The desk and loaded rack in their original arrangement span 2.88 m along a wall, exceeding the 1.82 m booth by 1.06 m before allowing for wall clearance. This trial turns the loaded rack across the aft end of the desk with a 50 mm gap. Its controls face the galley. The cab door, step and forward bulkhead occupy their original positions. A recessed runner, cut rail hangers, empty fixings and a strip of exposed liner mark the removed booth.
+
+The replacement sink return stands 0.90 m aft of the old bulkhead, measured between their centre lines. The stove turns a quarter turn, the complete sink unit shifts 0.46 m forward and the draining board moves 0.60 m aft. The new pocket has 0.68 m between the loaded rack and the closed oven handle. The chair in keyboard position leaves about 0.52 m to the bunk envelope. The bottle, provision rack and folded galley fittings are set aside. Appliance servicing, the open oven door and chair motion need a separate review if this layout is selected.
+
+The trial loads the existing Apple II, oak desk, chair, personal desktop objects and populated home lab at their original scale. Its replacement structure loads on selection. Desktop and emulated touch covered the state switch, shared trial URL, cutaway, seated view and plan. A Blender triangle check found no intersections between the placed desk, chair, loaded rack, stove, sink or draining board, or between those assemblies and the partitions or main berths. To regenerate the replacement geometry, run `blender -b --python-exit-code 1 --python scripts/build-period.py -- --radio-fit`.

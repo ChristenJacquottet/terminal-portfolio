@@ -3,6 +3,7 @@ from collections import defaultdict
 from math import cos, pi, sin, sqrt
 from pathlib import Path
 import runpy
+import sys
 from subprocess import run
 from tempfile import TemporaryDirectory
 
@@ -198,8 +199,23 @@ class Fittings:
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 kit=Fittings()
-for module in ['shell','cab','living','service']:
-    runpy.run_path(str(ROOT/'scripts'/f'period-{module}.py'))['build'](kit)
+radio_fit='--radio-fit' in sys.argv
+if radio_fit:
+    for module in ['shell','service']:
+        runpy.run_path(str(ROOT/'scripts'/f'period-{module}.py'))['build'](kit,radio_fit=True)
+    kit.batches={key:value for key,value in kit.batches.items()
+                 if key[0]=='partitions' or key[0] in ('fit-cooker','fit-shelf','fit-sink','fit-drainer')}
+    # Transform the retained fittings before baking. Blender's second axis
+    # points towards starboard and its third axis measures height above deck.
+    for (room,_),(points,_,_,_) in kit.batches.items():
+        if room=='fit-cooker':
+            points[:]=[(2.065+y-1.62,.91-x+.79,h) for x,y,h in points]
+        elif room in ('fit-sink','fit-drainer'):
+            shift=-.46 if room=='fit-sink' else .60
+            points[:]=[(x+shift,y,h) for x,y,h in points]
+else:
+    for module in ['shell','cab','living','service']:
+        runpy.run_path(str(ROOT/'scripts'/f'period-{module}.py'))['build'](kit)
 kit.finish()
 with TemporaryDirectory() as temp:
     raw=Path(temp)/'period.glb'
@@ -207,4 +223,4 @@ with TemporaryDirectory() as temp:
                               export_vertex_color='MATERIAL',export_normals=True)
     run(['node',str(ROOT/'scripts/period-occlusion.mjs'),str(raw)],check=True)
     run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(raw),
-         str(ROOT/'public/models/expedition-period.glb'),'--level','high'],check=True)
+         str(ROOT/'public/models'/('radio-fit.glb' if radio_fit else 'expedition-period.glb')),'--level','high'],check=True)

@@ -37,6 +37,12 @@ const plates: Record<string, Plate> = {
     caption:'The utility room sits between the mess, washroom and vestibule. Damp outerwear hangs on the stern drying rack.'},
   entry: {title:'Wet vestibule',kind:'eye',eye:[2.63,1.54,1.47],at:[3.95,.96,1.38],
     caption:'The vestibule gives the crew a place to change at the cold end of the hull before crossing into the main cabin.'},
+  fit: {title:'Radio booth and galley',eye:[1.1,9,7],at:[.30,2.51,-.93],
+    caption:'Look across the room from the bunk side. Switch vehicle state to compare the original sliding booth and the workstation.'},
+  measures: {title:'Radio-room measured plan',kind:'plan',eye:[.40,13,-.909],at:[.40,2.5,-.91],
+    caption:'Bow left. Compare the original booth boundary with the shifted sink return and the working space at the oven.'},
+  desk: {title:'Seated at the Apple II',kind:'eye',eye:[-.50,1.21,-.69],at:[-.52,1.08,-1.64],
+    caption:'Seated eye height at the trial desk. Turn right to inspect the rack return and the approach to the galley.'},
   exterior: {title:'Complete exterior',kind:'outside',eye:[-8,5,9],at:[0,2.1,0],
     caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'}
 };
@@ -49,7 +55,7 @@ const status=document.querySelector<HTMLElement>('#load-status')!;
 const params=new URLSearchParams(location.search);
 for(const [key,value] of Object.entries(plates)) select.add(new Option(value.title,key));
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
-state.value=params.get('state')==='stripped'?'stripped':'expedition';
+state.value=['stripped','radio-fit'].includes(params.get('state')??'')?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
@@ -91,12 +97,33 @@ const originalMats=new Map<T.Material,Map<string,T.MeshStandardMaterial>>();
 const cutHull=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.52);
 const cutNear=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.16);
 const cutFrames=new T.Plane(new T.Vector3(0,-1,0),hull.deck+1.29);
+let fitGroup:T.Group|undefined;
+let fitJob:Promise<void>|undefined;
 let orientation='';
 let panorama:T.Texture|undefined;
 function requestDraw(){
   if(scheduled)return;
   scheduled=true;
-  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);sharing.project();});
+  requestAnimationFrame(()=>{scheduled=false;renderer.render(scene,active.kind==='eye'?eye:ortho);sharing.project();drawMeasures();});
+}
+function drawMeasures(){
+  const overlay=document.querySelector<SVGSVGElement>('#fit-dimensions')!;
+  const showing=select.value==='measures' && state.value==='radio-fit' && !!fitGroup;
+  overlay.style.display=showing?'block':'none';
+  if(!showing)return;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
+  const project=(x:number,z:number)=>{
+    const v=new T.Vector3(x,hull.deck,z).project(ortho);
+    return [(v.x+1)*width/2,(1-v.y)*height/2];
+  };
+  const spans=[[.30,1.20,-1.78],[1.038,1.721,-.96]];
+  overlay.querySelectorAll('g').forEach((g,i)=>{
+    const [start,end,z]=spans[i], [x,y]=project(start,z), [right]=project(end,z);
+    g.querySelector('path')!.setAttribute('d',`M${x},${y-6}v12m0,-6H${right}m0,-6v12`);
+    const text=g.querySelector('text')!;
+    text.setAttribute('x',String((x+right)/2));text.setAttribute('y',String(y-8));
+  });
 }
 function clipping(){
   if(!inside||!outside)return;
@@ -107,6 +134,14 @@ function clipping(){
   const key=[select.value,state.value,walls.value,end,side].join('/');
   if(orientation===key)return;
   orientation=key;
+  const testing=state.value==='radio-fit' && !!fitGroup;
+  if(fitGroup) {
+    fitGroup.visible=testing&&!closed;
+    fitGroup.traverse(o=>{
+      if(o instanceof T.Mesh && o.name.startsWith('partitions__'))
+        o.material.clippingPlanes=!interior&&walls.value==='cut'?[cutFrames]:null;
+    });
+  }
   inside.visible=!closed;
   outside.visible=!interior;
   ground.visible=!interior;
@@ -119,7 +154,7 @@ function clipping(){
   inside.traverse(o=>{
     if(!(o instanceof T.Mesh))return;
     const room=o.name.split('__')[0];
-    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||state.value==='expedition');
+    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||state.value!=='stripped') && !(testing && ['radio','partitions','galley'].includes(room));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
     (o.material as T.MeshStandardMaterial).clippingPlanes=plane?[plane]:null;
@@ -151,17 +186,25 @@ function choose(){
     eye.lookAt(new T.Vector3(...active.at).add(offset));eye.rotation.reorder('YXZ');
   }else{
     ortho.up.set(0,1,0);
-    ortho.zoom=1;ortho.position.fromArray(active.eye);
+    ortho.zoom=select.value==='fit'||select.value==='measures'?2:1;ortho.position.fromArray(active.eye);
     controls.target.fromArray(active.at);controls.update();
   }
   document.querySelector('#view-title')!.textContent=active.title;
   document.querySelector('#view-number')!.textContent=String(Object.keys(plates).indexOf(select.value)+1).padStart(2,'0');
-  document.querySelector('#caption')!.textContent=active.caption;
+  updateCaption();
   document.querySelector('#gestures')!.textContent=interior?'Drag or use arrow keys to look around':'Drag to orbit · scroll or pinch to zoom';
   if(active.kind==='plan')document.querySelector('#gestures')!.textContent='Scroll or pinch to inspect the plan';
   scene.background=interior?(panorama??new T.Color('#c5d6d8')):bg;
   renderer.toneMappingExposure=interior?1.16:1.03;
   orientation='';clipping();size();syncLink();
+}
+function updateCaption(){
+  document.querySelector('#edition')!.textContent=state.value==='radio-fit'?'2032 conversion · Radio-room fit trial':'First-generation expedition interior';
+  const text=state.value==='radio-fit' && ['fit','radio','desk','cook','plan','starboard'].includes(select.value)
+    ? 'The old bulkhead stood at the dark floor strip. Its short replacement sits 0.90 m aft. The loaded rack turns across the end of the oak desk and opens toward the galley. There is 0.68 m between the rack and the oven handle.'
+    : active.caption;
+  document.querySelector('#caption')!.textContent=text;
+  document.querySelector<HTMLElement>('#fit-record')!.hidden=state.value!=='radio-fit';
 }
 function syncLink(){
   const url=new URL(location.href);url.searchParams.set('view',select.value);
@@ -169,7 +212,7 @@ function syncLink(){
   if(walls.value==='cut')url.searchParams.set('walls','cut');else url.searchParams.delete('walls');
   history.replaceState(null,'',url);
 }
-const sharing=installSpotSharing(canvas,hull.deck,()=>active.kind==='eye'?eye:ortho,()=>[inside,outside],
+const sharing=installSpotSharing(canvas,hull.deck,()=>active.kind==='eye'?eye:ortho,()=>[inside,outside,fitGroup],
   ()=>active.kind==='eye'?[eye.rotation.x,eye.rotation.y]:
     [...ortho.position.toArray(),...controls.target.toArray(),ortho.zoom]);
 function forgetSharedView(){
@@ -192,7 +235,7 @@ function restoreSharedView(){
 }
 controls.addEventListener('change',()=>{clipping();requestDraw();});
 select.addEventListener('change',()=>{forgetSharedView();choose();});
-for(const control of [state,walls])control.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
+for(const control of [state,walls])control.addEventListener('change',()=>{forgetSharedView();updateCaption();clipping();syncLink();void ensureTrial();requestDraw();});
 document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});
 let pointer:number|undefined,previousX=0,previousY=0;
 function look(dx:number,dy:number){
@@ -249,20 +292,8 @@ async function swatches(){
   }
   return tiles;
 }
-async function load(){
-  const [body,rooms,tiles,sky]=await Promise.all([loader.loadAsync('/models/kharkovchanka.glb'),
-    loader.loadAsync('/models/expedition-period.glb'),swatches().catch(()=>({} as Record<string,T.Texture>)),
-    new T.TextureLoader().loadAsync('/textures/half/traverse-dusk.webp').catch(()=>undefined)]);
-  if(sky){sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;panorama=sky;}
-  outside=body.scene;outside.rotation.y=-Math.PI/2;
-  const box=new T.Box3().setFromObject(outside,true);
-  outside.scale.setScalar(hull.length/(box.max.x-box.min.x));
-  box.setFromObject(outside,true);
-  const center=box.getCenter(new T.Vector3());
-  outside.position.set(-center.x,-box.min.y,-center.z);
-  outside.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
-  inside=rooms.scene;inside.position.y=hull.deck;
-  inside.traverse(o=>{
+function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
+  root.traverse(o=>{
     if(!(o instanceof T.Mesh))return;
     const source=o.material as T.MeshStandardMaterial, room=o.name.split('__')[0];
     let rooms=originalMats.get(source);if(!rooms){rooms=new Map();originalMats.set(source,rooms);}
@@ -278,9 +309,46 @@ async function load(){
     }
     o.material=mat;o.castShadow=true;o.receiveShadow=true;
   });
+}
+
+let surfaces:Record<string,T.Texture>={};
+async function ensureTrial(){
+  if(!ready)return;
+  if(state.value!=='radio-fit'){status.hidden=true;return;}
+  if(fitGroup)return;
+  status.hidden=false;status.textContent='Fitting the original workstation...';
+  fitJob??=(async()=>{
+    const trial=await import('./radio-fit');
+    const [rooms,desk]=await Promise.all([loader.loadAsync('/models/radio-fit.glb'),trial.workstation(loader,requestDraw)]);
+    applySurfaces(rooms.scene,surfaces);
+    fitGroup=new T.Group();fitGroup.name='Radio fit trial';fitGroup.position.y=hull.deck;
+    fitGroup.add(rooms.scene,desk);scene.add(fitGroup);
+    status.hidden=true;orientation='';clipping();requestDraw();
+  })().catch(error=>{
+    fitJob=undefined;
+    if(state.value==='radio-fit'){status.hidden=false;status.textContent='The workstation could not load. Switch vehicle state to retry.';}
+    console.error(error);
+  });
+  await fitJob;
+}
+
+async function load(){
+  const [body,rooms,tiles,sky]=await Promise.all([loader.loadAsync('/models/kharkovchanka.glb'),
+    loader.loadAsync('/models/expedition-period.glb'),swatches().catch(()=>({} as Record<string,T.Texture>)),
+    new T.TextureLoader().loadAsync('/textures/half/traverse-dusk.webp').catch(()=>undefined)]);
+  if(sky){sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;panorama=sky;}
+  outside=body.scene;outside.rotation.y=-Math.PI/2;
+  const box=new T.Box3().setFromObject(outside,true);
+  outside.scale.setScalar(hull.length/(box.max.x-box.min.x));
+  box.setFromObject(outside,true);
+  const center=box.getCenter(new T.Vector3());
+  outside.position.set(-center.x,-box.min.y,-center.z);
+  outside.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+  inside=rooms.scene;inside.position.y=hull.deck;
+  surfaces=tiles;applySurfaces(inside,tiles);
   scene.add(outside,inside);ready=true;status.hidden=true;choose();
   if(select.value===(params.get('view')??'starboard'))restoreSharedView();
-  sharing.enable();requestDraw();
+  sharing.enable();void ensureTrial();requestDraw();
 }
 load().catch(error=>{status.hidden=false;status.textContent='The vehicle could not load. Reload to try again.';console.error(error);});
 canvas.addEventListener('webglcontextrestored',()=>{if(ready){renderer.shadowMap.needsUpdate=true;requestDraw();}});

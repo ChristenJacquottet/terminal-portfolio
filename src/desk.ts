@@ -207,7 +207,7 @@ export type Desk = {
 };
 
 /** One floppy per featured project, in the portfolio's order; loading one cats its file. */
-function featuredDisks(): Disk[] {
+export function featuredDisks(): Disk[] {
   return projects
     .filter((p) => p.featured && !p.archived)
     .slice(0, 8)
@@ -443,7 +443,7 @@ function standIn(): { root: Group; screen: Screen; tube: Mesh } {
   return { root, tube: bezel, screen: { center: new Vector3(0, 0.25, 0.108), normal: new Vector3(0, 0, 1), up: new Vector3(0, 1, 0), width: 0.29, height: 0.2175 } };
 }
 
-async function loadModel(onProgress: (f: number) => void): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
+export async function loadModel(onProgress: (f: number) => void): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
   Cache.enabled = true;
   let gltf: GLTF | null = null;
   if (parsedModelJob) {
