@@ -346,3 +346,22 @@ Open `period.html?state=forward-radio&view=liner` for the wall or choose **Rack 
 The original travel map and six postcards fit between the portholes. The Dallas skull hangs above the aft porthole, the Taylor racquet rests on sleeved pegs, and the Réunion print hangs below the radio shelf. The forward fit uses the existing desk and fittings packs for these pieces. The labelled isolator, frequency card and clipped cable to the rack power strip were made for the conversion. These fittings are visual props in the study.
 
 The map requests the existing 156,804-byte WebP on first selecting this fit. No additional GLB is required. The study batches fixed prop geometry by material. In the **Starboard desk wall** view, a desktop Chromium render submitted 504 draw calls and 449,610 triangles. With the keepsakes hidden at the same camera it submitted 450 calls and 426,232 triangles. These are submitted geometry counts, not frame-time measurements. Desktop and emulated touch covered the wall, desk, rack, plan, state switching and a direct link back into the fit.
+
+## Port grow bay and workshop
+
+![Matched expedition and conversion cutaways above the view from the Apple II chair and the measured port bay plan.](progression/21-port-work-bay.jpg)
+
+In `period.html?state=port-bay&view=bay`, switch to **Expedition fit** to see the original six berths at the same camera. **Port bay from the desk chair** looks across from the seated Apple II eye position. **Port bay measured plan** locates the old footplates and shows the tested path in green.
+
+The four original fixing centres enclose 1.79 × 1.77 m. Cut tube ends, empty brackets and scratches mark the lift-out. The grow rack occupies 1.68 × 0.57 m along the port hull, with two lit tiers, a return tank and storage below. The 1.01 × 0.55 m worktop turns across the aft end. A spare pump impeller and its O-ring sit on a cloth by the bolted vise. The aft table and seats retain their expedition positions.
+
+A 0.80 m diameter, 1.73 m tall sweep cleared the parked desk setup and fixed fittings along both legs of the marked path. The nearest workshop and mess surfaces have 0.46 m between them. At the bow, the original lower cot serves as the solo bed and the upper carries a strapped crate and closed equipment case. Returning both frames leaves 0.33 m fore-and-aft between the driver’s seat back and the nearest bunk frame. The former 0.60 m route behind that seat intersects the bunk. The green route measures midship circulation only.
+
+The Blender source is `scripts/port-bay.py`. Rebuild with `blender -b --python-exit-code 1 --python scripts/build-period.py -- --port-bay`. The trial adds a 166,292-byte model and reuses the existing 231,096-byte grow asset. The two plant species share instanced geometry and the four handwritten labels use one texture. Both models load on first selecting this trial from the previous desk fit.
+
+| Desktop production view | Forward desk trial | Port bay trial |
+| --- | ---: | ---: |
+| Matched cutaway | 792 calls / 778,539 triangles | 830 calls / 836,555 triangles |
+| From the desk chair | 261 calls / 226,903 triangles | 283 calls / 256,075 triangles |
+
+Counts are Three.js render submissions at 1240 × 800. Desktop Chromium and a 390 × 844 touch viewport covered the cutaway, plan, seated view, state switching and shared links. The playable terminal-to-desk transition and its original garden were also checked.

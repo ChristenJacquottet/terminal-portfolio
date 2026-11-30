@@ -24,5 +24,6 @@ canvas.marking{cursor:crosshair}
 #share-url{font:inherit;padding:6px}
 #fit-dimensions{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}
 #fit-dimensions path{fill:none;stroke:#ffe1a1;stroke-width:2;filter:drop-shadow(0 1px 1px #342619)}
+#bay-walk{fill:none;stroke:#79bc9a;stroke-opacity:.38;stroke-linecap:round;stroke-linejoin:round}
 #fit-dimensions text{font:bold 13px Consolas,monospace;text-anchor:middle;paint-order:stroke;stroke:#26362e;stroke-width:4;fill:#fff5d6}
-#fit-record,#compact-record,#forward-record{margin:3px clamp(16px,4vw,70px) 20px;max-width:82ch}
+#fit-record,#compact-record,#bay-record,#forward-record{margin:3px clamp(16px,4vw,70px) 20px;max-width:82ch}

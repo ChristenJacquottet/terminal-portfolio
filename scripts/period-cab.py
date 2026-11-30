@@ -124,11 +124,12 @@ def navigator(b):
     b.rod('Chart pencil',(x-.075,.803,z-.28),(x+.07,.803,z-.29),.004,'wood',6)
 
 
-def berths(b):
-    for z in [.08,1.78]:
-        for y in [.38,1.28]:
-            b.box('Bulkhead berth socket',(-1.554,y,z),(.053,.12,.09),'trim',.009)
-    b.category('cab-berths')
+def berths(b, storage=False):
+    if not storage:
+        for z in [.08,1.78]:
+            for y in [.38,1.28]:
+                b.box('Bulkhead berth socket',(-1.554,y,z),(.053,.12,.09),'trim',.009)
+    b.category('solo-stack' if storage else 'cab-berths')
     for z in [.065,1.785]:
         b.rod('Demountable bunk standard',(-2.16,.045,z),(-2.16,1.39,z),.018,'steel')
     for y in [.38,1.28]:
@@ -136,6 +137,9 @@ def berths(b):
             b.rod('Tubular bunk side', (x,y,.055),(x,y,1.802),.023,'steel')
         for z in [.065,1.785]:
             b.rod('Bunk end rail',(-2.16,y,z),(-1.56,y,z),.023,'steel')
+        if storage and y>1:
+            b.box('Salvaged ply cargo deck',(-1.867,y+.026,.93),(.56,.026,1.70),'wood',.006)
+            continue
         b.box('Cot canvas',(-1.867,y,.93),(.57,.028,1.70),'linen',.009)
         pressing(b,'Cot mattress',[(-1.868,y+h,.93,w,d,r) for h,w,d,r in [
             (.015,.564,1.70,.052),(.044,.616,1.75,.056),(.110,.61,1.74,.064),

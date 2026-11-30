@@ -202,7 +202,10 @@ kit=Fittings()
 radio_fit='--radio-fit' in sys.argv
 compact='--compact-radio' in sys.argv
 forward='--forward-radio' in sys.argv
-if compact or forward:
+port_bay='--port-bay' in sys.argv
+if port_bay:
+    runpy.run_path(str(ROOT/'scripts/port-bay.py'))['build'](kit)
+elif compact or forward:
     runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
     for key in list(kit.batches):
         if key[0]!='partitions':
@@ -245,7 +248,7 @@ with TemporaryDirectory() as temp:
     bpy.ops.export_scene.gltf(filepath=str(raw),export_animations=False,export_yup=True,
                               export_vertex_color='MATERIAL',export_normals=True)
     run(['node',str(ROOT/'scripts/period-occlusion.mjs'),str(raw)],check=True)
-    target=next((name for enabled,name in [(forward,'forward-radio'),(compact,'compact-radio'),
+    target=next((name for enabled,name in [(port_bay,'port-bay'),(forward,'forward-radio'),(compact,'compact-radio'),
                 (radio_fit,'radio-fit')] if enabled),'expedition-period')
     run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(raw),
          str(ROOT/'public/models'/f'{target}.glb'),'--level','high'],check=True)
