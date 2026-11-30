@@ -43,6 +43,8 @@ const plates: Record<string, Plate> = {
     caption:'Bow left. Compare the original booth boundary with the shifted sink return and the working space at the oven.'},
   desk: {title:'Seated at the Apple II',kind:'eye',eye:[-.50,1.21,-.69],at:[-.52,1.08,-1.64],
     caption:'Seated eye height at the trial desk. Turn right to inspect the rack return and the approach to the galley.'},
+  rack: {title:'Rack from the chair',kind:'eye',eye:[-.68,1.22,-1.03],at:[-.1,1.11,-1.21],
+    caption:'From the compact bench, turn right to see the PVM and the equipment shelves.'},
   exterior: {title:'Complete exterior',kind:'outside',eye:[-8,5,9],at:[0,2.1,0],
     caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'}
 };
@@ -55,7 +57,7 @@ const status=document.querySelector<HTMLElement>('#load-status')!;
 const params=new URLSearchParams(location.search);
 for(const [key,value] of Object.entries(plates)) select.add(new Option(value.title,key));
 select.value=params.get('view') && Object.hasOwn(plates,params.get('view')!) ? params.get('view')! : 'starboard';
-state.value=['stripped','radio-fit'].includes(params.get('state')??'')?params.get('state')!:'expedition';
+state.value=['stripped','radio-fit','compact-radio'].includes(params.get('state')??'')?params.get('state')!:'expedition';
 walls.value=params.get('walls')==='cut'?'cut':'full';
 const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
@@ -98,7 +100,14 @@ const cutHull=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.52);
 const cutNear=new T.Plane(new T.Vector3(0,-1,0),hull.deck+.16);
 const cutFrames=new T.Plane(new T.Vector3(0,-1,0),hull.deck+1.29);
 let fitGroup:T.Group|undefined;
-let fitJob:Promise<void>|undefined;
+type TrialState='radio-fit'|'compact-radio';
+function trialState():TrialState|undefined {
+  return state.value==='radio-fit'||state.value==='compact-radio'?state.value:undefined;
+}
+const structures=new Map<TrialState,T.Group>();
+const structureJobs=new Map<TrialState,Promise<T.Group>>();
+let equipmentJob:ReturnType<typeof import('./radio-fit').workstation>|undefined;
+let shownFit:TrialState|undefined;
 let orientation='';
 let panorama:T.Texture|undefined;
 function requestDraw(){
@@ -108,7 +117,7 @@ function requestDraw(){
 }
 function drawMeasures(){
   const overlay=document.querySelector<SVGSVGElement>('#fit-dimensions')!;
-  const showing=select.value==='measures' && state.value==='radio-fit' && !!fitGroup;
+  const showing=select.value==='measures' && !!trialState() && shownFit===state.value && !!fitGroup;
   overlay.style.display=showing?'block':'none';
   if(!showing)return;
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -117,11 +126,20 @@ function drawMeasures(){
     const v=new T.Vector3(x,hull.deck,z).project(ortho);
     return [(v.x+1)*width/2,(1-v.y)*height/2];
   };
-  const spans=[[.30,1.20,-1.78],[1.038,1.721,-.96]];
+  const compact=state.value==='compact-radio';
+  const spans=compact?[[-1.45,.03,-1.84],[-.68,-.68,-.728]]:[[.30,1.20,-1.78],[1.038,1.721,-.96]];
+  const labels=compact?['1.48 m','0.77 m']:['0.90 m','0.68 m'];
+  overlay.setAttribute('aria-label',compact?'The compact worktop is 1.48 metres long; the chair has 0.77 metres behind it.':'Partition shift 0.90 metres. Closed oven clearance 0.68 metres.');
   overlay.querySelectorAll('g').forEach((g,i)=>{
     const [start,end,z]=spans[i], [x,y]=project(start,z), [right]=project(end,z);
     g.querySelector('path')!.setAttribute('d',`M${x},${y-6}v12m0,-6H${right}m0,-6v12`);
     const text=g.querySelector('text')!;
+    text.textContent=labels[i];
+    if(compact&&i===1){
+      const [,bottom]=project(end,.043);
+      g.querySelector('path')!.setAttribute('d',`M${x-6},${y}h12m-6,0V${bottom}m-6,0h12`);
+      text.setAttribute('x',String(x+32));text.setAttribute('y',String((y+bottom)/2));return;
+    }
     text.setAttribute('x',String((x+right)/2));text.setAttribute('y',String(y-8));
   });
 }
@@ -134,7 +152,7 @@ function clipping(){
   const key=[select.value,state.value,walls.value,end,side].join('/');
   if(orientation===key)return;
   orientation=key;
-  const testing=state.value==='radio-fit' && !!fitGroup;
+  const testing=!!trialState() && shownFit===state.value && !!fitGroup;
   if(fitGroup) {
     fitGroup.visible=testing&&!closed;
     fitGroup.traverse(o=>{
@@ -154,7 +172,7 @@ function clipping(){
   inside.traverse(o=>{
     if(!(o instanceof T.Mesh))return;
     const room=o.name.split('__')[0];
-    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||state.value!=='stripped') && !(testing && ['radio','partitions','galley'].includes(room));
+    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||state.value!=='stripped') && !(testing && (room==='radio'||room==='partitions'||room==='galley'&&state.value==='radio-fit'));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
     (o.material as T.MeshStandardMaterial).clippingPlanes=plane?[plane]:null;
@@ -176,6 +194,8 @@ function size(){
 }
 function choose(){
   active=plates[select.value];
+  if(select.value==='desk' && state.value==='compact-radio')
+    active={...active,eye:plates.rack.eye,at:[-.725,1.015,-1.66]};
   const interior=active.kind==='eye';
   document.querySelector<HTMLElement>('#walls-control')!.hidden=interior||active.kind==='outside';
   controls.enabled=!interior;
@@ -203,7 +223,11 @@ function updateCaption(){
   const text=state.value==='radio-fit' && ['fit','radio','desk','cook','plan','starboard'].includes(select.value)
     ? 'The old bulkhead stood at the dark floor strip. Its short replacement sits 0.90 m aft. The loaded rack turns across the end of the oak desk and opens toward the galley. There is 0.68 m between the rack and the oven handle.'
     : active.caption;
-  document.querySelector('#caption')!.textContent=text;
+  document.querySelector('#caption')!.textContent=state.value==='compact-radio' && ['fit','desk','rack','radio','plan','measures','cook'].includes(select.value)
+    ? 'The 1.48 m notched writing bench and turned rack fit ahead of the original galley wall. The cameras and globe share the retained radio shelf. From the chair, turn right to see the rack face.'
+    :text;
+  if(state.value==='compact-radio')document.querySelector('#edition')!.textContent='2032 conversion | Compact radio bench';
+  document.querySelector<HTMLElement>('#compact-record')!.hidden=state.value!=='compact-radio';
   document.querySelector<HTMLElement>('#fit-record')!.hidden=state.value!=='radio-fit';
 }
 function syncLink(){
@@ -235,7 +259,8 @@ function restoreSharedView(){
 }
 controls.addEventListener('change',()=>{clipping();requestDraw();});
 select.addEventListener('change',()=>{forgetSharedView();choose();});
-for(const control of [state,walls])control.addEventListener('change',()=>{forgetSharedView();updateCaption();clipping();syncLink();void ensureTrial();requestDraw();});
+state.addEventListener('change',()=>{forgetSharedView();if(select.value==='desk')choose();else {updateCaption();clipping();syncLink();}void ensureTrial();requestDraw();});
+walls.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
 document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});
 let pointer:number|undefined,previousX=0,previousY=0;
 function look(dx:number,dy:number){
@@ -314,22 +339,34 @@ function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
 let surfaces:Record<string,T.Texture>={};
 async function ensureTrial(){
   if(!ready)return;
-  if(state.value!=='radio-fit'){status.hidden=true;return;}
-  if(fitGroup)return;
-  status.hidden=false;status.textContent='Fitting the original workstation...';
-  fitJob??=(async()=>{
+  const target=trialState();
+  if(!target){status.hidden=true;return;}
+  if(shownFit===target){status.hidden=true;return;}
+  status.hidden=false;status.textContent='Fitting the workstation...';
+  try {
     const trial=await import('./radio-fit');
-    const [rooms,desk]=await Promise.all([loader.loadAsync('/models/radio-fit.glb'),trial.workstation(loader,requestDraw)]);
-    applySurfaces(rooms.scene,surfaces);
-    fitGroup=new T.Group();fitGroup.name='Radio fit trial';fitGroup.position.y=hull.deck;
-    fitGroup.add(rooms.scene,desk);scene.add(fitGroup);
+    equipmentJob??=trial.workstation(loader,requestDraw).catch(err=>{equipmentJob=undefined;throw err;});
+    let job=structureJobs.get(target);
+    if(!job){
+      job=loader.loadAsync('/models/'+target+'.glb').then(({scene})=>{
+        applySurfaces(scene,surfaces);structures.set(target,scene);return scene;
+      }).catch(err=>{structureJobs.delete(target);throw err;});
+      structureJobs.set(target,job);
+    }
+    const [structure,desk]=await Promise.all([job,equipmentJob]);
+    if(trialState()!==target)return;
+    if(!fitGroup){
+      fitGroup=new T.Group();fitGroup.name='Radio fit trial';fitGroup.position.y=hull.deck;
+      fitGroup.add(desk.group);scene.add(fitGroup);
+    }
+    if(shownFit)structures.get(shownFit)?.removeFromParent();
+    desk.setCompact(target==='compact-radio');
+    fitGroup.add(structure);shownFit=target;
     status.hidden=true;orientation='';clipping();requestDraw();
-  })().catch(error=>{
-    fitJob=undefined;
-    if(state.value==='radio-fit'){status.hidden=false;status.textContent='The workstation could not load. Switch vehicle state to retry.';}
+  }catch(error){
+    if(trialState()===target){status.hidden=false;status.textContent='The workstation could not load. Switch vehicle state to retry.';}
     console.error(error);
-  });
-  await fitJob;
+  }
 }
 
 async function load(){

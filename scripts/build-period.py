@@ -200,7 +200,14 @@ class Fittings:
 bpy.ops.wm.read_factory_settings(use_empty=True)
 kit=Fittings()
 radio_fit='--radio-fit' in sys.argv
-if radio_fit:
+compact='--compact-radio' in sys.argv
+if compact:
+    runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=True)
+    for key in list(kit.batches):
+        if key[0]!='partitions':
+            del kit.batches[key]
+    runpy.run_path(str(ROOT/'scripts/compact-radio.py'))['build'](kit)
+elif radio_fit:
     for module in ['shell','service']:
         runpy.run_path(str(ROOT/'scripts'/f'period-{module}.py'))['build'](kit,radio_fit=True)
     kit.batches={key:value for key,value in kit.batches.items()
@@ -223,4 +230,4 @@ with TemporaryDirectory() as temp:
                               export_vertex_color='MATERIAL',export_normals=True)
     run(['node',str(ROOT/'scripts/period-occlusion.mjs'),str(raw)],check=True)
     run(['node',str(ROOT/'node_modules/@gltf-transform/cli/bin/cli.js'),'meshopt',str(raw),
-         str(ROOT/'public/models'/('radio-fit.glb' if radio_fit else 'expedition-period.glb')),'--level','high'],check=True)
+         str(ROOT/'public/models'/('compact-radio.glb' if compact else 'radio-fit.glb' if radio_fit else 'expedition-period.glb')),'--level','high'],check=True)

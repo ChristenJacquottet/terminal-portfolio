@@ -301,3 +301,20 @@ The oak top measures 2.04 × 0.98 m. The desk and loaded rack in their original 
 The replacement sink return stands 0.90 m aft of the old bulkhead, measured between their centre lines. The stove turns a quarter turn, the complete sink unit shifts 0.46 m forward and the draining board moves 0.60 m aft. The new pocket has 0.68 m between the loaded rack and the closed oven handle. The chair in keyboard position leaves about 0.52 m to the bunk envelope. The bottle, provision rack and folded galley fittings are set aside. Appliance servicing, the open oven door and chair motion need a separate review if this layout is selected.
 
 The trial loads the existing Apple II, oak desk, chair, personal desktop objects and populated home lab at their original scale. Its replacement structure loads on selection. Desktop and emulated touch covered the state switch, shared trial URL, cutaway, seated view and plan. A Blender triangle check found no intersections between the placed desk, chair, loaded rack, stove, sink or draining board, or between those assemblies and the partitions or main berths. To regenerate the replacement geometry, run `blender -b --python-exit-code 1 --python scripts/build-period.py -- --radio-fit`.
+
+## Compact radio bench
+
+![Matched cutaways of the oak desk and compact bench, followed by two seated views showing the Apple II and the front of the loaded rack.](progression/18-compact-radio.jpg)
+
+The second fit uses a 1.48 × 0.70 m wall-mounted bench with a notch for the rack. The Apple II, personal objects, chair and rack retain their original size. The 1.03 m expedition shelf moves 45 mm toward the cab and 90 mm higher. It holds the globe, cameras and clapperboard beside the porthole. Shallow trays under the telephone hold the notebook and small test equipment.
+
+| In the installed position | Full oak desk | Compact bench |
+| --- | ---: | ---: |
+| Worktop width × depth | 2.04 × 0.98 m | 1.48 × 0.70 m |
+| Chair back to bunk envelope | 0.52 m | 0.77 m |
+| Galley partition moved aft | 0.90 m | 0 m |
+| Rack controls face | Galley | Seated operator |
+
+Open `period.html?view=fit&state=compact-radio` and switch vehicle states for the matched cutaway. The **Seated at the Apple II** and **Rack from the chair** views share an eye position. The measured plan shows the bench width and the passage with the chair at the keyboard. The galley uses the expedition fittings. The surviving ends of the old door runner stop on either side of the chair. Clearances describe the model in this position. Pulling out the rack for service would require moving the chair.
+
+The new Blender structure loads when this fit is selected. Both desk trials share the same equipment models. Rebuild the bench, shelf and partition geometry with `blender -b --python-exit-code 1 --python scripts/build-period.py -- --compact-radio`.

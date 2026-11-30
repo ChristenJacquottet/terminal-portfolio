@@ -1,4 +1,4 @@
-import { Box3, CanvasTexture, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Scene, SpotLight } from 'three';
+import { Box3, CanvasTexture, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Scene, SpotLight, Vector3 } from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { deskFurniture } from './room';
 import { art, profile } from './content';
@@ -6,6 +6,16 @@ import { addProps } from './props';
 import { featuredDisks, loadModel } from './desk';
 
 const rackItems = new Set('rack crt switch nas c64 patchleads server thinkpad macbook picluster drawers spool soldering ups drives powerstrip'.split(' '));
+
+function physicalBounds(root:Object3D) {
+  const box=new Box3();
+  root.updateWorldMatrix(true,true);
+  root.traverseVisible(o=>{
+    if (!(o instanceof Mesh) || o.geometry.type==='PlaneGeometry' && o.material.transparent) return;
+    box.expandByObject(o,true);
+  });
+  return box;
+}
 
 export async function workstation(loader: GLTFLoader, redraw: () => void) {
   const computer = await loadModel(()=>{});
@@ -76,5 +86,51 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   chair.rotation.y=Math.PI;
   chair.position.set(desktop.position.x+.04,0,-.78);
   trial.add(chair);
-  return trial;
+  // Save both fits as rigid placements of this single loaded equipment set.
+  // Take measurements before the viewer raises the whole trial to deck height.
+  const top=.755, shelf=1.4605;
+  const layout:Record<string,[number,number,number]>={
+    computer:[-.735,top+.003,-1.575], mug:[-.30,top,-1.62],
+    floppies:[-.351,top+.003,-1.372], phone:[-1.244,top,-1.626],
+    cassette:[-1.263,top,-1.292], 'mix-1':[-1.098,top,-1.261],
+    'mix-2':[-1.103,top+.012,-1.265], pens:[-.32,top,-1.829],
+    card:[-.16,top,-1.825], ball:[-.06,top,-1.71],
+    duck:[-.32,top+.003,-1.73], cube:[-.25,top,-1.258], bitcoin:[-.218,top,-1.72],
+    globe:[-1.296,shelf,-1.796], super8:[-1.025,shelf,-1.801],
+    camera:[-.774,shelf,-1.804], clapper:[-.544,shelf,-1.823],
+    notebook:[-1.235,.597,-1.418], pencil:[-1.265,.608,-1.326],
+    spectacles:[-1.255,.608,-1.488], eraser:[-1.115,.608,-1.352],
+    breadboard:[-1.305,.447,-1.398], multimeter:[-1.124,.447,-1.415],
+    joystick:[-1.24,.447,-1.691], headphones:[-1.245,.282,-1.409],
+    answering:[-1.215,.282,-1.687],
+  };
+  const positions=new Map<Object3D,[Vector3,Vector3]>();
+  for(const item of desktop.children){
+    if(item===furniture) continue;
+    const before=item.position.clone(), after=before.clone();
+    if(item.name==='lamp') after.add(new Vector3(-.57,top+min.y,0));
+    else {
+      const target=layout[item.name] ?? (!item.name ? [-.714,top+.001,-1.55] : undefined);
+      if(!target) continue;
+      const box=physicalBounds(item),center=box.getCenter(new Vector3());
+      after.add(new Vector3(target[0]-center.x,target[1]-box.min.y,target[2]-center.z));
+    }
+    positions.set(item,[before,after]);
+  }
+  const firstRotation=rack.rotation.y,firstCarrier=carrier.position.clone();
+  carrier.position.set(0,-min.y,0);rack.rotation.y=firstRotation+Math.PI;
+  const turned=physicalBounds(rack);
+  const compactCarrier=new Vector3(.243-turned.max.x,-min.y,-.810-turned.max.z);
+  const firstChair=chair.position.clone();
+  function setCompact(compact:boolean){
+    for(const [item,[before,after]] of positions)item.position.copy(compact?after:before);
+    furniture.visible=!compact;
+    rack.rotation.y=firstRotation+(compact?Math.PI:0);
+    carrier.position.copy(compact?compactCarrier:firstCarrier);
+    chair.position.copy(firstChair);
+    if(compact)chair.position.set(-.68,0,-1.03);
+    trial.updateMatrixWorld(true);
+  }
+  setCompact(false);
+  return {group:trial,setCompact};
 }

@@ -2,6 +2,12 @@
 from math import cos, pi, sin
 
 
+def radio_shelf(b, x_offset=0, lift=0):
+    b.box("Radio bookshelf",(-.879+x_offset,1.358+lift,-1.80),(1.03,.025,.218),"wood",.004)
+    for x in (-1.321,-.44):
+        b.rod("Shelf stay",(x+x_offset,1.193+lift,-1.90),(x+x_offset,1.35+lift,-1.702),.008,"steel")
+
+
 def quilt(b, y, z, phase):
     # The border rolls down over the ticking and the upper surface has shallow puckers.
     def point(u, v, lift=0):
@@ -143,9 +149,7 @@ def build(b):
         for a,c in [((.86,-1.87),(.84,-1.892)),((.84,-1.892),(1.33,-1.892)),
                     ((1.33,-1.892),(1.33,-1.86))]:
             rod("Clothbound wire",(x,*a),(x,*c),.005,"rubber")
-    box("Radio bookshelf",(-.879,1.358,-1.80),(1.03,.025,.218),"wood",.004)
-    for x in (-1.321,-.44):
-        rod("Shelf stay",(x,1.193,-1.90),(x,1.35,-1.702),.008,"steel")
+    radio_shelf(b)
     for j in range(6):
         box("Logbook spine",(-1.25+j*.034,1.478,-1.807),(.03,.207,.149),
             ("coverlet","blue","receiver")[j%3],.003)
