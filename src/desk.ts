@@ -305,7 +305,7 @@ function toFloatClone(src: BufferGeometry): BufferGeometry {
 const batchedRoots = new WeakSet<Object3D>();
 
 /** Batches static same-material leaf meshes under `root` without touching named/interactive sub-parts. */
-function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Object3D) => boolean) {
+export function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Object3D) => boolean) {
   if (batchedRoots.has(root)) return;
   batchedRoots.add(root);
   root.traverse((o) => {

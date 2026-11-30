@@ -3,7 +3,8 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { deskFurniture } from './room';
 import { art, profile } from './content';
 import { addProps } from './props';
-import { featuredDisks, loadModel } from './desk';
+import { featuredDisks, loadModel, mergeStaticLeaves } from './desk';
+import { forwardKeepsakes } from './forward-keepsakes';
 
 const rackItems = new Set('rack crt switch nas c64 patchleads server thinkpad macbook picluster drawers spool soldering ups drives powerstrip'.split(' '));
 
@@ -52,7 +53,8 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   const fittings=await addProps(work,loader,bounds,room,new SpotLight(),props,
     async()=>{},redraw,featuredDisks(),()=>{});
   if (!fittings || !props.has('rack')) throw new Error('Could not load the workstation');
-  await fittings();
+  let frame:Group|undefined, skull:Group|undefined;
+  await fittings(models=>{frame=models.frame;skull=models.longhorn;});
 
   // The rack equipment is registered individually in the desk scene. Turn the
   // complete loaded assembly about its own centre, preserving every shelf height.
@@ -70,6 +72,8 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
     if(o instanceof Mesh && o.geometry.type==='PlaneGeometry' &&
       o.material.transparent && o.rotation.x===-Math.PI/2) o.visible=false;
   });
+  for(const [name,prop] of props)mergeStaticLeaves(name,prop);
+  mergeStaticLeaves('Oak desk',furniture);
   const trial=new Group(), desktop=new Group();
   desktop.name='Work surface';
   desktop.add(...[...work.children]);
@@ -122,15 +126,21 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   const turned=physicalBounds(rack);
   const compactCarrier=new Vector3(.243-turned.max.x,-min.y,-.810-turned.max.z);
   const firstChair=chair.position.clone(), firstDesktop=desktop.position.clone();
-  // Turn the controls slightly toward the keyboard. Bound the loaded assembly,
-  // including the side leads, before locating it against the galley partition.
-  const forwardRotation=firstRotation-Math.PI/2-Math.PI/12;
+  // Put the rack back against the galley partition, controls facing the desk.
+  // Measure the loaded assembly, including the leads hanging from its side.
+  const forwardRotation=firstRotation+Math.PI;
   rack.rotation.y=forwardRotation;
   const angled=physicalBounds(rack);
-  const forwardCarrier=new Vector3(.247-angled.max.x,-min.y,-1.01-angled.max.z);
+  const forwardCarrier=new Vector3(.247-angled.max.x,-min.y,-1.86-angled.min.z);
   const shelfItems=new Set(['super8','camera','clapper']);
+  let personal:Group|undefined;
   function setFit(state:'radio-fit'|'compact-radio'|'forward-radio'){
     const compact=state==='compact-radio', forward=state==='forward-radio';
+    if(forward && !personal){
+      personal=forwardKeepsakes(frame,skull,redraw);
+      trial.add(personal);
+    }
+    if(personal)personal.visible=forward;
     desktop.position.copy(firstDesktop);
     if(forward){
       desktop.position.x-=1.08;

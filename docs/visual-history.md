@@ -336,3 +336,13 @@ The oak top measures 2.04 × 0.98 m and runs from x = −2.52 to −0.48 m. It c
 The navigator seat stays upright with about 6 cm between its back and the desk at their closest approach. A second test moving the desk 25 cm farther forward intersected the seat. To clear the driver's route, the two removable cab berths, former cab door leaf and raised step are lifted. A 0.60 m diameter body swept from behind the driver, across the old berth bay and behind the parked chair cleared the modelled furniture and partitions. This checks the route in the installed position. Rack servicing and chair travel are separate clearances.
 
 The 158,852-byte model contains the cut framing, door fixings, shelf and partitions. Equipment instances are shared with the other trials. Rebuild its geometry with `blender -b --python-exit-code 1 --python scripts/build-period.py -- --forward-radio`. Desktop and phone-sized Chromium covered state switching, direct links, cutaway, measured plan and both chair views.
+
+## Radio-room keepsakes and rack return
+
+![The same seated rack view before and after the turn, with the fitted wall and measured deck plan below.](progression/20-radio-workstation.jpg)
+
+Open `period.html?state=forward-radio&view=liner` for the wall or choose **Rack from the chair** to inspect the controls. The rack now sits square to the oak desk with its back toward the galley. Its along-hull span falls from 0.72 to 0.39 m and its aisle-side edge sits 0.15 m farther toward the starboard hull. The gap between the oak top and the rack is 0.34 m along the hull. The desk lamp projects into part of that gap. A swept 0.60 m diameter body still clears the driver’s route with the chair parked.
+
+The original travel map and six postcards fit between the portholes. The Dallas skull hangs above the aft porthole, the Taylor racquet rests on sleeved pegs, and the Réunion print hangs below the radio shelf. The forward fit uses the existing desk and fittings packs for these pieces. The labelled isolator, frequency card and clipped cable to the rack power strip were made for the conversion. These fittings are visual props in the study.
+
+The map requests the existing 156,804-byte WebP on first selecting this fit. No additional GLB is required. The study batches fixed prop geometry by material. In the **Starboard desk wall** view, a desktop Chromium render submitted 504 draw calls and 449,610 triangles. With the keepsakes hidden at the same camera it submitted 450 calls and 426,232 triangles. These are submitted geometry counts, not frame-time measurements. Desktop and emulated touch covered the wall, desk, rack, plan, state switching and a direct link back into the fit.

@@ -99,7 +99,7 @@ function blob(width: number, depth: number): Mesh {
 type PlaceOpts = { height?: number; width?: number; rotY?: number; y?: number; shadow?: boolean };
 
 /** Sits `object` on the desk at (x, z), scaled so its height (or largest footprint side) is `size` metres. */
-function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
+export function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
   const holder = new Group();
   holder.add(object);
   const box = new Box3().setFromObject(object);
@@ -117,7 +117,7 @@ function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
 }
 
 /** Hangs `object` flat on the wall, centred at (x, y), facing the room. */
-function hang(object: Object3D, x: number, y: number, wallZ: number, height: number, turn = 0) {
+export function hang(object: Object3D, x: number, y: number, wallZ: number, height: number, turn = 0) {
   const holder = new Group();
   holder.add(object);
   object.rotation.y += turn;
@@ -315,7 +315,7 @@ function shelf(x: number, y: number, wallZ: number, w: number, d: number): Group
 }
 
 /** A row of books, spines out, in the palette's cloth colours, a couple leaning. */
-function books(n: number): Group {
+export function books(n: number): Group {
   const g = new Group();
   const cloth = ["#5a3a28", "#2f6f6b", "#b8412c", "#d39b32", "#1f1d1b", "#ece2cc", "#3f5f8c", "#7a4a35", "#9d968a"];
   let x = 0;
@@ -407,6 +407,13 @@ function wallMap(onReady: () => void): Group {
   return g;
 }
 
+export function personalMap(onReady: () => void) {
+  const map = hang(wallMap(onReady), 0, 0, 0, 0.56);
+  addMapPostcards(map);
+  map.scale.setScalar(0.81);
+  return map;
+}
+
 /** An open graph-paper notebook with a BASIC doodle (the pencil is its own prop). */
 function notebook(): Group {
   const g = new Group();
@@ -469,7 +476,7 @@ function card(): Group {
 }
 
 /** A 1980s wooden tennis racquet, lying on the desk. */
-function racquet(): Group {
+export function racquet(): Group {
   const g = new Group();
   const wood = new MeshStandardMaterial({ color: "#a8743f", roughness: 0.45 });
   const headA = 0.115; // half-length of the oval head
@@ -656,6 +663,34 @@ function mortarboard(): Group {
   tassel.position.set(0.16, 0.01, 0.045);
   g.add(skull, board, button, cord, tassel);
   return g;
+}
+
+export function prepareReunionFrame(frame: Object3D) {
+  frame.updateWorldMatrix(true,true);
+  frame.traverse((o) => {
+    const mesh = o as Mesh;
+    const mat = mesh.material as MeshStandardMaterial | undefined;
+    if (!mesh.isMesh || !mat) return;
+    if (mat.name.includes("artwork")) {
+      // The packed backing sheet has normals but no UVs. Register the print
+      // to its upright rectangle before posing the frame on the shelf or wall.
+      if(!mesh.geometry.hasAttribute('uv')){
+        const geometry=mesh.geometry.clone(), pos=geometry.getAttribute('position');
+        const corners=Array.from({length:pos.count},(_,i)=>
+          new Vector3().fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld));
+        const area=new Box3().setFromPoints(corners);
+        const size=area.getSize(new Vector3());
+        geometry.setAttribute('uv',new Float32BufferAttribute(corners.flatMap(p=>[
+          (p.x-area.min.x)/size.x,(area.max.y-p.y)/size.y
+        ]),2));
+        mesh.geometry=geometry;
+      }
+      mat.map = reunionPrint();
+      mat.color.set("#ffffff");
+      mat.needsUpdate = true;
+    }
+    if (mat.name.includes("glass")) mesh.visible = false; // its tint hid the print
+  });
 }
 
 /** A picture frame around `art`: dark wood, a cream mat, the art. Faces +z, back at z = 0. */
@@ -943,9 +978,8 @@ export async function addProps(
   scene.add(cuttingMat(min.x - 0.12, max.x + 0.16, back + 0.03, max.z + 0.05));
   // Size the paper, postcards and threads together to clear the flange and the bookshelf.
   if ("windowFrame" in room) {
-    const map = hang(wallMap(onChange), 0.005, 0.58, wall, 0.56);
-    addMapPostcards(map);
-    map.scale.setScalar(0.81);
+    const map = personalMap(onChange);
+    map.position.set(0.005, 0.58, wall + 0.002);
     put("worldmap", map);
   }
   put("cube", place(rubik(), min.x - 0.25, max.z + 0.2, { height: 0.057, rotY: 0.5 }));
@@ -1200,17 +1234,7 @@ export async function addProps(
     }
   }
   if ("windowFrame" in room && byName.frame) {
-    byName.frame.traverse((o) => {
-      const mesh = o as Mesh;
-      const mat = mesh.material as MeshStandardMaterial | undefined;
-      if (!mesh.isMesh || !mat) return;
-      if (mat.name.includes("artwork")) {
-        mat.map = reunionPrint();
-        mat.color.set("#ffffff");
-        mat.needsUpdate = true;
-      }
-      if (mat.name.includes("glass")) mesh.visible = false; // its tint hid the print
-    });
+    prepareReunionFrame(byName.frame);
     byName.frame.rotation.x = -0.1; // leaning on the shelf, against the wall
     put("frame", place(byName.frame, shelfX - 0.05, wall + 0.06, { height: 0.24, y: shelfY, shadow: true }));
   }
@@ -1235,7 +1259,7 @@ export async function addProps(
     if (spill) spill.intensity = 0.35;
   }
   onChange();
-  return async () => {
+  return async (studyAssets?: (models: typeof byName) => void) => {
     const fittings = await loader.loadAsync("/models/fittings.glb");
     for (const item of fittings.scenes) byName[item.name] = item;
     const batch = new Group();
@@ -1244,6 +1268,7 @@ export async function addProps(
       const chair = byName.chair;
       if (!chair) throw new Error("Missing workstation chair");
       scene.add(put("chair", place(chair, 0, front+.32, {height:.85, y:floor})));
+      studyAssets?.(byName);
       return;
     }
     add("longhorn", (o) => { // above the map

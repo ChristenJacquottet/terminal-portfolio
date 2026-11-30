@@ -47,6 +47,8 @@ const plates: Record<string, Plate> = {
     caption:'From the compact bench, turn right to see the PVM and the equipment shelves.'},
   forward: {title:'Navigator to galley',eye:[.6,9,5.5],at:[-1.13,2.52,-.86],
     caption:'Look over the port side toward the navigator and radio booth. Switch vehicle state to compare the same span of hull.'},
+  liner: {title:'Starboard desk wall',kind:'eye',eye:[-1.35,1.40,-.38],at:[-1.05,1.39,-1.88],
+    caption:'Look from the passage across the radio station toward the two starboard portholes.'},
   exterior: {title:'Complete exterior',kind:'outside',eye:[-8,5,9],at:[0,2.1,0],
     caption:'Snupp’s textured expedition vehicle sets the envelope. The two forward doors, side glass, sloping windshields and tracks establish the fit.'}
 };
@@ -133,9 +135,9 @@ function drawMeasures(){
   const labels=compact?['1.48 m','0.77 m']:['0.90 m','0.68 m'];
   overlay.setAttribute('aria-label',compact?'The compact worktop is 1.48 metres long; the chair has 0.77 metres behind it.':'Partition shift 0.90 metres. Closed oven clearance 0.68 metres.');
   if(state.value==='forward-radio'){
-    spans[0]=[-2.52,-.48,-1.77];spans[1]=[-.473,.247,-1.27];
-    labels[0]='2.04 m';labels[1]='0.72 m';
-    overlay.setAttribute('aria-label','Oak desk length 2.04 metres. Angled rack occupies 0.72 metres along the hull.');
+    spans[0]=[-2.52,-.48,-1.77];spans[1]=[-.141,.247,-1.27];
+    labels[0]='2.04 m';labels[1]='0.39 m';
+    overlay.setAttribute('aria-label','Oak desk length 2.04 metres. Rack occupies 0.39 metres along the hull.');
   }
   overlay.querySelectorAll('g').forEach((g,i)=>{
     const [start,end,z]=spans[i], [x,y]=project(start,z), [right]=project(end,z);
@@ -245,8 +247,8 @@ function updateCaption(){
   if(state.value==='compact-radio')document.querySelector('#edition')!.textContent='2032 conversion | Compact radio bench';
   if(state.value==='forward-radio'){
     document.querySelector('#edition')!.textContent='2032 conversion · Forward oak desk';
-    if(['forward','fit','desk','rack','radio','plan','measures','starboard','navigator','cab','door'].includes(select.value))
-      document.querySelector('#caption')!.textContent='The full oak desk crosses the former cab partition. Splice plates hold the old starboard door shut around its original porthole. The navigator seat stays upright. The rack turns 15° toward the keyboard at the galley end.';
+    if(['forward','liner','fit','desk','rack','radio','plan','measures','starboard','navigator','cab','door'].includes(select.value))
+      document.querySelector('#caption')!.textContent='The rack faces the keyboard with its back to the galley partition. The travel map and its six postcards hang between the portholes. Christen’s cameras, slate and books share the expedition radio shelf.';
   }
   document.querySelector<HTMLElement>('#forward-record')!.hidden=state.value!=='forward-radio';
   document.querySelector<HTMLElement>('#compact-record')!.hidden=state.value!=='compact-radio';
