@@ -4,6 +4,34 @@ from pathlib import Path
 import runpy
 
 
+def drying_locker(b, converted=False):
+    def pipe(name, path, radius=.013, material="steel"):
+        for start, end in zip(path, path[1:]):
+            rod(name, start, end, radius, material)
+
+    box,rod=b.box,b.rod
+    b.category("core-locker" if converted else "utility")
+    for z in (-.70,.56):
+        box("Drying locker cheek",(3.91,.93,z),(.42,1.84,.027),"paint",.006)
+    box("Drying locker crown",(3.91,1.86,-.07),(.42,.035,1.29),"paint",.006)
+    rod("Coat rail",(3.89,1.68,.20 if converted else -.69),(3.89,1.68,.55),.016,"steel")
+    coats=() if converted else ((-.47,"wool"),(-.14,"blue"),(.19,"linen"))
+    for z,cloth in coats:
+        pipe("Coat hanger",[(3.89,1.695,z),(3.89,1.61,z),(3.89,1.52,z-.13),
+                            (3.89,1.52,z+.13),(3.89,1.61,z)],.007,"steel")
+        b.ellipsoid("Expedition jacket",(3.89,1.16,z),(.161,.78,.255),cloth)
+        for s in (-1,1):
+            rod("Jacket sleeve",(3.89,1.47,z+s*.086),(3.81,.94,z+s*.12),.051,cloth)
+        pipe("Button placket",[(3.817,1.43,z),(3.807,1.19,z),(3.827,.91,z)],.006,"trim")
+    for i in range(8):
+        z=-.62+i*.151
+        rod("Drying grid",(3.72,.26,z),(4.10,.26,z),.009,"steel")
+    for x in (3.74,4.07):
+        rod("Rack bearer",(x,.25,-.66),(x,.25,.53),.015,"steel")
+    pipe("Heater coil",[(3.78,.09,-.64),(3.78,.09,.46),(3.92,.09,.46),
+                        (3.92,.09,-.63),(4.04,.09,-.63),(4.04,.09,.45)],.028,"black")
+
+
 def build(b, radio_fit=False):
     box, rod = b.box, b.rod
 
@@ -137,25 +165,7 @@ def build(b, radio_fit=False):
     for offset in (-.024,0,.024):
         box("Drain slot",(3.15+offset,.019,-1.43),(.007,.002,.057),"black")
 
-    b.category("utility")
-    for z in (-.70,.56):
-        box("Drying locker cheek",(3.91,.93,z),(.42,1.84,.027),"paint",.006)
-    box("Drying locker crown",(3.91,1.86,-.07),(.42,.035,1.29),"paint",.006)
-    rod("Coat rail",(3.89,1.68,-.69),(3.89,1.68,.55),.016,"steel")
-    for z,cloth in ((-.47,"wool"),(-.14,"blue"),(.19,"linen")):
-        pipe("Coat hanger",[(3.89,1.695,z),(3.89,1.61,z),(3.89,1.52,z-.13),
-                            (3.89,1.52,z+.13),(3.89,1.61,z)],.007,"steel")
-        b.ellipsoid("Expedition jacket",(3.89,1.16,z),(.161,.78,.255),cloth)
-        for s in (-1,1):
-            rod("Jacket sleeve",(3.89,1.47,z+s*.086),(3.81,.94,z+s*.12),.051,cloth)
-        pipe("Button placket",[(3.817,1.43,z),(3.807,1.19,z),(3.827,.91,z)],.006,"trim")
-    for i in range(8):
-        z=-.62+i*.151
-        rod("Drying grid",(3.72,.26,z),(4.10,.26,z),.009,"steel")
-    for x in (3.74,4.07):
-        rod("Rack bearer",(x,.25,-.66),(x,.25,.53),.015,"steel")
-    pipe("Heater coil",[(3.78,.09,-.64),(3.78,.09,.46),(3.92,.09,.46),
-                        (3.92,.09,-.63),(4.04,.09,-.63),(4.04,.09,.45)],.028,"black")
+    drying_locker(b)
     b.category("vestibule")
     box("Electrical distribution case",(4.03,1.35,1.26),(.14,.59,.38),"paint",.012)
     for i in range(6):

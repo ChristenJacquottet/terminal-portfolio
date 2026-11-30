@@ -63,8 +63,12 @@ const plates: Record<string, Plate> = {
     caption:'Look beneath the lower cot from the cab passage.'},
   staging: {title:'Scavenging gear by the hatch',kind:'eye',eye:[3.67,1.32,1.56],at:[2.42,1.00,1.30],
     caption:'Look forward from the boarding hatch across the wet vestibule.'},
-  airlockplan: {title:'Aft airlock plan',kind:'plan',eye:[3.03,13,.711],at:[3.03,2.5,.71],
-    caption:'Follow the passage through the inner door to the port boarding hatch.'}
+  airlockplan: {title:'Aft circulation plan',kind:'plan',eye:[3.031,13,.08],at:[3.03,2.5,.08],
+    caption:'From the mess passage, turn to port for the boarding hatch or to starboard for the washroom.'},
+  core: {title:'Life support locker',kind:'eye',eye:[2.55,1.18,-.27],at:[3.925,1.025,-.075],
+    caption:'Look directly into the aft drying locker. Switch vehicle states to compare its fittings.'},
+  serving: {title:'Galley from the mess',kind:'eye',eye:[1.54,1.34,1.327],at:[1.54,1.10,-.67],
+    caption:'Look over the mess table at the folding fittings on the aisle side of the galley.'}
 };
 
 const canvas=document.querySelector('canvas')!;
@@ -153,14 +157,16 @@ function drawMeasures(){
   overlay.querySelectorAll('g').forEach(group=>group.style.display=aftPlan?'none':'');
   if(aftPlan){
     const route=[[1.98,-.094],[2.08,-.12],[2.22,-.176],[2.41,-.178],[2.56,-.19],[2.78,-.354],
-                 [3.187,-.375],[3.187,.81],[3.32,1.55],[3.32,1.63]];
+                 [3.187,-.375]];
+    const washBranch=[[3.18,-.68],[3.16,-.86],[3.15,-.96],[3.123,-1.035],[3.063,-1.12],[3.005,-1.18]];
+    route.push(...washBranch,...washBranch.slice(0,-1).reverse(),[3.187,-.375],[3.187,.81],[3.32,1.55],[3.32,1.63]);
     walk.style.display=walkLabel.style.display='';
     walk.setAttribute('points',route.map(([x,z])=>project(x,z).join(',')).join(' '));
     const [x,y]=project(3.187,.39),edge=project(3.187+.52,.39);
     walk.setAttribute('stroke-width',String(Math.hypot(edge[0]-x,edge[1]-y)));
     walkLabel.setAttribute('x',String(x));walkLabel.setAttribute('y',String(y));
     walkLabel.textContent='0.52 m';
-    overlay.setAttribute('aria-label','A 52 centimetre wide route from the mess passage through the inner door to the boarding hatch.');
+    overlay.setAttribute('aria-label','A 52 centimetre wide route connects the mess passage, boarding hatch and washroom.');
     return;
   }
   const compact=state.value==='compact-radio';
@@ -214,7 +220,8 @@ function clipping(){
     // Both fixed vestibule eye positions see the desk through the solid mess bulkhead.
     if(fittedDesk)fittedDesk.visible=!(state.value==='port-bay' && (select.value==='entry'||select.value==='staging'));
     fitGroup.traverse(o=>{
-      if(o instanceof T.Mesh && (o.name.startsWith('partitions__')||o.name.startsWith('wet-door__')))
+      if(o instanceof T.Mesh && o.name.startsWith('galley-infill__'))o.visible=state.value!=='port-bay';
+      if(o instanceof T.Mesh && (o.name.startsWith('partitions__')||o.name.startsWith('wet-door__')||o.name.startsWith('wash-door__')||o.name.startsWith('galley-infill__')))
         o.material.clippingPlanes=!interior&&walls.value==='cut'?[cutFrames]:null;
       if(o instanceof T.Mesh && o.name.startsWith('sealed-door__'))
         o.material.clippingPlanes=!interior&&!plan&&side==='side-starboard'?[cutNear]:null;
@@ -233,7 +240,8 @@ function clipping(){
     if(!(o instanceof T.Mesh))return;
     const room=o.name.split('__')[0];
     const bareCab=state.value==='stripped'||testing&&forwardDesk();
-    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(testing && (room==='radio'||room==='partitions'||room==='berths'&&state.value==='port-bay'||room==='galley'&&state.value==='radio-fit'));
+    const portReplacement=state.value==='port-bay'&&(room==='berths'||room==='utility');
+    o.visible=(room!=='roof'||interior)&&(room!=='cab-berths'||!bareCab) && !(testing && (room==='radio'||room==='partitions'||portReplacement||room==='galley'&&state.value==='radio-fit'));
     const plane = interior ? undefined : room==='partitions' && walls.value==='cut' ? cutFrames :
       !plan && (room===side||room===end) ? cutNear : undefined;
     (o.material as T.MeshStandardMaterial).clippingPlanes=plane?[plane]:null;
@@ -249,7 +257,7 @@ function size(){
   const dir=new T.Vector3(...active.eye).sub(new T.Vector3(...active.at)).normalize();
   const right=new T.Vector3(0,1,0).cross(dir).normalize(), up=dir.clone().cross(right);
   const projected=(axis:T.Vector3)=>Math.abs(axis.x)*8.5+Math.abs(axis.y)*(active.kind==='outside'?5.5:4.16)+Math.abs(axis.z)*4.12;
-  const span=1.09*Math.max(projected(up),projected(right)/aspect);
+  const span=1.09*(select.value==='airlockplan'?Math.max(2.85,4.12/aspect):Math.max(projected(up),projected(right)/aspect));
   ortho.left=-span*aspect/2;ortho.right=-ortho.left;ortho.top=span/2;ortho.bottom=-ortho.top;
   ortho.updateProjectionMatrix();eye.aspect=aspect;eye.updateProjectionMatrix();requestDraw();
 }
@@ -273,7 +281,7 @@ function choose(){
     eye.lookAt(new T.Vector3(...active.at).add(offset));eye.rotation.reorder('YXZ');
   }else{
     ortho.up.set(0,1,0);
-    ortho.zoom=select.value==='bayplan'?1.35:select.value==='airlockplan'?1.46:['fit','measures','forward','bay'].includes(select.value)?2:1;ortho.position.fromArray(active.eye);
+    ortho.zoom=select.value==='bayplan'?1.35:['fit','measures','forward','bay'].includes(select.value)?2:1;ortho.position.fromArray(active.eye);
     controls.target.fromArray(active.at);controls.update();
   }
   document.querySelector('#view-title')!.textContent=active.title;
@@ -300,7 +308,9 @@ function updateCaption(){
       document.querySelector('#caption')!.textContent='The rack faces the keyboard with its back to the galley partition. The travel map and its six postcards hang between the portholes. Christen’s cameras, slate and books share the expedition radio shelf.';
   }
   if(state.value==='port-bay'){
-    document.querySelector('#edition')!.textContent='2032 conversion · Port workshop and aft airlock';
+    document.querySelector('#edition')!.textContent='2032 conversion · Port workshop and utilities';
+    if(select.value==='utility'||select.value==='core')document.querySelector('#caption')!.textContent='The heater grid survives under the battery shelf. Above it, a lipped water tray separates the snow-melt equipment from the power bank. The last 35 cm of coat rod dries one pair of gloves.';
+    if(select.value==='serving')document.querySelector('#caption')!.textContent='The upper galley panel has been cut out between its two jambs. The capped sill and the original folding fittings remain on the mess side.';
     if(select.value==='entry')document.querySelector('#caption')!.textContent='Felt boots drain beneath the slatted seat. Beside the parka, the salvaged charge controller hangs below the original porcelain fuse panel.';
     if(select.value==='staging')document.querySelector('#caption')!.textContent='The pack, face protection and salvage tools hang on the old forward bulkhead. Reserve cans ride low beside the boarding hatch.';
     if(select.value==='pantry')document.querySelector('#caption')!.textContent='Two shelves of reserve rations rise above the table edge. The beans, rice and onions pull out beneath them from the aisle end.';
@@ -408,6 +418,7 @@ function applySurfaces(root:T.Group,tiles:Record<string,T.Texture>){
     let mat=rooms.get(room);
     if(!mat){
       mat=source.clone();mat.clipShadows=true;mat.side=T.DoubleSide;
+      if(source.name==='vinyl'){mat.side=T.FrontSide;mat.depthWrite=false;}
       const surface=tiles[source.name];
       if(surface){
         mat.map=surface;mat.bumpMap=surface;
@@ -426,11 +437,14 @@ function loadStructure(key:TrialState){
     job=loader.loadAsync('/models/'+key+'.glb').then(async({scene})=>{
       applySurfaces(scene,surfaces);
       if(key==='forward-radio'){
-        const leaves:T.Mesh[]=[];
-        scene.traverse(o=>{if(o instanceof T.Mesh && o.name.startsWith('wet-door__'))leaves.push(o);});
-        const hinge=new T.Group();hinge.name='Wet lobby hinge';hinge.position.set(2.78,0,.71);
-        scene.add(hinge);
-        leaves.forEach(leaf=>hinge.attach(leaf));
+        for(const [room,name,x,z] of [['wet-door','Wet lobby hinge',2.78,.71],
+                                      ['wash-door','Washroom hinge',3.59,-.82]] as const){
+          const leaves:T.Mesh[]=[];
+          scene.traverse(o=>{if(o instanceof T.Mesh && o.name.startsWith(room+'__'))leaves.push(o);});
+          const hinge=new T.Group();hinge.name=name;hinge.position.set(x,0,z);
+          scene.add(hinge);
+          leaves.forEach(leaf=>hinge.attach(leaf));
+        }
       }
       if(key==='port-bay'){
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
@@ -463,6 +477,8 @@ async function ensureTrial(){
     for(const old of structures.values())old.removeFromParent();
     const hinge=structure.getObjectByName('Wet lobby hinge');
     if(hinge)hinge.rotation.y=target==='port-bay'?Math.PI:0;
+    const washHinge=structure.getObjectByName('Washroom hinge');
+    if(washHinge)washHinge.rotation.y=target==='port-bay'?-155*Math.PI/180:0;
     desk.setFit(deskFit);
     if(addition)fitGroup.add(addition);
     fitGroup.add(structure);shownFit=target;

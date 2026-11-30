@@ -62,7 +62,7 @@ class Fittings:
 
     def mesh(self,name,vertices,faces,material,smooth=False):
         rgb,metal,rough=self.finishes[material]
-        family = ('coverlet' if material=='coverlet' else
+        family = ('vinyl' if material=='clear vinyl' else 'coverlet' if material=='coverlet' else
                   'textile' if material in ('linen','wool','flax','ticking','cab stripe','shell cloth','pack nylon') else
                   'hide' if material in ('leatherette','cab hide','blue') else
                   'timber' if material in ('wood','wainscot') else 'alloy' if metal >= .4 else 'paint')
@@ -110,12 +110,14 @@ class Fittings:
                   [[v.index for v in f.verts] for f in bm.faces],material,True)
         bm.free()
 
-    def text(self,name,body,position,height,material,normal=(1,0,0)):
+    def text(self,name,body,position,height,material,normal=(1,0,0),marker=False):
         curve=bpy.data.curves.new(name,'FONT')
         curve.body=body
         curve.size=height
         curve.resolution_u=2
         curve.align_x='CENTER'
+        if marker:
+            curve.shear=.16
         obj=bpy.data.objects.new(name,curve)
         bpy.context.collection.objects.link(obj)
         evaluated=obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -124,7 +126,9 @@ class Fittings:
         up=Vector((0,1,0)) if abs(n.y)<.95 else Vector((-1,0,0))
         across=up.cross(n).normalized()
         up=n.cross(across)
-        self.mesh(name,[Vector(position)+across*v.co.x+up*v.co.y for v in mesh.vertices],
+        def ink_height(x,y):
+            return y+.035*height*sin(1.6*x/height) if marker else y
+        self.mesh(name,[Vector(position)+across*v.co.x+up*ink_height(v.co.x,v.co.y) for v in mesh.vertices],
                   [tuple(f.vertices) for f in mesh.polygons],material)
         evaluated.to_mesh_clear()
         bpy.data.objects.remove(obj,do_unlink=True)
@@ -148,12 +152,15 @@ class Fittings:
             rays.append((r*cos(a),r*sin(a),sqrt(1-r*r)))
         surfaces={}
         for family,(metal,rough) in {'alloy':(.56,.41),'paint':(.13,.62),
-                                     'textile':(0,.93),'coverlet':(0,.93),'hide':(.02,.66),'timber':(0,.71)}.items():
+                                     'textile':(0,.93),'coverlet':(0,.93),'hide':(.02,.66),'timber':(0,.71),
+                                     'vinyl':(.04,.20)}.items():
             mat=bpy.data.materials.new(family)
             mat.use_nodes=True
             bs=mat.node_tree.nodes.get('Principled BSDF')
             bs.inputs['Metallic'].default_value=metal
             bs.inputs['Roughness'].default_value=rough
+            if family=='vinyl':
+                bs.inputs['Alpha'].default_value=.42
             color=mat.node_tree.nodes.new('ShaderNodeVertexColor')
             color.layer_name='Tint'
             mat.node_tree.links.new(color.outputs['Color'],bs.inputs['Base Color'])
@@ -208,7 +215,7 @@ if port_bay:
 elif compact or forward:
     runpy.run_path(str(ROOT/'scripts/period-shell.py'))['build'](kit,radio_fit=True,compact=compact,forward=forward)
     for key in list(kit.batches):
-        if key[0] not in ('partitions','wet-door'):
+        if key[0] not in ('partitions','wet-door','wash-door','galley-infill'):
             del kit.batches[key]
     if forward:
         kit.category('radio-shelf')

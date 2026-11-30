@@ -129,7 +129,7 @@ def build(b, radio_fit=False, compact=False, forward=False):
         b.ellipsoid('Opal lamp lens',(x,2.027,z),(.163,.049,.163),'enamel')
 
     b.category('partitions')
-    def panel(a,c,bottom,top):
+    def panel(a,c,bottom,top,removable_upper=False):
         dx,dz=c[0]-a[0],c[1]-a[1]
         span=hypot(dx,dz)
         from math import atan2
@@ -138,7 +138,11 @@ def build(b, radio_fit=False, compact=False, forward=False):
             if hi>lo:
                 b.box('Bulkhead',(a[0]+dx/2,(lo+hi)/2,a[1]+dz/2),(span,hi-lo,thickness),mat,0,rotation)
         strip(bottom,min(top,.89),.045,'wainscot')
+        if removable_upper:
+            b.category('galley-infill')
         strip(max(bottom,.89),top,.045,'cream')
+        if removable_upper:
+            b.category('partitions')
         if bottom<.90<top:
             strip(.887,.91,.050,'trim')
         for x,z in (a,c):
@@ -201,7 +205,7 @@ def build(b, radio_fit=False, compact=False, forward=False):
     if not shift_galley:
         panel((.30,-SIDE),(.30,-.81),0,H)
         door((.30,-.81),(.89,-.48))
-        panel((.89,-.48),(2.38,-.48),0,H)
+        panel((.89,-.48),(2.38,-.48),0,H,removable_upper=forward)
     for a,c in [(-SIDE,-.68),(.12,SIDE)]:
         panel((2.38,a),(2.38,c),0,H)
     door((2.38,-.68),(2.38,.12))
@@ -244,6 +248,8 @@ def build(b, radio_fit=False, compact=False, forward=False):
             b.rod('Hinge pin',local(.013,h,.03),local(.013,h+.084,.03),.013,'steel')
     if not forward:
         leaf(-1.49,-.165,.72,0)
+    if forward:
+        b.category('wash-door')
     leaf(3.59,-.80,0,.70)
     if forward:
         b.category('wet-door')
