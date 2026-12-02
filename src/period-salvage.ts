@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gearFittings } from './period-gear';
 import { stowageFittings } from './period-stowage';
 
-import { inSight, setSightlineCamera } from './period-sightlines';
+import { inSight, nearFitting, setSightlineCamera } from './period-sightlines';
 
 export const pantryShift=.175; // deck z, towards the galley entrance
 
@@ -108,7 +108,8 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       projected.copy(slot.center).applyMatrix4(parent.matrixWorld).project(camera);
       const peripheral=Math.abs(projected.x)>.85 || Math.abs(projected.y)>1.1;
       const acrossVestibule=slot.key==='jacket' && eyeLocal.z<.71;
-      const reduced=folder.endsWith('/half') || overview || interior && (peripheral || acrossVestibule || eyeLocal.distanceTo(slot.center)>1.85);
+      const closeDetail = rich && interior && nearFitting(slot.key, eyeLocal, .9);
+      const reduced=folder.endsWith('/half') || overview || interior && (acrossVestibule || !closeDetail && (peripheral || eyeLocal.distanceTo(slot.center)>1.85));
       const oneSize=slot.key==='signal-kit';
       const tier=rich ? (reduced&&!oneSize?'realism/half':'realism') : batch?'salvage':folder;
       const model=slot.models.get(tier);

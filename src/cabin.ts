@@ -25,12 +25,12 @@ export function deckOrigin(floorY: number, wallZ: number) {
   return new Vector3(deskDatumX, floorY, wallZ + starboardDatum);
 }
 
-export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarView: Texture | null, liner: Group) {
+export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarView: Texture | null, liner: Group, radioCard: Texture) {
   const deck = new Group();
   deck.name = 'Solo winter cabin';
   deck.position.copy(deckOrigin(floorY, wallZ));
   scene.add(deck);
-  deck.add(liner, radioSwitchgear());
+  deck.add(liner, radioSwitchgear(radioCard));
   const y = hull.portHeight - hull.deck;
   const frame = new Group();
   frame.name = 'window';

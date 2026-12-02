@@ -1,3 +1,4 @@
+import { headphoneConnection } from "./headphones";
 import { compactTouch } from "./device";
 // The desk scene: the computer on a desk in a room, with the live terminal mounted on the monitor.
 // Loaded on demand by `exit`, so the terminal itself never pays for three.js.
@@ -235,6 +236,8 @@ const PROTECTED_SUBNODES = new Set([
   "handset",
   "Empty.001_4",
   "walkman-lid",
+  "headphone-plug",
+  "headphone-lead",
   "joystick-stick", // games-arcade.ts: the stick leans with the arrow keys
 ]);
 
@@ -612,6 +615,7 @@ export async function createDesk(opts: {
     mount(parent: HTMLElement): void;
     muted(): boolean;
     setMuted(m: boolean): void;
+    onChange(fn: (muted: boolean) => void): void;
   };
 }): Promise<Desk> {
   const { host, screenEl } = opts;
@@ -1057,6 +1061,7 @@ export async function createDesk(opts: {
   let sampledFrames = 0;
   let slowFrames = 0;
   let fastFrames = 0;
+  let navigationRatio = nativeRatio;
   function sampleNavigation(elapsed: number, drawMs: number) {
     if (editing) return;
     const ratio = renderer.getPixelRatio();
@@ -1099,10 +1104,17 @@ export async function createDesk(opts: {
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
     if ((striding || moving) && !transitioning && !seated && !outside?.active && !document.hidden) {
+      if (!lastMotionFrame && renderer.getPixelRatio() !== navigationRatio) renderer.setPixelRatio(navigationRatio);
       if (lastMotionFrame) sampleNavigation(elapsed, frameMs);
+      navigationRatio = renderer.getPixelRatio();
       lastMotionFrame = now;
     } else {
-      lastMotionFrame = sampledFrames = slowFrames = 0;
+      lastMotionFrame = sampledFrames = slowFrames = fastFrames = 0;
+      // Render the stationary inspection frame at full resolution. Remember the
+      // device's moving budget for the next walk instead of measuring it again.
+      if (!moving && !striding && !tweening && !outside?.active && !host.hidden && renderer.getPixelRatio() < nativeRatio) {
+        renderer.setPixelRatio(nativeRatio);
+      }
     }
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     if (outside?.active) outside.draw();
@@ -2098,6 +2110,21 @@ export async function createDesk(opts: {
   const ready = propsReady.then(async () => {
     opts.onProgress(0.69, "preparing materials");
     for (const [name, prop] of props) mergeStaticLeaves(name, prop);
+    const headset = props.get("headphones"), tapeDeck = props.get("cassette");
+    if (opts.sound && headset && tapeDeck) {
+      const pose = headphoneConnection(headset, tapeDeck);
+      let amount = opts.sound.muted() ? 0 : 1;
+      let revision = 0;
+      pose(amount);
+      opts.sound.onChange(muted => {
+        const id = ++revision, start = amount, end = muted ? 0 : 1;
+        void animate(410, t => {
+          if (id !== revision) return;
+          amount = start + (end - start) * t * t * (3 - 2 * t);
+          pose(amount);
+        }).then(relight);
+      });
+    }
     deskApi = {
       scene,
       camera,

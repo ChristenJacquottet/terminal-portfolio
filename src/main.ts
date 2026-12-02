@@ -63,6 +63,7 @@ function stepBack() {
         setRackMix: audio.setRackMix,
         mount: (parent) => void mountSoundToggle(parent),
         muted: () => audio.muted,
+        onChange: (fn) => audio.onChange(fn),
         setMuted: (m) => audio.setMuted(m),
       },
     }),

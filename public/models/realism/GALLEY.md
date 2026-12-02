@@ -1,6 +1,6 @@
 # Solo galley and serving hatch
 
-The realism overlay fits the original expedition stove, sink and pass-through in finished-deck metres. Desktop uses a 1024-pixel cookpot/oak atlas, 768-pixel kettle colour and pantry wrapper maps and 320-pixel cookware surface maps. Phone uses 256-pixel cookware colour, a 384-pixel wrapper sheet and 128-pixel cookware surface maps. Both have seven material batches.
+The realism overlay fits the original expedition stove, sink and pass-through in finished-deck metres. Desktop uses a 1024-pixel cookpot/oak atlas, 768-pixel kettle colour, a 1024-pixel wrapper sheet and 320-pixel cookware surface maps. Phone uses 256-pixel cookware colour, a 640-pixel wrapper sheet and 128-pixel cookware surface maps. Both have seven material batches.
 
 | Source | Credit and license | Edits |
 | --- | --- | --- |

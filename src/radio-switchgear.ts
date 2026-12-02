@@ -3,6 +3,7 @@ import {
   CanvasTexture,
   CatmullRomCurve3,
   CylinderGeometry,
+  type Texture,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -11,7 +12,8 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-export function radioSwitchgear() {
+export const radioCardUrl = '/textures/notes/dusk-radio.webp';
+export function radioSwitchgear(cardTexture: Texture) {
   const hardware = new Group();
   hardware.name = 'Radio switch and mountings';
 
@@ -63,66 +65,28 @@ export function radioSwitchgear() {
   }
 
   const label = document.createElement('canvas');
-  label.width = 768;
-  label.height = 256;
+  label.width = 256;
+  label.height = 124;
   const ctx = label.getContext('2d')!;
-  ctx.fillStyle = '#e3d5aa';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#b3b0a0';
-  ctx.lineWidth = 2;
-  for (let y = 73; y < 240; y += 51) {
-    ctx.beginPath();
-    ctx.moveTo(16, y);
-    ctx.lineTo(496, y);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#3d4948';
-  ctx.font = 'bold 34px monospace';
-  ctx.fillText('RADIO  /  DUSK', 19, 51);
-  ctx.font = 'italic 27px Georgia';
-  ctx.fillText('142–168 MHz   ·   avoid sweep', 17, 112);
-  ctx.fillText('analog watch   /   listen first', 17, 163);
-  ctx.fillText('last call   ·   no reply', 17, 215);
   ctx.fillStyle = '#dedbc9';
-  ctx.fillRect(516, 0, 252, 124);
+  ctx.fillRect(0, 0, 256, 124);
   ctx.fillStyle = '#343a33';
   ctx.font = 'bold 35px monospace';
-  ctx.fillText('AIR-GAP', 528, 47);
+  ctx.fillText('AIR-GAP', 12, 47);
   ctx.font = 'bold 27px monospace';
-  ctx.fillText('RACK ISOLATION', 522, 93);
-  const tex = new CanvasTexture(label);
-  tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = 4;
-  const paper = new MeshStandardMaterial({ map: tex, roughness: 0.93 });
-  function slip(
-    w: number,
-    h: number,
-    x: number,
-    y: number,
-    z: number,
-    u0: number,
-    v0: number,
-    u1: number,
-    v1: number,
-  ) {
-    const plane = new PlaneGeometry(w, h),
-      uv = plane.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
-    const piece = new Mesh(plane, paper);
-    piece.position.set(x, y, z);
-    hardware.add(piece);
-    piece.userData.hotspot = {
-      kind: 'cabinPlate',
-      label: u0 === 0 ? 'Dusk RF frequency card' : 'Rack isolation plate',
-      hint: 'inspect note',
-    };
-  }
-  slip(0.171, 0.089, -1.236, 1.075, -1.917, 0, 0, 512 / 768, 1);
-  slip(0.111, 0.034, -1.027, 1.087, -1.872, 518 / 768, 0.52, 1, 0.99);
-  const pin = new Mesh(new CylinderGeometry(0.003, 0.003, 0.004, 8), steel);
-  pin.rotation.x = Math.PI / 2;
-  pin.position.set(-1.233, 1.115, -1.914);
-  hardware.add(pin);
+  ctx.fillText('RACK ISOLATION', 6, 93);
+  const badge = new CanvasTexture(label);
+  badge.colorSpace = cardTexture.colorSpace = SRGBColorSpace;
+  badge.anisotropy = cardTexture.anisotropy = 4;
+  const plate = new Mesh(new PlaneGeometry(.111,.034), new MeshStandardMaterial({map: badge, roughness: .82}));
+  plate.position.set(-1.027,1.087,-1.872);
+  plate.userData.hotspot = {kind: 'cabinPlate', label: 'Rack isolation plate', hint: 'inspect plate'};
+  const card = new Mesh(new PlaneGeometry(.194,.112),
+    new MeshStandardMaterial({map: cardTexture, roughness: .94, alphaTest: .44}));
+  card.position.set(-1.236,1.075,-1.916);
+  card.rotation.z = -.025;
+  card.userData.hotspot = {kind: 'cabinPlate', label: 'Dusk RF frequency card', hint: 'read the card'};
+  hardware.add(plate,card);
   return hardware;
 }
 

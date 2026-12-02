@@ -49,6 +49,11 @@ export function setSightlineCamera(camera:Camera,origin=new Vector3(0,hull.deck,
   frustum.setFromProjectionMatrix(matrix);
   local.copy(camera.position).sub(origin);
 }
+export function nearFitting(key: string, eye: Vector3, metres: number) {
+  return extents[key]?.some(([x,y,z,X,Y,Z]) =>
+    Math.hypot(Math.max(x-eye.x,0,eye.x-X), Math.max(y-eye.y,0,eye.y-Y),
+      Math.max(z-eye.z,0,eye.z-Z)) <= metres);
+}
 export function inSight(key:string,interior:boolean){
   const candidates=extents[key];
   if(!candidates)return true;

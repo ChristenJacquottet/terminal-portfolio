@@ -1,6 +1,6 @@
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
-import { dedup, flatten, join, meshopt, prune, simplify, weld } from '@gltf-transform/functions';
+import { dedup, flatten, join, meshopt, prune, simplifyPrimitive, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -48,7 +48,7 @@ for (const phone of [false, true]) {
   const wood = root.listMaterials().find(m => m.getName() === 'timber');
   const size = phone ? 256 : 1024;
   const strip = size / 4;
-  const artwork=await sharp(sleeveArtwork()).resize(phone ? 384 : 768).webp({quality:80}).toBuffer();
+  const artwork=await sharp(sleeveArtwork()).resize(phone ? 640 : 1024).webp({quality:80}).toBuffer();
   labels.getBaseColorTexture().setImage(artwork).setMimeType('image/webp').setName('Printed provision wrappers');
   // An old copper wash differentiates the kettle from the grey aluminium
   // saucepan while retaining the source dents, soot and tarnish.
@@ -113,7 +113,17 @@ for (const phone of [false, true]) {
     tex.setImage(await sharp(tex.getImage()).resize(phone ? 128 : 320).webp({quality:73,effort:6}).toBuffer());
     tex.setMimeType('image/webp');
   }
-  await doc.transform(flatten(),join(),weld(),simplify({simplifier:MeshoptSimplifier,
-    ratio:phone ? .30 : .59,error:phone ? .012 : .004}),dedup(),prune(),meshopt({encoder:MeshoptEncoder,level:'high',quantizePosition:13,quantizeNormal:8,quantizeColor:8,quantizeTexcoord:11}));
+  // A shared material can span the whole room. Reducing it after joining
+  // used the room's scale for millimetre-wide lid seams and printed letters.
+  await doc.transform(flatten(), weld());
+  for (const mesh of root.listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      if (mesh.getName().startsWith('real-pantry__') || prim.getMaterial() === labels) continue;
+      simplifyPrimitive(prim, {simplifier: MeshoptSimplifier,
+        ratio: phone ? .30 : .59, error: phone ? .006 : .002});
+    }
+  }
+  await doc.transform(join(), dedup(), prune(), meshopt({encoder: MeshoptEncoder, level: 'high',
+    quantizePosition: 16, quantizeNormal: 10, quantizeColor: 8, quantizeTexcoord: 13}));
   await io.write(output + (phone ? '/galley-phone.glb' : '/galley.glb'),doc);
 }

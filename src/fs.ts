@@ -87,15 +87,14 @@ function build(): DirNode {
 
   add(me, file("watch.log", () => [
     [s("KHARKIVCHANKA 23  /  RADIO WATCH", "bright")],
-    [s("Polar plateau · relief traverse 41", "dim")],
+    [s("Denton County, North Texas · winter 2032", "dim")],
     [],
-    [s("04:10  Dispatch still lists Relay Six as empty. Its meter went dark six weeks ago. The allocation model moved their diesel to a busier route.")],
-    [s("04:17  Heard a spoon tapping a mug over the carrier. Then Irena, reading the serial number off their pump. Eleven people there. The meter was the only thing they lost.")],
-    [s("04:31  Used the old routing model to work out a crossing. Oleg walked the first flags and found the lead it missed. Pencil correction on the chart.")],
-    [s("04:52  Six acknowledged two cans and a replacement meter on the next sledge. They offered their spare radio valve. Wrapped it in a mitten for us.")],
+    [s("17:36  Wrote the dial setting on the card by the desk. I keep losing the pencil mark when I brush past it.")],
+    [s("17:48  Tried 7.18 again. Thought I heard someone draw breath. It was the kettle lid behind me.")],
+    [s("18:02  Same carrier as last night. Left a blank line in the book in case a voice comes through.")],
     [],
-    [s("Next watch: call at first light. Wait for a voice before closing the entry.", "accent")],
-  ], { summary: "No. 23 crew radio log" }));
+    [s("Tomorrow, after supper. Same frequency.", "accent")],
+  ], { summary: "My North Texas dusk watch" }));
 
   const archive = dir("archive", "older work, kept for the story");
   for (const folder of FOLDERS) {

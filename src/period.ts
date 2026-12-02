@@ -586,7 +586,7 @@ function loadStructure(key:TrialState){
         readingLight.position.set(.97,1.158,1.48);readingLight.target.position.set(1.07,.78,1.38);
         scene.add(readingLight,readingLight.target);
         const [plants,{portGrow}]=await Promise.all([loader.loadAsync('/models/nursery.glb'),import('./port-grow')]);
-        scene.add(portGrow(plants.scene));
+        scene.add(portGrow(plants.scene,requestDraw));
         updateSalvage=salvageFittings(scene,loader,()=>{renderer.shadowMap.needsUpdate=true;requestDraw();},
           root=>weather?.dress(root),()=>structures.get('forward-radio'),()=>{
             if(galleyReady)return;

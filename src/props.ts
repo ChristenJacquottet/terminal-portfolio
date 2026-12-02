@@ -782,7 +782,7 @@ function pixelPortrait(): Group {
 }
 
 /** The workbench cork board under the right shelf: cork grain, old pinholes and a ruled reference card. */
-function corkboard(): Group {
+function corkboard(redraw: () => void): Group {
   const W = 512;
   const H = 360;
   const art = canvas(W, H, (g) => {
@@ -807,50 +807,15 @@ function corkboard(): Group {
       g.fill();
     }
 
-    // A small ruled index slip in the upper-right corner (unit & baud reference, no biographical claims)
-    g.save();
-    g.translate(414, 92);
-    g.rotate(0.05);
-    g.fillStyle = "rgba(0,0,0,0.22)";
-    g.fillRect(-64, -50, 132, 102);
-    g.fillStyle = "#ece2cc";
-    g.fillRect(-66, -52, 132, 102);
-    g.strokeStyle = "rgba(184,65,44,0.45)";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(-66, -28);
-    g.lineTo(66, -28);
-    g.stroke();
-    g.strokeStyle = "rgba(63,95,140,0.28)";
-    g.lineWidth = 1;
-    for (let y = -12; y <= 36; y += 16) {
-      g.beginPath();
-      g.moveTo(-66, y);
-      g.lineTo(66, y);
-      g.stroke();
-    }
-    g.fillStyle = "#322b26";
-    g.font = "11px 'IBM Plex Mono', monospace";
-    g.textAlign = "left";
-    g.fillText("GRID / UNITS", -54, -34);
-    g.font = "10px 'IBM Plex Mono', monospace";
-    g.fillStyle = "rgba(50,43,38,0.8)";
-    g.fillText("1 in = 25.4 mm", -54, -1);
-    g.fillText("1 ft = 0.305 m", -54, 15);
-    g.fillText("9600  8-N-1", -54, 31);
-    g.restore();
-
-    // Brass push-pin holding the reference slip
-    g.fillStyle = "#b58b4c";
-    g.beginPath();
-    g.arc(416, 46, 5.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "rgba(255,245,215,0.6)";
-    g.beginPath();
-    g.arc(414, 44, 2, 0, Math.PI * 2);
-    g.fill();
   });
   const board = framed(art, 0.6, 0.42, "#5a3a28", 0);
+  const map = new TextureLoader().load("/textures/notes/bench-slip.webp", redraw);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  const slip = new Mesh(new PlaneGeometry(.196,.127), new MeshStandardMaterial({map, alphaTest: .44, roughness: .94}));
+  slip.position.set(.178,.108,.008);
+  slip.rotation.z = -.045;
+  board.add(slip);
   // Battens space the cork clear of the raised horizontal door rib.
   const wood = new MeshStandardMaterial({ color: "#544132", roughness: .82 });
   for (const y of [-.195, .195]) {
@@ -1013,7 +978,7 @@ export async function addProps(
     const portrait = pixelPortrait();
     portrait.rotation.x = -0.12; // leaning back against the glass
     put("pixelart", onSill(portrait, sill.x0 - 0.32, { height: 0.15 }));
-    put("corkboard", onWall(corkboard(), shelfX, 0.32, 0.3));
+    put("corkboard", onWall(corkboard(onChange), shelfX, 0.32, 0.3));
     put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
 
     // Period paper props from published work: one opaque material each, hoisted onto their holder.

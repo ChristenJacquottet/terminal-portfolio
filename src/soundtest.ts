@@ -6,7 +6,7 @@ const CUE_GROUPS: { label: string; cues: Cue[] }[] = [
   { label: "disk ii", cues: ["diskInsert", "diskRead", "diskEject"] },
   { label: "surfaces", cues: ["woodKnock", "frameKnock", "ceramicSet", "glassTick", "fabric", "foliage", "cardFlick", "spoolRoll", "partsRattle", "cableBrush"] },
   { label: "home lab", cues: ["rackTap", "caseTap", "toolClink", "fanTest"] },
-  { label: "walkman & hinges", cues: ["tapeInsert", "tapeButton", "lidOpen", "lidClose"] },
+  { label: "walkman & hinges", cues: ["tapeInsert", "tapeEject", "tapeButton", "lidOpen", "lidClose"] },
   { label: "desk props", cues: ["phoneUp", "phoneDown", "paper", "tap", "clapper", "shutter", "spin", "slosh", "lampOn"] },
 ];
 

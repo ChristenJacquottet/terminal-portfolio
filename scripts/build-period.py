@@ -45,6 +45,24 @@ class Fittings:
     def category(self,name):
         self.room=name
 
+    def field_note(self, room, center, width, height, side=False, tilt=0):
+        # Separate UVs and material for the paper, marker and torn adhesive.
+        previous = self.room
+        self.category(room)
+        vertices, faces = [], []
+        x, y, z = center
+        for j in range(5):
+            for i in range(9):
+                u, v = i/8, j/4
+                a, b = (u-.5)*width, (v-.5)*height
+                across, up = a*cos(tilt)-b*sin(tilt), b*cos(tilt)+a*sin(tilt)
+                curl = .0025*u**5*(1-v)**3 + .0007*sin(pi*u)*sin(pi*v)
+                vertices.append((x-curl,y+up,z+across) if side else (x+across,y+up,z+curl))
+                k = 9*j+i
+                if i<8 and j<4: faces.append((k,k+1,k+10,k+9))
+        self.mesh('Handwritten sheet',vertices,faces,'paper',True)
+        self.category(previous)
+
     def reuse(self,make,place):
         """Fold original Blender-authored prop geometry into the room's static batches."""
         before=set(bpy.context.scene.objects)
@@ -199,6 +217,8 @@ class Fittings:
                     # Keep metric projections in the normalized interval for meshopt.
                     # The viewer repeats its 42 cm surface tile across this ten-metre span.
                     uv.data[index].uv=((co[u]+5)/10,(co[v]+5)/10)
+                    if room in ('airlock-checklist','repair-galley-note','repair-log','core-charge-note'):
+                        uv.data[index].uv=((vi%9)/8,(vi//9)/4)
                     n=mesh.vertices[vi].normal if smooth else f.normal
                     key=(vi,tuple(round(k,2) for k in n))
                     if key not in cache:

@@ -101,7 +101,7 @@ def power(b):
     box('Selector grip',(3.793,.888,.416),(.021,.078,.021),'charge red',.004,(.52,0,0))
     tape(b,3.839,.963,.411,.182,'MAIN / DC',.023)
     box('Warning plate',(3.699,.365,-.060),(.011,.065,.467),'trim',.004)
-    tape(b,3.692,.365,-.06,.438,'DO NOT CHARGE < 2°C',.033)
+    b.field_note('core-charge-note',(3.692,.365,-.06),.450,.055,side=True)
     # Continue to the controller already mounted under the porcelain fuse carrier.
     for i,mat in enumerate(('charge red','rubber')):
         x=4.032+i*.023;y=.762+i*.028

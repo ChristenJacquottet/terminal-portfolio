@@ -607,3 +607,13 @@ The mesh audit checked 73 visible named props against their individual supports 
 To repeat the check, start Vite and run `python scripts/audit-radio-desk.py http://localhost:5173 --csv desk-bounds.csv` with Playwright Chromium and Blender installed. The check reads the fully fitted desk from the renderer and tests solid triangles. The camera comparison used Chromium on Windows with desktop pointer input and emulated portrait touch.
 
 The recorder uses the existing 45.6 KiB desktop or 38.6 KiB mobile asset during the deferred fittings load. The receiver uses procedural geometry and a canvas dial. The dusk and night reflection maps were rebaked for the new lamp position.
+
+## 34 · Reminders for one and a working cassette deck
+
+Inside the boarding hatch, Christen has taped up the three things to do after a cold run. The galley scrap sets aside tomorrow’s pintos. The sheet on the old plotting frame records another unanswered watch near Denton. Each piece uses marker lettering, scanned paper grain and torn tape. The radio card and the terminal watch log share the same frequency.
+
+![Hatch, galley, dusk log and battery shelf in the playable cabin](progression/34-field-notes.jpg)
+
+The Walkman seats a cassette, latches the lid and spins up before music starts. Pressing the player again releases the spring and returns the cassette to its spot on the oak. The headphone lead moves with its plug. The pantry comparison shows the same shelf on portrait touch before and after preserving the small stamped metal parts through compression.
+
+![Connected and loose headphone plugs and matched pantry detail](progression/34-walkman-and-pantry.jpg)

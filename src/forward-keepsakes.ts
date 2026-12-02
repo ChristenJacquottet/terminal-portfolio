@@ -1,5 +1,5 @@
-import {Group} from 'three';
-import {radioSwitchgear} from './radio-switchgear';
+import {Group,TextureLoader} from 'three';
+import {radioCardUrl,radioSwitchgear} from './radio-switchgear';
 import { books, hang, personalMap, place, prepareReunionFrame, racquet } from './props';
 import { mergeStaticLeaves } from './desk';
 
@@ -34,7 +34,7 @@ export function forwardKeepsakes(frame:Group|undefined, skull:Group|undefined, r
   holder.rotation.y=-Math.PI/2;
   holder.position.set(.266,1.26,-.99);
   group.add(holder);
-  group.add(radioSwitchgear());
+  group.add(radioSwitchgear(new TextureLoader().load(radioCardUrl,redraw)));
   for(const part of group.children)mergeStaticLeaves(part.name,part);
   return group;
 }

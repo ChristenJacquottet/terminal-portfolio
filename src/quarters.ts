@@ -2,10 +2,8 @@ import {
   BoxGeometry,
   Group,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
-  PlaneGeometry,
   PointLight,
   TorusGeometry,
   Vector3,
@@ -124,21 +122,19 @@ export function playableQuarters(
   const eye = new Vector3();
   const plates = (root: Group) => {
     root.traverse((o) => {
+      if (o.name.startsWith('repair-log__')) {
+        o.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read the watch log' };
+      }
+      if (o.name.startsWith('airlock-checklist__') || o.name.startsWith('repair-galley-note__') || o.name.startsWith('core-charge-note__')) {
+        const galley = o.name.startsWith('repair-galley-note__');
+        o.userData.plateDirection = galley ? new Vector3(0,0,1) : new Vector3(-1,0,0);
+        const label = galley ? 'Irving pantry note' : o.name.startsWith('core-') ? 'Cold battery reminder' : 'Hatch reminder';
+        o.userData.hotspot = { kind: 'cabinPlate', label, hint: 'read the note' };
+      }
       if (o.name.startsWith('route-sheet__'))
         o.userData.hotspot = { kind: 'routeChart', label: 'North Texas route chart', hint: 'read the map' };
     });
   };
-  function note(parent: Group) {
-    const mesh = new Mesh(
-      new PlaneGeometry(0.483, 0.288),
-      new MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
-    );
-    mesh.name = 'Dusk watch sheet';
-    mesh.position.set(2.301, 1.539, 1.18);
-    mesh.rotation.y = -Math.PI / 2;
-    mesh.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read the watch log' };
-    parent.add(mesh);
-  }
 
   return {
     async load(key: CabinStation) {
@@ -150,14 +146,13 @@ export function playableQuarters(
       root.name = 'Solo ' + key;
       applySurfaces(root, tiles);
       if (nursery) {
-        const plants = portGrow(nursery.scene);
+        const plants = portGrow(nursery.scene,request);
         plants.traverse((o) => {
           if (o instanceof PointLight) o.visible = false;
         });
         root.add(plants);
       }
       if (key === 'service') root.add(boardingWheel());
-      if (key === 'mess') note(root);
       if (key === 'galley') {
         galley = root;
         fitRack();

@@ -207,8 +207,4 @@ def electrics(b):
         rod('Cable gland',(3.979,1.041,z),(3.979,1.055,z),.014,'rubber',10)
     for y in (.700,.923):
         box('Loom saddle',(4.049,y,1.024),(.166,.017,.061),'trim',.003)
-    box('Checklist card',(4.128,1.24,1.678),(.005,.221,.319),'paper',.002)
-    for y,line in ((1.30,'COLD START'),(1.253,'CHECK GAUGE'),(1.203,'BLACKOUT'),(1.156,'LAMPS OFF')):
-        b.text('Checklist note',line,(4.124,y,1.678),.026,'label ink',(-1,0,0))
-    for z in (1.542,1.807):
-        box('Tape on card',(4.124,1.338,z),(.006,.043,.06),'foil',.002)
+    b.field_note('airlock-checklist',(4.130,1.24,1.677),.345,.235,side=True,tilt=-.026)

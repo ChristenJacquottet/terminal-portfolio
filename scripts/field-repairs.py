@@ -194,10 +194,7 @@ def galley(b,line):
                 -1.840+.012*v*sin(4*pi*u+.6*v)))
     b.mesh('Striped dishcloth',verts,[(j*13+i,j*13+i+1,(j+1)*13+i+1,(j+1)*13+i)
                                       for j in range(6) for i in range(12)],'linen',True)
-    box('Fuel note',(1.071,1.292,-1.909),(.225,.120,.003),'paper',.002)
-    for xx in (.988,1.154):box('Tape end',(xx,1.350,-1.905),(.050,.018,.002),'webbing',.001,(0,0,.13))
-    for yy,words in [(1.304,'LAST BOTTLE'),(1.264,'ONE POT TONIGHT')]:
-        b.text('Fuel pencil',words,(1.071,yy,-1.905),.020,'label ink',(0,0,1),marker=True)
+    b.field_note('repair-galley-note',(1.071,1.292,-1.919),.250,.156,tilt=.035)
 
 
 def sleeping(b,line):
@@ -317,24 +314,7 @@ def hull_repairs(b,line):
          (.125,1.764,1.55),(.149,1.727,1.55)],.007,'oxide')
     for zz in (.39,1.12,1.52):
         box('Branch clip',(.30,2.041,zz),(.020,.035,.014),'steel',.002)
-    b.category('repair-log')
-    # The plotting frame stays exposed at the edges. Pin a crooked, folded page to it.
-    def page(u,v,face=2.310):
-        a=.052
-        return (face,1.539+v*cos(a)-u*sin(a),1.18+u*cos(a)+v*sin(a))
-    for xa,xb,d in [(-.242,-.037,2.312),(-.037,.242,2.310)]:
-        vs=[page(xa,-.145,d),page(xb,-.145,d),page(xb,.145,d),page(xa,.145,d)]
-        b.mesh('Field log sheet',vs,[(0,1,2,3)],'log paper')
-    for u,v in [(-.194,.137),(.189,.131),(.213,-.132)]:
-        box('Masking tape',page(u,v,2.308),(.003,.031,.084),'webbing',.002,(.14,0,0))
-    for v,words,size in [(.084,'RX / DUSK WATCH',.031),(.031,'142-168 MHz   /   CARRIER',.022),
-                         (-.018,'7.18 MHz  /  voice?',.024),(-.082,'again tomorrow',.027)]:
-        # Set each character along the tilted baseline on the old frame.
-        advance=size*.60
-        for j,ch in enumerate(words):
-            if ch!=' ':b.text('Grease pencil',ch,page((j-(len(words)-1)/2)*advance,v,2.305),size,'label ink',(-1,0,0),marker=True)
-    pts=[page(-.087+.061*cos(i*tau/24),-.010+.020*sin(i*tau/24),2.304) for i in range(25)]
-    line(b,'Circled frequency',pts,.0015,'red')
+    b.field_note('repair-log',(2.310,1.539,1.18),.486,.294,side=True,tilt=-.052)
 
 
 def build(b):
