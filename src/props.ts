@@ -1,3 +1,4 @@
+import { shortwaveReceiver } from './radio-switchgear';
 import {fitLiveDesk} from './forward-desk-layout';
 // Things on the desk and the wall. Loaded after the computer so `exit` never waits on them.
 // The bench and fittings packs use named glTF scenes: Poly Haven (CC0) and Sketchfab (CC BY, see credit.ts). The rest is made here in code.
@@ -22,7 +23,6 @@ import {
   CylinderGeometry,
   DoubleSide,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -368,6 +368,7 @@ function cuttingMat(x0: number, x1: number, z0: number, z1: number): Mesh {
     for (let i = 1; i * cm * 2.54 < H - cm; i++) c.fillText(String(i), cm * 0.25, i * cm * 2.54 + cm * 0.3);
   });
   const mat = new Mesh(new PlaneGeometry(w, d), new MeshStandardMaterial({ map: art, roughness: 0.85, ...decal }));
+  mat.name = "Cutting mat";
   mat.rotation.x = -Math.PI / 2;
   mat.position.set((x0 + x1) / 2, 0.0012, (z0 + z1) / 2);
   mat.receiveShadow = true;
@@ -661,7 +662,7 @@ function mortarboard(): Group {
   const gold = new MeshStandardMaterial({ color: "#e0b44a", roughness: 0.7 });
   const cord = new Mesh(new TubeGeometry(new CatmullRomCurve3([new Vector3(0, 0.08, 0), new Vector3(0.09, 0.078, 0.02), new Vector3(0.155, 0.074, 0.04), new Vector3(0.16, 0.03, 0.045)]), 16, 0.0018, 5), gold);
   const tassel = new Mesh(new CylinderGeometry(0.004, 0.008, 0.045, 10), new MeshStandardMaterial({ color: "#5b2d86", roughness: 0.85 }));
-  tassel.position.set(0.16, 0.01, 0.045);
+  tassel.position.set(0.16, 0.023, 0.045);
   g.add(skull, board, button, cord, tassel);
   return g;
 }
@@ -849,7 +850,15 @@ function corkboard(): Group {
     g.arc(414, 44, 2, 0, Math.PI * 2);
     g.fill();
   });
-  return framed(art, 0.6, 0.42, "#5a3a28", 0);
+  const board = framed(art, 0.6, 0.42, "#5a3a28", 0);
+  // Battens space the cork clear of the raised horizontal door rib.
+  const wood = new MeshStandardMaterial({ color: "#544132", roughness: .82 });
+  for (const y of [-.195, .195]) {
+    const batten = new Mesh(new BoxGeometry(.58, .024, .044), wood);
+    batten.position.set(0, y, -.022);
+    board.add(batten);
+  }
+  return board;
 }
 
 /**
@@ -994,7 +1003,8 @@ export async function addProps(
   const shelfX = 1.58;
   const onShelf = (o: Object3D, x: number, opts: PlaceOpts) => place(o, shelfX + x, wall + 0.085, { ...opts, y: shelfY, shadow: true });
   if ("windowFrame" in room) {
-    put("shelf", shelf(shelfX, shelfY, wall, 0.76, 0.17));
+    put("shelf", shelf(shelfX, shelfY, wall, 0.42, 0.208));
+    put("shortwave-receiver", shortwaveReceiver());
     put("books", onShelf(books(9), -0.22, { width: 0.24 }));
     put("pennant", hang(pennant(), 1.3, 0.42, wall, 0.14));
     const diplomaFrame = diploma();
@@ -1025,6 +1035,7 @@ export async function addProps(
     put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
     put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
   }
+  if ('deck' in room) fitLiveDesk(props, room, 'fixtures');
   onChange();
 
   let gltf: GLTF;
@@ -1253,7 +1264,7 @@ export async function addProps(
       }
     }
   }
-  if ('deck' in room)fitLiveDesk(props,room,false);
+  if ('deck' in room) fitLiveDesk(props, room, 'bench');
   await prepare(arrivals);
   for (const o of [...arrivals.children]) scene.add(o);
   // The lamp switches on once it's on the desk, at its bulb (desk.ts keeps it off until then).
@@ -1290,27 +1301,8 @@ export async function addProps(
       const board = byName.pegboard;
       board.rotation.y = Math.PI / 2;
       put("pegboard", hang(board, room.desk.maxX + 0.62, 0.8, wall, 0.42));
-      const tool = (name: string, x: number, y: number, h: number, tilt = 0) => {
-        const o = byName[name];
-        if (!o) return;
-        // Hung flat on the board, whichever way the model was made: its longest side goes up and
-        // its thinnest side goes against the board.
-        const size = new Box3().setFromObject(o).getSize(new Vector3()).toArray();
-        const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
-        const order = [0, 1, 2].sort((i, j) => size[j] - size[i]);
-        const long = axes[order[0]];
-        const thin = axes[order[2]];
-        const basis = new Matrix4().makeBasis(long.clone().cross(thin), long, thin); // board space → model space
-        o.quaternion.setFromRotationMatrix(basis.transpose());
-        const holder = new Group();
-        holder.add(o);
-        holder.rotation.z = tilt;
-        put(name, hang(holder, room.desk.maxX + 0.62 + x, y, wall + 0.012, h));
-      };
-      tool("pliers", -0.22, 0.86, 0.17, 0.2);
-      tool("screwdrivers", -0.03, 0.82, 0.2);
-      tool("cutters", 0.16, 0.86, 0.15, -0.3);
-      // and on the lower hooks: a roll of tape, a hank of cable, a steel rule
+      // The workshop across the passage carries the pliers, cutters and drivers.
+      // This smaller collection stays with the lab for measuring and cable work.
       const pegX = room.desk.maxX + 0.62;
       const onPeg = (name: string, o: Object3D, x: number, y: number, h: number, hotspot: ReturnType<typeof spot>) => {
         const holder = put(name, hang(o, pegX + x, y, wall + 0.012, h));
@@ -1334,7 +1326,17 @@ export async function addProps(
     }
     add("kiev", (o) => onShelf(o, 0.21, { width: 0.13, rotY: -0.4 }));
     add("monstera", (o) => place(o, room.desk.minX - 0.3, wall + 0.35, { height: 0.95, y: floor, shadow: true }));
-    fitLiveDesk(props,room,true);
+    fitLiveDesk(props, room, 'fittings');
+    // The recorder already has a folded steel tray under the expedition bookshelf.
+    // Load its existing deck-space asset with the personal fittings, including at the seated desk.
+    const tier = matchMedia("(max-width: 650px), (pointer: coarse)").matches ? "salvage/half" : "salvage";
+    try {
+      const recording = await loader.loadAsync('/models/' + tier + '/recorder.glb');
+      const recorder = put("watch-recorder", recording.scene);
+      recorder.position.copy(room.deck.position);
+    } catch (error) {
+      console.warn("Radio shelf recorder unavailable", error);
+    }
     await prepare(batch);
     scene.add(...[...batch.children]);
     onChange();

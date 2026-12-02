@@ -80,9 +80,9 @@ export function radioSwitchgear() {
   ctx.font = 'bold 34px monospace';
   ctx.fillText('RADIO  /  DUSK', 19, 51);
   ctx.font = 'italic 27px Georgia';
-  ctx.fillText('142�168 MHz   �   avoid sweep', 17, 112);
+  ctx.fillText('142–168 MHz   ·   avoid sweep', 17, 112);
   ctx.fillText('analog watch   /   listen first', 17, 163);
-  ctx.fillText('last call   �   no reply', 17, 215);
+  ctx.fillText('last call   ·   no reply', 17, 215);
   ctx.fillStyle = '#dedbc9';
   ctx.fillRect(516, 0, 252, 124);
   ctx.fillStyle = '#343a33';
@@ -124,4 +124,35 @@ export function radioSwitchgear() {
   pin.position.set(-1.233, 1.115, -1.914);
   hardware.add(pin);
   return hardware;
+}
+
+/** The salvage receiver on the porthole ledge. Its dial is legible in a close view. */
+export function shortwaveReceiver() {
+  const set = new Group();
+  const caseMat = new MeshStandardMaterial({color: 0x424a44, roughness: .63, metalness: .28}), bakelite = new MeshStandardMaterial({color: 0x292b27, roughness: .48});
+  set.add(new Mesh(new BoxGeometry(0.315, 0.137, 0.14), caseMat));
+  const face = document.createElement("canvas"); face.width = 640; face.height = 232;
+  const g = face.getContext("2d")!;
+  g.fillStyle = "#52594d"; g.fillRect(0, 0, 640, 232);
+  g.fillStyle = "#282e2a"; g.fillRect(20, 16, 352, 103);
+  g.fillStyle = "#c4a775"; g.fillRect(26, 23, 340, 88);
+  g.fillStyle = "#4c4738"; g.font = "19px monospace";
+  for (let i = 0; i <= 40; i++) {
+    const x = 35 + i * 8; g.fillRect(x, 32, 2, i % 5 ? 10 : 22);
+    if (i % 5 === 0) g.fillText(String(4 + i / 5), x - 7, 84);
+  }
+  g.fillStyle = "#ad3b25"; g.fillRect(176, 24, 3, 83);
+  g.fillStyle = "#242b27";
+  for (let i = 0; i < 12; i++) g.fillRect(405, 22 + 9 * i, 215, 4);
+  g.font = "bold 22px monospace"; g.fillStyle = "#d8d0b9"; g.fillText("КВ   /   RX–23", 228, 194);
+  const map = new CanvasTexture(face); map.colorSpace = SRGBColorSpace; map.anisotropy = 8;
+  const panel = new Mesh(new PlaneGeometry(.308,.127), new MeshStandardMaterial({ map, roughness: .69 }));
+  panel.position.z = .071; set.add(panel);
+  for (const x of [-.124, -.081, .12]) {
+    const knob = new Mesh(new CylinderGeometry(.015,.016,.019,16), bakelite);
+    knob.rotation.x = Math.PI / 2; knob.position.set(x, -.037, .076); set.add(knob);
+  }
+  set.name = "shortwave-receiver";
+  set.userData.hotspot = { kind: "radioLog", nav: true, label: "shortwave receiver", hint: "read the last transmission" };
+  return set;
 }

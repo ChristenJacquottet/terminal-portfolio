@@ -77,7 +77,9 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
   const eyeLocal = new Vector3(), projected = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
-  const slots = [...fittings,...sixMonthFittings,...shopFittings].map(([key,x,y,z,radius])=>{
+  const slots = [...fittings,...sixMonthFittings,...shopFittings]
+    .filter(([key]) => !(playable && key === 'recorder'))
+    .map(([key,x,y,z,radius])=>{
     const six=sixMonthFittings.some(([name])=>name===key);
     const proxies:Mesh[] = [];
     const shop=shopFittings.some(([name])=>name===key);

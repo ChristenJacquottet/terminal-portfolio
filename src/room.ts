@@ -96,6 +96,7 @@ function oak(repeatX: number, repeatY: number) {
 /** A wooden desk: an oak top 4 cm thick, a drawer pedestal at each end, a modesty panel. */
 function woodDesk(bounds: Box3): Group {
   const g = new Group();
+  g.name = 'Oak desk';
   const w = bounds.max.x - bounds.min.x;
   const d = bounds.max.z - bounds.min.z;
   const h = bounds.max.y - bounds.min.y;

@@ -898,7 +898,7 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
-  const deskFov = () => camera.aspect < 1 ? 67 : 54;
+  const deskFov = () => camera.aspect < 1 ? 94 : 68;
   const stationFov = () => camera.aspect < 1 ? 72 : 61;
   const resize = () => {
     vw = window.innerWidth;
@@ -972,13 +972,17 @@ export async function createDesk(opts: {
   const widePose = () => {
     const dir = new Vector3(...((savedView?.dir ?? [0.7, 0.57, 2.05]) as [number, number, number])).normalize();
     const at = savedView ? new Vector3(...(savedView.target as [number, number, number])) : target.clone();
-    // Leave some of the radio bench visible alongside the Apple II in portrait.
-    if (camera.aspect < 1) at.x = bounds.getCenter(new Vector3()).x - 0.09;
-    // Stop on the radio side of the surviving cab frame. Widen the lens
-    // during the exit glide so the oak surface fits from inside the passage.
-    const distance = Math.min(wideDistance() * (savedView?.k ?? 1), (room.deck.position.z - .24 - at.z) / dir.z);
+    // In portrait, sight diagonally down the oak from the navigator end. The cab
+    // frame masks the cameras if the eye moves too far back into the passage.
+    const portrait = camera.aspect < 1;
+    at.x += portrait ? .47 : .275;
+    at.y += portrait ? .092 : .05;
+    at.z -= .07;
+    const rearLimit = room.deck.position.z - (portrait ? .40 : .20);
+    const distance = Math.min(wideDistance() * (savedView?.k ?? 1), (rearLimit - at.z) / dir.z);
     const eye = at.clone().addScaledVector(dir, distance);
-    eye.y = room.floorY + 1.36;
+    eye.x -= portrait ? 1.14 : .28;
+    eye.y = room.floorY + 1.44;
     return { position: eye, target: at };
   };
 

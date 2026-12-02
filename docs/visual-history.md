@@ -589,3 +589,21 @@ The terminal and desk retain their separate loading paths. The 0.57 MiB cabin sh
 With the standard exit animation enabled, three fresh browser contexts per build and viewport timed Enter on `exit` to the Walk control on the same local host. The desktop median changed from 3.06 to 2.74 s and the portrait median from 2.58 to 2.52 s. The first desktop run took 5.10 and 4.63 s respectively. Runs shared a browser process and GPU shader cache. Network and frame rates on a physical phone or the owner's laptop remain unmeasured.
 
 To regenerate the streamed rooms and walk grid from the approved models, run `node scripts/pack-playable-cabin.mjs` from the repository root, then `npm run build`. The Dallas skyline and field-log copy belong to the following passes.
+
+## 33 · The radio desk after the playable port
+
+The Super 8, still camera and clapper sit on the left oak surface at their saved horizontal positions and rotations. The shortwave receiver on the overhead shelf opens the watch log. Books, the Kiev camera, diploma and trailing ivy share that shelf. The cassette recorder sits on the folded steel tray immediately below it.
+
+![Opening desk and radio wall at 1152 × 720, before and after](progression/33-desk-props.jpg)
+
+![Opening desk and radio wall at 390 × 844 with emulated touch, before and after](progression/33-desk-touch.jpg)
+
+The first row shows each build’s opening composition after `exit`. The second uses the same camera in both builds. The desktop view brings the world map, red lamp, Walkman and headphones into one frame. In portrait the camera looks down the oak from the navigator end. Turn left to inspect the film equipment at that end of the desk.
+
+The pixel portrait and graduation cap share a bracketed shelf on the radio face of the galley partition. Measuring and cable supplies hang above them. The workshop carries the pliers, drivers and cutters. The suitcase sits between the oak pedestals with the rugby ball on its lid. The skateboard leans against the end pedestal, and a smaller potted monstera fits the gap beside the rack. The biplane retains its saved hidden setting.
+
+The mesh audit checked 73 visible named props against their individual supports and the wheelhouse and partition geometry. The largest measured gap to a support was 0.49 mm. All props stayed on the radio side of the galley face at x = +0.2775 m, including the shelf and pegboard mounted directly on it. The partition and wheelhouse intersection counts were both zero. [Full prop bounds and contact results](progression/33-desk-bounds.csv)
+
+To repeat the check, start Vite and run `python scripts/audit-radio-desk.py http://localhost:5173 --csv desk-bounds.csv` with Playwright Chromium and Blender installed. The check reads the fully fitted desk from the renderer and tests solid triangles. The camera comparison used Chromium on Windows with desktop pointer input and emulated portrait touch.
+
+The recorder uses the existing 45.6 KiB desktop or 38.6 KiB mobile asset during the deferred fittings load. The receiver uses procedural geometry and a canvas dial. The dusk and night reflection maps were rebaked for the new lamp position.
