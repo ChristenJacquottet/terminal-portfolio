@@ -42,7 +42,7 @@ const paper = (thing: string) => (_: DeskApi, o: Object3D): Caption => [thing, (
 /** Every prop by name (props.ts `put`, lab, the window), in c-na.dev's words. */
 const CAPTIONS: Record<string, Say> = {
   computer: ["Apple II", "the terminal lives here"],
-  window: (desk) => ["Porthole", desk.time() === "night" ? "night watch" : "polar dusk"],
+  window: (desk) => ["Porthole", desk.time() === "night" ? "night watch" : "North Texas dusk"],
   floppies: (desk) => {
     const disks = ofKind(desk.scene, "disk");
     const out = disks.filter((d) => d.parent === desk.scene).length; // one in the drive sits in the room

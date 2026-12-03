@@ -617,3 +617,15 @@ Inside the boarding hatch, Christen has taped up the three things to do after a 
 The Walkman seats a cassette, latches the lid and spins up before music starts. Pressing the player again releases the spring and returns the cassette to its spot on the oak. The headphone lead moves with its plug. The pantry comparison shows the same shelf on portrait touch before and after preserving the small stamped metal parts through compression.
 
 ![Connected and loose headphone plugs and matched pantry detail](progression/34-walkman-and-pantry.jpg)
+
+## 35 · Dallas beyond the glass
+
+Look through the radio-room porthole and the snowed-in road runs toward Reunion Tower. From the cab, the same skyline slips toward the right edge of the windshield. At night the buildings lose their outlines before the thin light of the Spire disappears. The portholes, windshields and exterior orbit share one panorama. Its bearing stays fixed as you move through the crawler.
+
+![Desktop, matched dusk and night views through the porthole, windshield and outside](progression/35-frozen-texas-desktop.jpg)
+
+[Portrait touch comparison from the same three viewpoints](progression/35-frozen-texas-touch.jpg)
+
+On the starboard flank, the gasket follows the forward door and the four pairs of through-bolts line up with the straps behind the desk. A salvaged solar panel sits clear of the roof hatch. Its cable and the antenna coax meet over the old drying locker. Snow catches on the upper faces of the track shoes. The additions share the existing Blender field-kit draw. [Roof and sealed door detail](progression/35-exterior-hardware.jpg)
+
+On the local production preview, a fresh Chromium session went from entering `exit` to the ready desk in 3.97 s on desktop and 2.40 s on emulated touch. The same route on the previous build took 3.96 s and 2.35 s. These are single runs at 1250 × 760 and 450 × 840 with reduced motion. Opening the exterior directly from the desk transferred 1.13 MiB on desktop and 0.96 MiB on touch, down from 1.21 MiB and 0.98 MiB. The settled orbit used nine draws and 65,182 triangles, compared with nine and 62,678 previously. The night visit reuses the sky loaded at dusk.

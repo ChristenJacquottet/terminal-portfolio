@@ -1,3 +1,4 @@
+import { horizonUrl, northTexasSky } from "./north-texas-sky";
 import { cabinSwatches, applySurfaces } from './expedition-surfaces';
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -209,6 +210,23 @@ let equipmentJob:ReturnType<typeof import('./radio-fit').workstation>|undefined;
 let shownFit:TrialState|undefined;
 let orientation='';
 let panorama:T.Texture|undefined;
+let texasSky:ReturnType<typeof northTexasSky>|undefined;
+let texasLoading=false;
+const winterAir=new T.Color('#c5d6d8');
+function updateHorizon(){
+  const interior=active.kind==='eye';
+  const show=interior && state.value!=='expedition';
+  scene.background=interior ? (show ? winterAir : panorama??winterAir) : bg;
+  if(texasSky){texasSky.mesh.visible=show;return;}
+  if(!show||texasLoading)return;
+  texasLoading=true;
+  new T.TextureLoader().load(horizonUrl(true),texture=>{
+    texture.colorSpace=T.SRGBColorSpace;
+    texasSky=northTexasSky(texture);
+    texasSky.mesh.visible=active.kind==='eye' && state.value!=='expedition';
+    scene.add(texasSky.mesh);requestDraw();
+  },undefined,()=>{texasLoading=false;});
+}
 let updateSalvage:ReturnType<typeof salvageFittings>|undefined;
 let shopSurfaces:ReturnType<typeof realismSurfaces>|undefined;
 let galleyReady=false;
@@ -452,7 +470,7 @@ function choose(){
   updateCaption();
   document.querySelector('#gestures')!.textContent=interior?'Drag or use arrow keys to look around':'Drag to orbit · scroll or pinch to zoom';
   if(active.kind==='plan')document.querySelector('#gestures')!.textContent='Scroll or pinch to inspect the plan';
-  scene.background=interior?(panorama??new T.Color('#c5d6d8')):bg;
+  updateHorizon();
   renderer.toneMappingExposure=interior?1.16:1.03;
   orientation='';clipping();size();syncLink();
 }
@@ -527,7 +545,7 @@ function restoreSharedView(){
 }
 controls.addEventListener('change',()=>{clipping();requestDraw();});
 select.addEventListener('change',()=>{forgetSharedView();choose();});
-state.addEventListener('change',()=>{forgetSharedView();if(['desk','rack','measures'].includes(select.value))choose();else {updateCaption();clipping();syncLink();}void ensureTrial();requestDraw();});
+state.addEventListener('change',()=>{forgetSharedView();if(['desk','rack','measures'].includes(select.value))choose();else {updateHorizon();updateCaption();clipping();syncLink();}void ensureTrial();requestDraw();});
 walls.addEventListener('change',()=>{forgetSharedView();clipping();syncLink();requestDraw();});
 repairs.addEventListener('change',()=>{if(shownFit===state.value)status.hidden=true;clipping();updateCaption();syncLink();requestDraw();});
 document.querySelector('#reset')!.addEventListener('click',()=>{forgetSharedView();choose();});

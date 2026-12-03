@@ -1,4 +1,4 @@
-/** Rebuild the photographic exterior sky and snow textures. Run from the project root. */
+/** Rebuild the North Texas sky, snow textures and winter reflection map. Run from the project root. */
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,9 +27,7 @@ async function source(path, sha256) {
   return bytes;
 }
 
-const [photograph, hdr, diffuse, normal] = await Promise.all([
-  source("HDRIs/extra/Tonemapped%20JPG/winter_lake_01.jpg",
-    "cce8e095187350e49346ed07ad679f3eda61e1b990dc11236ad3beee9f0d9fc2"),
+const [hdr, diffuse, normal] = await Promise.all([
   source("HDRIs/hdr/1k/winter_lake_01_1k.hdr",
     "e16596357dc6db475181d227109e2deb505e180d381ab5ca38c05fcf872102d5"),
   source("Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg",
@@ -38,49 +36,18 @@ const [photograph, hdr, diffuse, normal] = await Promise.all([
     "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810"),
 ]);
 
-const width = 2560, height = width / 2, relayWidth = 1400, relayHeight = 788;
-const smooth = (a, b, x) => {
-  const f = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return f*f*(3 - 2*f);
-};
-const mix = (a,b,t) => a + (b-a)*t;
-const [photo, relay] = await Promise.all([
-  sharp(photograph).resize(width,height).removeAlpha().raw().toBuffer(),
-  sharp(join(target,"polar-relay.webp")).resize(relayWidth,relayHeight).removeAlpha().raw().toBuffer(),
-]);
-const output = Buffer.alloc(width*height*3);
-const ridgeline = new Uint16Array(relayWidth);
-const ridgeGuide = [[0,378],[100,377],[200,384],[350,386],[548,382],[667,375],[790,382],[880,373],
-  [1000,363],[1075,355],[1150,358],[1200,365],[1310,373],[1399,384]];
-for (let x = 0; x < relayWidth; x++) {
-  const i = Math.max(1, ridgeGuide.findIndex(point => point[0] >= x));
-  const [xa, ya] = ridgeGuide[i-1], [xb,yb] = ridgeGuide[i];
-  ridgeline[x] = ya + (yb-ya)*(x-xa)/(xb-xa);
-}
-for (let y = 0; y < height; y++) {
-  const v = y / height;
-  // Fit the photographed sky down to the treeless ridge of the fictional traverse.
-  const skyY = Math.min(height-1, Math.floor(height * (v < .5 ? v*.91 : .455 + (v-.5)*1.09)));
-  const ridgeY = Math.round(relayHeight*(.465 + (v - .487)/.27));
-  for (let x = 0; x < width; x++) {
-    const u = x / width;
-    const pixel = (y*width+x)*3;
-    const photoX = (x + Math.round(width * .265)) % width;
-    const src = (skyY*width + photoX)*3;
-    const returning = u >= .5;
-    const rx = Math.min(relayWidth-1,Math.floor((returning ? 2-2*u : 2*u)*relayWidth));
-    const ry = Math.max(0, Math.min(relayHeight-1,ridgeY));
-    let sampleX = rx;
-    // Use the empty adjoining ice for this longitude, so the station occurs once.
-    if (returning && rx > .373*relayWidth && rx < .43*relayWidth && ry > .505*relayHeight && ry < .635*relayHeight)
-      sampleX += Math.round(relayWidth*.09);
-    const ri = (ry*relayWidth+sampleX)*3;
-    const ridge = smooth(ridgeline[rx]-5,ridgeline[rx]+11,ridgeY);
-    const ground = 1-smooth(.536,.70,v);
-    for (let c=0;c<3;c++) {
-      const sky = photo[src+c] * [.98,1,1.025][c];
-      const ice = relay[ri+c]*.82 + [46,47,46][c];
-      output[pixel+c] = Math.round(mix(sky,ice,ridge*ground));
+// Feather the two ends of the authored panorama into a continuous longitude.
+const {data:output,info:{width,height}} = await sharp('art/north-texas-winter-source.webp')
+  .removeAlpha().raw().toBuffer({resolveWithObject:true});
+const feather = Math.round(width*.034);
+for(let y=0; y<height; y++){
+  for(let x=0; x<feather; x++){
+    const t=x/feather, weight=.5*(1-t*t*(3-2*t));
+    const left=3*(y*width+x), right=3*((y+1)*width-1-x);
+    for(let c=0;c<3;c++){
+      const delta=(output[right+c]-output[left+c])*weight;
+      output[left+c]=Math.round(output[left+c]+delta);
+      output[right+c]=Math.round(output[right+c]-delta);
     }
   }
 }
@@ -146,12 +113,12 @@ function reflectionMap(w) {
   return Buffer.concat([Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`),bytes]);
 }
 
-for (const [path, panoramaWidth, snowWidth, hdrWidth] of [["",2560,768,192],["half/",1280,384,128]]) {
+for (const [path, panoramaWidth, snowWidth, hdrWidth] of [["",width,768,192],["half/",1024,384,128]]) {
   const dir = join(target,path);
   await mkdir(dir,{recursive:true});
   await Promise.all([
     writeFile(join(dir,"traverse-light.hdr"),reflectionMap(hdrWidth)),
-    sharp(output,{raw:{width,height,channels:3}}).resize(panoramaWidth).webp({quality:86,effort:6}).toFile(join(dir,"traverse-dusk.webp")),
+    sharp(output,{raw:{width,height,channels:3}}).resize(panoramaWidth).webp({quality:path ? 64 : 69,effort:6}).toFile(join(dir,"north-texas.webp")),
     sharp(snowColor,{raw:{width:tile,height:tile,channels:3}}).resize(snowWidth).webp({quality:79,effort:6}).toFile(join(dir,"pack-snow.webp")),
     sharp(snowNormal,{raw:{width:tile,height:tile,channels:3}}).resize(snowWidth).webp({quality:82,effort:6}).toFile(join(dir,"pack-snow-normal.webp")),
   ]);

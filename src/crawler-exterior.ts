@@ -1,9 +1,10 @@
+import { northTexasSky } from "./north-texas-sky";
 import { compactTouch } from "./device";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
   Box3, CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping, Float32BufferAttribute, Fog, Group,
   HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
-  PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
+  PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, Texture, TextureLoader, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -11,7 +12,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { hull as dimensions } from "./hull-layout";
-const viewpoint = new Vector3(-.77, .246, 1).normalize();
+const viewpoint = new Vector3(.36, .225, 1).normalize();
 
 function canvasMap(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement("canvas");
@@ -21,20 +22,6 @@ function canvasMap(w: number, h: number, paint: (g: CanvasRenderingContext2D) =>
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   return texture;
-}
-
-// The visible photograph and the smaller HDR reflection map share a longitude.
-function addSky(scene: Scene, panorama: Texture, night: boolean) {
-  panorama.colorSpace = SRGBColorSpace;
-  const geometry = new SphereGeometry(140, 48, 28);
-  geometry.scale(1, 1, -1);
-  const tint = night ? new Color().setRGB(.14,.22,.36) : new Color(0xffffff);
-  const sky = new Mesh(geometry, new MeshBasicMaterial({ map: panorama, fog: false, color: tint, depthWrite: false }));
-  sky.name = "Traverse sky";
-  sky.renderOrder = -3;
-  sky.frustumCulled = false;
-  scene.add(sky);
-  return sky;
 }
 
 function bindPackedSnow(scene: Scene, ground: MeshStandardMaterial) {
@@ -122,13 +109,15 @@ function addTrackDust(hull: Group) {
     if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial)) return;
     part.material.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
-        varying vec2 vTrackRoom;`).replace("#include <project_vertex>", `#include <project_vertex>
-        vTrackRoom = (modelMatrix * vec4(transformed, 1.0)).xy;`);
+        varying vec3 vTrackRoom;`).replace("#include <project_vertex>", `#include <project_vertex>
+        vTrackRoom = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec2 vTrackRoom;`).replace("#include <map_fragment>", `#include <map_fragment>
+        varying vec3 vTrackRoom;`).replace("#include <map_fragment>", `#include <map_fragment>
         float skirt = 1.0 - smoothstep(0.29, 1.19, vTrackRoom.y);
-        float dust = skirt * (0.34 + 0.035 * sin(2.3 * vTrackRoom.x) + 0.02 * cos(7.7*vTrackRoom.x));
-        vec3 powderedSurface = vec3(0.139, 0.147, 0.152);
+        float ledge = smoothstep(.06, .72, normalize(cross(dFdx(vTrackRoom), dFdy(vTrackRoom))).y);
+        float crust = .50 + .25*sin(21.*vTrackRoom.x + 9.*vTrackRoom.z) + .18*cos(33.*vTrackRoom.z);
+        float dust = skirt * (.16 + .76 * ledge * crust);
+        vec3 powderedSurface = vec3(.52,.57,.60);
         diffuseColor.rgb = mix(diffuseColor.rgb, powderedSurface, dust);`).replace("#include <metalness_fragment>", `#include <metalness_fragment>
         metalnessFactor *= (1.0 - dust);`);
     };
@@ -136,6 +125,7 @@ function addTrackDust(hull: Group) {
 }
 
 function release(root: Scene | Group, shared: Texture | null) {
+  const environment = root instanceof Scene ? root.environment : null;
   const textures = new Set<Texture>(), materials = new Set<Material>();
   root.traverse(o => {
     if (!(o instanceof Mesh)) return;
@@ -143,16 +133,16 @@ function release(root: Scene | Group, shared: Texture | null) {
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
   });
   for (const material of materials) {
-    for (const value of Object.values(material)) if (value instanceof Texture && value !== shared) textures.add(value);
+    for (const value of Object.values(material)) if (value instanceof Texture && value !== shared && value !== environment) textures.add(value);
     material.dispose();
   }
   textures.forEach(t => t.dispose());
 }
 
-export function crawlerExterior(renderer: WebGLRenderer, request: () => void, restoreFocus: () => void) {
+export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null, request: () => void, restoreFocus: () => void) {
   const dialog = document.createElement("dialog");
   dialog.className = "crawler-exterior";
-  dialog.setAttribute("aria-label", "Kharkovchanka exterior");
+  dialog.setAttribute("aria-label", "Kharkovchanka on the frozen North Texas prairie");
   dialog.innerHTML = `<div class="crawler-orbit" tabindex="0" aria-label="Rotate the exterior using the arrow keys, or drag. Use plus or minus to zoom."></div>
     <p class="crawler-credit"><a href="/period.html" target="_blank" rel="noopener">Expedition cutaway</a> · <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3" target="_blank" rel="noreferrer">Kharkovchanka by Snupp</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
     <div class="crawler-bar"><span role="status"></span><button type="button" hidden>Retry</button><button type="button">Back inside</button></div>`;
@@ -163,7 +153,6 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
   const camera = new PerspectiveCamera(38, 1, .1, 240);
   let controls: OrbitControls | undefined, world: Scene | undefined;
   let snowMaterial: MeshStandardMaterial | undefined;
-  let skyMesh: Mesh | undefined;
   let oldAspect = 0;
   let session = 0;
 
@@ -233,18 +222,17 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
     const compact = compactTouch();
     const base = compact ? "/textures/half/" : "/textures/";
     const loader = new TextureLoader();
-    const paths = ["traverse-dusk.webp", "pack-snow.webp", "pack-snow-normal.webp"];
-    const [[panorama, snow, normal], light] = await Promise.all([
+    const paths = ["pack-snow.webp", "pack-snow-normal.webp"];
+    const [[snow, normal], light] = await Promise.all([
       Promise.all(paths.map(path => loader.loadAsync(base + path).catch(() => null))),
       import("three/examples/jsm/loaders/HDRLoader.js")
         .then(({ HDRLoader }) => new HDRLoader().loadAsync(base + "traverse-light.hdr"))
         .catch(() => null),
     ]);
     if (scene !== world) {
-      for (const image of [panorama, snow, normal, light]) image?.dispose();
+      for (const image of [snow, normal, light]) image?.dispose();
       return;
     }
-    if (panorama) skyMesh = addSky(scene, panorama, night);
     if (light) {
       light.mapping = EquirectangularReflectionMapping;
       scene.environment = light;
@@ -273,12 +261,11 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
     controls?.dispose();
     controls = undefined;
     if (world) {
-      release(world, world.environment);
+      release(world, horizon);
       world.environment?.dispose();
     }
     world = undefined;
     snowMaterial = undefined;
-    skyMesh = undefined;
     restoreFocus();
     request();
   }
@@ -305,6 +292,9 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
       world = new Scene();
       const air = new Color(night ? "#434f68" : "#a5b1c0");
       world.background = air;
+      const sky = northTexasSky(horizon);
+      sky.blend(night ? 1 : 0);
+      world.add(sky.mesh);
       world.fog = new Fog(air, 14, 83);
       world.add(new HemisphereLight(night ? "#adc3e2" : "#e6efff", "#a5b2c3", night ? 1.02 : 1.47));
       const sun = new DirectionalLight(night ? "#c2d5ff" : "#ffe0c4", night ? .95 : 2.15);
@@ -317,7 +307,7 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
       controls.enablePan = false;
       controls.minDistance = 6; controls.maxDistance = 46;
       controls.maxPolarAngle = Math.PI*.487;
-      controls.target.set(0,1.7,0);
+      controls.target.set(0,2.15,0);
       camera.position.copy(viewpoint).multiplyScalar(12.3).add(controls.target);
       oldAspect = 0; fit();
       controls.addEventListener("change", request);
@@ -327,7 +317,6 @@ export function crawlerExterior(renderer: WebGLRenderer, request: () => void, re
     draw() {
       if (!world) return;
       fit();
-      skyMesh?.position.copy(camera.position);
       renderer.render(world,camera);
     },
   };

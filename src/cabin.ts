@@ -1,16 +1,15 @@
 // Register the measured expedition deck to the live Apple II, whose desktop is y = 0.
 import {
   CircleGeometry,
-  Color,
   DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
-  PlaneGeometry,
   Vector3,
   type Scene,
   type Texture,
 } from 'three';
+import { northTexasSky } from './north-texas-sky';
 import { radioSwitchgear } from './radio-switchgear';
 import { hull } from './hull-layout';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -25,7 +24,7 @@ export function deckOrigin(floorY: number, wallZ: number) {
   return new Vector3(deskDatumX, floorY, wallZ + starboardDatum);
 }
 
-export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarView: Texture | null, liner: Group, radioCard: Texture) {
+export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture) {
   const deck = new Group();
   deck.name = 'Solo winter cabin';
   deck.position.copy(deckOrigin(floorY, wallZ));
@@ -44,24 +43,8 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
       frame.add(disc);
     }
   deck.add(frame);
-  const sky = new MeshBasicMaterial({
-    map: polarView,
-    color: polarView ? '#ffffff' : '#a9c4d1',
-    toneMapped: false,
-    side: DoubleSide,
-  });
-  function landscape(x: number, z: number, turn: number, w: number) {
-    const view = new Mesh(new PlaneGeometry(w, 4.5), sky);
-    view.userData.backdrop = true;
-    view.rotation.y = turn;
-    view.position.set(x, 1.45, z);
-    deck.add(view);
-  }
-  landscape(0, -3.2, 0, 14);
-  landscape(0, 3.2, Math.PI, 14);
-  landscape(-4.6, 0, Math.PI / 2, 8);
-  const dusk = sky.color.clone(),
-    night = new Color('#435d87');
+  const sky = northTexasSky(horizon);
+  scene.add(sky.mesh);
   return {
     deck,
     frame,
@@ -69,7 +52,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, polarVie
     y: floorY + y,
     radius: hull.portRadius,
     blend(k: number) {
-      sky.color.copy(dusk).lerp(night, k);
+      sky.blend(k);
     },
   };
 }
