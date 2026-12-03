@@ -6,6 +6,16 @@ The Apple II is the radio operator’s terminal aboard a recommissioned Kharkivc
 
 [Follow the build from the original desk to the ice outside.](visual-history.md)
 
+To see the expedition vehicle the crew inherited, choose **Expedition cutaway** from the exterior orbit. Choose **Forward port door** and switch **Vehicle state** to see how removing the two cab berths changes the space behind the driver. [Period reconstruction and comparison plates](visual-history.md#expedition-interior-before-the-refit)
+
+### Working on one room
+
+Open the expedition fit, choose a room, and look straight at the part you want changed. **Mark a spot** places a pin on the visible surface. **Copy view link** records the pin, camera, vehicle state and partition height. Paste that link into the conversation with what you want to do there and what evidence of the former fitting should survive. A screenshot works too.
+
+For example, from the radio room: “Try my whole Apple II desk against this partition. Keep the hatch clear. If the desktop needs another handspan, show me how much wall has to come out and leave the old framing visible.” Use the existing desk assembly at its real size for the trial. Compare the proposed fit and the expedition fit from the shared viewpoint before carrying the change into the playable cabin.
+
+The dated archive in the [case study](../expedition.html) points to the approved historical reconstruction. Its portable model contains the fitted geometry, textures and exterior credit. Rebuild the downloadable copy with `node scripts/archive-expedition.mjs` after installing the npm dependencies.
+
 ## What happened to the world
 
 Relay Six lost a meter. A dispatch system inferred that everyone had left, reassigned its fuel, and made that decision look increasingly reasonable with every subsequent week of missing data. The people aboard No. 23 can still use that system to draft a crossing. Someone walks the flags before the driver trusts the route. Someone has to hear a voice before the operator closes an entry.
@@ -14,23 +24,29 @@ That leaves room for people on both ends of the radio to matter. Eleven people n
 
 ## Inside the vehicle
 
-![No. 23 interior cutaway and views from the wheelhouse, bunks, galley, greenhouse and service hatch](cabin-interior.jpg)
+![Fitted deck plan of the sheltered mess, with the bow to the left](progression/15-sheltered-mess-plan.svg)
+
+Facing forward, the Apple II, local compute rack and galley are on your right. Across the passage, a two-tier garden stands across the foot of two stacked berths. Its solid back screens the pillows. Its trays face the mess table, where Nika keeps the seed ledger. A fixed corner bench seats both crew members. The galley partition ends in an angled timber rail, low enough to pass a hot bowl across. The radio partition carries a physical isolation switch so the operator can take voice reports while automatic dispatch stays disconnected.
+
+The compartment order follows Figure 6 in expedition engineer S. A. Zakharov's 1963 report. Its drawing gives no fabrication dimensions. The fitted geometry uses metre-scale measurements from Snupp's exterior at the game's 8.50 m overall length. The finished cabin spans 3.84 m between its liners and has 2.09 m of headroom. At full scale the in-game side glass centres are 1.47 m above the deck. The forward face follows the measured windshield rake. Historical furniture dimensions, wall thicknesses and the position of the finished deck are estimates. [Period plan and key](https://btvt.info/5library/vbtt_1963_03_antarktida.files/image006.jpg)
+
+The forward side doors survive on both flanks. The working boarding wheel is at the last port porthole. Outside, its ladder lands at deck height. Inside, a boot seat, drying loop and grate keep slush in the wet lobby. Through the opening, Oleg has bolted a vise to the end-wall workbench. The shower and toilet occupy the starboard corner. Fuel and a replacement meter ride under restraint beside the outer door, ready for the handover at Six. [Compare the mess and boarding ladder](visual-history.md#the-sheltered-mess)
 
 Type `exit` and choose **Walk**. Move with WASD or the touch arrows and drag to look around. The keyboard arrow keys also move forward, back and turn. Click or tap a cabin plate to read it. **Resume walk** returns you to the same spot and facing. While walking, **Back to desk** or Escape returns to the Apple II bench. **Explore cabin** offers shortcuts to the five stations.
 
-Nika and Oleg first slept in their coats and ate from tins. The bunks now have stitched covers, individual rolls and lockers. They take opposite radio and engine watches. A folded seat at the galley leaves room for boots in the passage. Two enamel cups sit by the stove.
+Nika and Oleg first slept in their coats and ate from tins. The bunks now have stitched covers, individual rolls and lockers. They take opposite radio and engine watches. Two bowls and a flask share the mess table. In the workshop, Oleg has traced a worn gasket on the back of an allocation form.
 
-The galley stores the calories. The grow rack supplies fresh greens from six shallow trays, with a return tank underneath. The crew keeps seed for Relay Six. Drinking water and wash water occupy separate strapped tanks by the rear service hatch. A heater, flue and spare batteries share the dry side of the service bay. A pulled-back curtain screens the toilet across the aisle. In the wheelhouse, the driver can compare the route card and the flags outside before committing both tracks to a crossing.
+The galley stores the calories. Six shallow trays supply fresh greens, with two strapped cases and a short return tank underneath. The crew keeps seed for Relay Six. Drinking water and wash water occupy separate tanks under the worktop. In the wheelhouse, the driver can compare the route card and the flags outside before committing both tracks to a crossing.
 
 ## Scene and loading
 
-The hull, glazing and berth supports live in `src/cabin.ts`. The Apple II and bench pack load for the opening view. Peripheral fittings arrive after the camera settles. The camera tests the bounds of each cabin bay before importing and building its geometry. Choosing a station prepares it before the camera moves. Cabin fittings share a generated WebP atlas of rubbed enamel, duck canvas, birch and seat leather. Phones load a 512-pixel version and larger displays load a 1024-pixel version. Fixed objects are batched by bay for frustum culling. The cabin renders directly to an antialiased canvas. The polar horizon and its dusk-to-night blend are shared between the portholes and the windshield.
+The hull measurements and bay transforms live in `src/hull-layout.ts`. The shell and glazing live in `src/cabin.ts`, and the berth supports stream with the bedding. The Apple II and bench pack load for the opening view. Peripheral fittings arrive after the camera settles. The camera tests the bounds of each cabin bay before importing and building its geometry. Choosing a station prepares it before the camera moves. Cabin fittings share a generated WebP atlas of rubbed enamel, duck canvas, birch and seat leather. Phones load a 512-pixel version and larger displays load a 1024-pixel version. Fixed objects are batched by bay for frustum culling. The cabin renders directly to an antialiased canvas. The polar horizon and its dusk-to-night blend are shared between the portholes and the windshield.
 
 ## Model references
 
-The exterior uses Snupp’s **Kharkovchanka**. Select **Vehicle exterior** in **Explore cabin**, or turn the aft hatch wheel in the water and heat bay. Drag to orbit, scroll or pinch to zoom. The arrow keys and +/− also work in the exterior view. **Back inside** or Escape restores your cabin position.
+The exterior uses Snupp’s **Kharkovchanka**. Select **Vehicle exterior** in **Explore cabin**, or turn the wheel in the aft vestibule. Drag to orbit, scroll or pinch to zoom. The arrow keys and +/− also work in the exterior view. **Back inside** or Escape restores your cabin position.
 
-The supplied exterior includes No. 23’s painted hull, portholes, tracked undercarriage, headlights and roof hardware. Its length is scaled uniformly to 8.5 m, with the windshield at the wheelhouse end. The lived-in cabin is a separate reconstruction from the supplied cutaways. The exterior uses the same polar landscape and the current dusk or night watch. [Original model by Snupp](https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3) · [License and modifications](../public/models/kharkovchanka.LICENSE.txt)
+The supplied exterior includes No. 23’s painted hull, portholes, tracked undercarriage, headlights and roof hardware. Its length is scaled uniformly to 8.5 m, with the windshield at the wheelhouse end. The cabin registers to the exterior mesh. Its room relationships come from the period plan and the supplied cutaways. The exterior uses the same polar landscape and the current dusk or night watch. [Original model by Snupp](https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3) · [License and modifications](../public/models/kharkovchanka.LICENSE.txt)
 
 In the shipped hull, 23 static meshes share one draw with 46,526 triangles. The original 4K paint was resized to 2K, the normal and packed material maps to 1K, and the emissive mask to 256 pixels. The 843.6 KiB GLB loads on the first trip outside. Returning inside releases the exterior geometry and textures. Rebuild it with `node scripts/optimize-crawler.mjs path/to/scene.gltf public/models/kharkovchanka.glb`.
 

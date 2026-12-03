@@ -1,8 +1,18 @@
 // Lightweight TPS-L2-era open-back headphones, resting with their foam pads facing up.
 import {
   BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group,
-  LatheGeometry, Mesh, MeshStandardMaterial, RepeatWrapping, Shape, TubeGeometry, Vector2, Vector3,
+  LatheGeometry, Mesh, type Object3D, MeshStandardMaterial, RepeatWrapping, Shape, TubeGeometry, Vector2, Vector3,
 } from "three";
+
+class RestingLead extends CatmullRomCurve3 {
+  constructor(points: Vector3[], private minHeight: number) { super(points); }
+
+  override getPoint(t: number, target = new Vector3()) {
+    const point = super.getPoint(t, target);
+    point.y = Math.max(this.minHeight, point.y);
+    return point;
+  }
+}
 
 export function headphones() {
   const set = new Group();
@@ -42,7 +52,9 @@ export function headphones() {
   ].map(([x, y]) => new Vector2(x, y)), 48);
   const cord = (points: number[][], radius: number) => {
     const path = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)));
-    set.add(new Mesh(new TubeGeometry(path, 32, radius, 6, false), cable));
+    const segment = new Mesh(new TubeGeometry(path, 32, radius, 6), cable);
+    set.add(segment);
+    return segment;
   };
   for (const side of [-1, 1]) {
     const arm = new Mesh(new BoxGeometry(0.003, 0.005, 0.037), chrome);
@@ -60,7 +72,7 @@ export function headphones() {
       [side * 0.038, 0.0013, 0.084], [-0.015, 0.0013, 0.083]], 0.00085);
   }
   cord([[-0.015, 0.0013, 0.083], [-0.044, 0.0014, 0.093], [-0.084, 0.0015, 0.091],
-    [-0.094, 0.0015, 0.065], [-0.090, 0.0024, 0.048]], 0.0012);
+    [-0.094, 0.0015, 0.065], [-0.090, 0.0024, 0.048]], 0.0012).name = "headphone-lead";
   const plug = new Group();
   plug.position.set(-0.090, 0.003, 0.048);
   plug.rotation.x = -Math.PI / 2;
@@ -69,6 +81,47 @@ export function headphones() {
   const tip = new Mesh(new CylinderGeometry(0.00175, 0.00175, 0.012, 12), chrome);
   tip.position.y = 0.019;
   plug.add(grip, tip);
+  plug.name = "headphone-plug";
+  for (const y of [.017, .021]) {
+    const ring = new Mesh(new CylinderGeometry(.0018, .0018, .0008, 12), plastic);
+    ring.position.y = y;
+    plug.add(ring);
+  }
   set.add(plug);
   return set;
+}
+
+/** Animate the free lead in the two props' actual desk poses. The last part
+ * of the travel follows the socket axis so the contacts disappear into it. */
+export function headphoneConnection(headset: Object3D, deck: Object3D) {
+  const plug = headset.getObjectByName("headphone-plug")!;
+  const lead = headset.getObjectByName("headphone-lead") as Mesh<TubeGeometry>;
+  const frame = plug.parent!;
+  const at = (x: number, y: number, z: number) =>
+    frame.worldToLocal(deck.localToWorld(new Vector3(x, y, z)));
+  const up = new Vector3(0, 1, 0);
+  return (t: number) => {
+    const swing = Math.min(1, t / .72);
+    const seat = Math.max(0, (t - .72) / .28);
+    const x = -.089 + .029 * swing;
+    const y = .0041 + .0442 * swing - .014 * seat + .016 * Math.sin(Math.PI * swing);
+    const z = -.058 + .061 * swing;
+    plug.position.copy(at(x, y, z));
+    const angle = swing * Math.PI / 2;
+    const direction = at(x, y - Math.sin(angle), z + Math.cos(angle)).sub(plug.position).normalize();
+    plug.quaternion.setFromUnitVectors(up, direction);
+    const split = new Vector3(-.015, .0013, .083);
+    const rear = at(.08, .0024, -.067);
+    const first = split.clone().lerp(rear, .46);
+    first.z += .019;
+    const tail = plug.position.clone().addScaledVector(direction, -.007);
+    // The Walkman base rests 1 mm above its model origin. Keep one cable
+    // radius above that plane even where a free spline would sag into the oak.
+    const floor = at(0,.001,0).y;
+    const radius = .0012;
+    const curve = new RestingLead([split, first, rear, at(-.041,.0024,-.079),
+      at(-.11,.004 + .009 * swing,-.056), at(x - .019 * swing, y * .82,-.029 - .051 * (1-swing)), tail, plug.position.clone()], floor + radius);
+    lead.geometry.dispose();
+    lead.geometry = new TubeGeometry(curve, 48, radius, 8);
+  };
 }

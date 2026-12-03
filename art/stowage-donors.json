@@ -1,0 +1,10 @@
+{
+  "props": {
+    "milk-crate": {"default":{"swatch":"teal","flatten":0.12,"metalness":0,"roughnessBand":[0.61,0.85]},"budget":{"ratio":0.51,"color":256}},
+    "toolbox": {"default":{"swatch":"warm-grey","flatten":0.10,"metalness":0.24,"roughnessBand":[0.40,0.79]},"budget":{"ratio":0.36,"error":0.008,"color":256}},
+    "hard-case": {"default":{"swatch":"dark-metal","flatten":0.10,"metalness":0.08,"roughnessBand":[0.43,0.82]},"budget":{"ratio":0.77,"color":512}},
+    "cardboard": {"default":{"swatch":"cork","flatten":0.10,"metalness":0,"roughnessBand":[0.71,0.93]},"budget":{"color":512}},
+    "jacket": {"default":{"swatch":"cork","flatten":0.08,"metalness":0,"roughnessBand":[0.78,0.94]},"budget":{"ratio":0.83,"color":384}},
+    "tossed-layer": {"default":{"swatch":"warm-grey","flatten":0.10,"metalness":0,"roughnessBand":[0.78,0.95]},"budget":{"color":384}}
+  }
+}

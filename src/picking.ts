@@ -4,6 +4,7 @@ import { Vector2, Vector3, type PerspectiveCamera, type Intersection, type Mesh,
 const masks = new WeakMap<Texture, ImageData>();
 const uv = new Vector2();
 const inCamera = new Vector3();
+const pickable: Object3D[] = [];
 
 function alphaAt(texture: Texture, point: Vector2) {
   let mask = masks.get(texture);
@@ -41,7 +42,11 @@ function visible(hit: Intersection) {
 
 export function firstSurface(ray: Raycaster, scene: Scene) {
   const camera = ray.camera as PerspectiveCamera | null;
-  return ray.intersectObjects(scene.children, true).find((hit) => {
+  pickable.length = 0;
+  scene.traverseVisible(object => {
+    if ((object as Mesh).isMesh || object.userData.hotspot) pickable.push(object);
+  });
+  return ray.intersectObjects(pickable, false).find((hit) => {
     if (camera) {
       const depth = -inCamera.copy(hit.point).applyMatrix4(camera.matrixWorldInverse).z;
       if (depth < camera.near || depth > camera.far) return false;

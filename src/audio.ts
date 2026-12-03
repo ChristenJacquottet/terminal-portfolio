@@ -13,6 +13,8 @@ export type Cue =
   | "diskRead"
   | "diskEject"
   | "tapeInsert"
+  | "tapeEject"
+  | "tapeMotor"
   | "tapeButton"
   | "lidOpen"
   | "lidClose"

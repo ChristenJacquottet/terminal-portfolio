@@ -501,7 +501,16 @@ export function playCue(cue: Cue, vol: number, rate: number, pan = 0) {
       nb(c, out, pinkBuf, [0.15, 0.17, 0.14][v], 0.12 * vol, 1320 * r, 1.6, 0.022, 640 * r, 0.018);
       break;
     }
+    case "tapeEject": {
+      // Release key, spring lifting the shell, then the cassette well's stop.
+      nb(c, out, whiteBuf, 0.012, 0.30 * vol, 1900 * rate, 1.8);
+      td(c, out, 0.09, 750 * rate, 330 * rate, 0.12 * vol, "triangle", 0.012);
+      nb(c, out, pinkBuf, 0.13, 0.17 * vol, 1150 * rate, 1.4, 0.03, 600 * rate);
+      td(c, out, 0.025, 245 * rate, 140 * rate, 0.15 * vol, "triangle", 0.16);
+      break;
+    }
     case "tapeInsert": {
+      nb(c, out, pinkBuf, 0.09, 0.13 * vol, 1450 * rate, 1.6);
       const v = pick(cue, 3);
       playSample(URLS.tapeIn, 0.42 * vol, rate * [0.96, 1, 1.045][v] * jitter(25), out);
       break;

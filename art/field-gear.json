@@ -1,0 +1,13 @@
+{
+  "props": {
+    "rifle": {"default":{"swatch":"walnut","flatten":0.10,"metalness":0.22,"roughnessBand":[0.40,0.82]},"budget":{"ratio":0.103,"color":256}},
+    "mask": {"default":{"swatch":"warm-grey","flatten":0.10,"metalness":0,"roughnessBand":[0.63,0.87]},"budget":{"ratio":0.30,"color":64}},
+    "diesel": {"default":{"swatch":"dark-metal","flatten":0.11,"metalness":0.28,"roughnessBand":[0.42,0.83]},"budget":{"ratio":0.47,"color":256}},
+    "boots": {"default":{"swatch":"walnut","flatten":0.10,"metalness":0.03,"roughnessBand":[0.48,0.87]},"budget":{"ratio":0.19,"color":256}},
+    "case": {"default":{"swatch":"dark-metal","flatten":0.12,"metalness":0.14,"roughnessBand":[0.47,0.85]},"budget":{"ratio":0.19,"color":384}},
+    "holster": {"default":{"swatch":"near-black","flatten":0.11,"metalness":0,"roughnessBand":[0.54,0.88]},"budget":{"ratio":0.12,"color":256}},
+    "headlamp": {"default":{"swatch":"warm-grey","flatten":0.10,"metalness":0.1,"roughnessBand":[0.42,0.84],"dropMaps":["emission"]},"budget":{"ratio":1,"color":256}},
+    "thermos": {"default":{"swatch":"teal","flatten":0.10,"metalness":0.30,"roughnessBand":[0.38,0.78]},"budget":{"ratio":0.42,"color":256}},
+    "recorder": {"default":{"swatch":"dark-metal","flatten":0.08,"metalness":0.17,"roughnessBand":[0.38,0.78]},"budget":{"ratio":0.60,"color":384}}
+  }
+}

@@ -1,3 +1,5 @@
+import { shortwaveReceiver } from './radio-switchgear';
+import {fitLiveDesk} from './forward-desk-layout';
 // Things on the desk and the wall. Loaded after the computer so `exit` never waits on them.
 // The bench and fittings packs use named glTF scenes: Poly Haven (CC0) and Sketchfab (CC BY, see credit.ts). The rest is made here in code.
 //
@@ -21,7 +23,6 @@ import {
   CylinderGeometry,
   DoubleSide,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -99,7 +100,7 @@ function blob(width: number, depth: number): Mesh {
 type PlaceOpts = { height?: number; width?: number; rotY?: number; y?: number; shadow?: boolean };
 
 /** Sits `object` on the desk at (x, z), scaled so its height (or largest footprint side) is `size` metres. */
-function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
+export function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
   const holder = new Group();
   holder.add(object);
   const box = new Box3().setFromObject(object);
@@ -117,7 +118,7 @@ function place(object: Object3D, x: number, z: number, opts: PlaceOpts = {}) {
 }
 
 /** Hangs `object` flat on the wall, centred at (x, y), facing the room. */
-function hang(object: Object3D, x: number, y: number, wallZ: number, height: number, turn = 0) {
+export function hang(object: Object3D, x: number, y: number, wallZ: number, height: number, turn = 0) {
   const holder = new Group();
   holder.add(object);
   object.rotation.y += turn;
@@ -315,7 +316,7 @@ function shelf(x: number, y: number, wallZ: number, w: number, d: number): Group
 }
 
 /** A row of books, spines out, in the palette's cloth colours, a couple leaning. */
-function books(n: number): Group {
+export function books(n: number): Group {
   const g = new Group();
   const cloth = ["#5a3a28", "#2f6f6b", "#b8412c", "#d39b32", "#1f1d1b", "#ece2cc", "#3f5f8c", "#7a4a35", "#9d968a"];
   let x = 0;
@@ -367,6 +368,7 @@ function cuttingMat(x0: number, x1: number, z0: number, z1: number): Mesh {
     for (let i = 1; i * cm * 2.54 < H - cm; i++) c.fillText(String(i), cm * 0.25, i * cm * 2.54 + cm * 0.3);
   });
   const mat = new Mesh(new PlaneGeometry(w, d), new MeshStandardMaterial({ map: art, roughness: 0.85, ...decal }));
+  mat.name = "Cutting mat";
   mat.rotation.x = -Math.PI / 2;
   mat.position.set((x0 + x1) / 2, 0.0012, (z0 + z1) / 2);
   mat.receiveShadow = true;
@@ -405,6 +407,13 @@ function wallMap(onReady: () => void): Group {
   }
   g.add(sheet);
   return g;
+}
+
+export function personalMap(onReady: () => void) {
+  const map = hang(wallMap(onReady), 0, 0, 0, 0.56);
+  addMapPostcards(map);
+  map.scale.setScalar(0.81);
+  return map;
 }
 
 /** An open graph-paper notebook with a BASIC doodle (the pencil is its own prop). */
@@ -469,7 +478,7 @@ function card(): Group {
 }
 
 /** A 1980s wooden tennis racquet, lying on the desk. */
-function racquet(): Group {
+export function racquet(): Group {
   const g = new Group();
   const wood = new MeshStandardMaterial({ color: "#a8743f", roughness: 0.45 });
   const headA = 0.115; // half-length of the oval head
@@ -653,9 +662,37 @@ function mortarboard(): Group {
   const gold = new MeshStandardMaterial({ color: "#e0b44a", roughness: 0.7 });
   const cord = new Mesh(new TubeGeometry(new CatmullRomCurve3([new Vector3(0, 0.08, 0), new Vector3(0.09, 0.078, 0.02), new Vector3(0.155, 0.074, 0.04), new Vector3(0.16, 0.03, 0.045)]), 16, 0.0018, 5), gold);
   const tassel = new Mesh(new CylinderGeometry(0.004, 0.008, 0.045, 10), new MeshStandardMaterial({ color: "#5b2d86", roughness: 0.85 }));
-  tassel.position.set(0.16, 0.01, 0.045);
+  tassel.position.set(0.16, 0.023, 0.045);
   g.add(skull, board, button, cord, tassel);
   return g;
+}
+
+export function prepareReunionFrame(frame: Object3D) {
+  frame.updateWorldMatrix(true,true);
+  frame.traverse((o) => {
+    const mesh = o as Mesh;
+    const mat = mesh.material as MeshStandardMaterial | undefined;
+    if (!mesh.isMesh || !mat) return;
+    if (mat.name.includes("artwork")) {
+      // The packed backing sheet has normals but no UVs. Register the print
+      // to its upright rectangle before posing the frame on the shelf or wall.
+      if(!mesh.geometry.hasAttribute('uv')){
+        const geometry=mesh.geometry.clone(), pos=geometry.getAttribute('position');
+        const corners=Array.from({length:pos.count},(_,i)=>
+          new Vector3().fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld));
+        const area=new Box3().setFromPoints(corners);
+        const size=area.getSize(new Vector3());
+        geometry.setAttribute('uv',new Float32BufferAttribute(corners.flatMap(p=>[
+          (p.x-area.min.x)/size.x,(area.max.y-p.y)/size.y
+        ]),2));
+        mesh.geometry=geometry;
+      }
+      mat.map = reunionPrint();
+      mat.color.set("#ffffff");
+      mat.needsUpdate = true;
+    }
+    if (mat.name.includes("glass")) mesh.visible = false; // its tint hid the print
+  });
 }
 
 /** A picture frame around `art`: dark wood, a cream mat, the art. Faces +z, back at z = 0. */
@@ -745,7 +782,7 @@ function pixelPortrait(): Group {
 }
 
 /** The workbench cork board under the right shelf: cork grain, old pinholes and a ruled reference card. */
-function corkboard(): Group {
+function corkboard(redraw: () => void): Group {
   const W = 512;
   const H = 360;
   const art = canvas(W, H, (g) => {
@@ -770,50 +807,23 @@ function corkboard(): Group {
       g.fill();
     }
 
-    // A small ruled index slip in the upper-right corner (unit & baud reference, no biographical claims)
-    g.save();
-    g.translate(414, 92);
-    g.rotate(0.05);
-    g.fillStyle = "rgba(0,0,0,0.22)";
-    g.fillRect(-64, -50, 132, 102);
-    g.fillStyle = "#ece2cc";
-    g.fillRect(-66, -52, 132, 102);
-    g.strokeStyle = "rgba(184,65,44,0.45)";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(-66, -28);
-    g.lineTo(66, -28);
-    g.stroke();
-    g.strokeStyle = "rgba(63,95,140,0.28)";
-    g.lineWidth = 1;
-    for (let y = -12; y <= 36; y += 16) {
-      g.beginPath();
-      g.moveTo(-66, y);
-      g.lineTo(66, y);
-      g.stroke();
-    }
-    g.fillStyle = "#322b26";
-    g.font = "11px 'IBM Plex Mono', monospace";
-    g.textAlign = "left";
-    g.fillText("GRID / UNITS", -54, -34);
-    g.font = "10px 'IBM Plex Mono', monospace";
-    g.fillStyle = "rgba(50,43,38,0.8)";
-    g.fillText("1 in = 25.4 mm", -54, -1);
-    g.fillText("1 ft = 0.305 m", -54, 15);
-    g.fillText("9600  8-N-1", -54, 31);
-    g.restore();
-
-    // Brass push-pin holding the reference slip
-    g.fillStyle = "#b58b4c";
-    g.beginPath();
-    g.arc(416, 46, 5.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "rgba(255,245,215,0.6)";
-    g.beginPath();
-    g.arc(414, 44, 2, 0, Math.PI * 2);
-    g.fill();
   });
-  return framed(art, 0.6, 0.42, "#5a3a28", 0);
+  const board = framed(art, 0.6, 0.42, "#5a3a28", 0);
+  const map = new TextureLoader().load("/textures/notes/bench-slip.webp", redraw);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  const slip = new Mesh(new PlaneGeometry(.196,.127), new MeshStandardMaterial({map, alphaTest: .44, roughness: .94}));
+  slip.position.set(.178,.108,.008);
+  slip.rotation.z = -.045;
+  board.add(slip);
+  // Battens space the cork clear of the raised horizontal door rib.
+  const wood = new MeshStandardMaterial({ color: "#544132", roughness: .82 });
+  for (const y of [-.195, .195]) {
+    const batten = new Mesh(new BoxGeometry(.58, .024, .044), wood);
+    batten.position.set(0, y, -.022);
+    board.add(batten);
+  }
+  return board;
 }
 
 /**
@@ -884,7 +894,7 @@ export async function addProps(
   scene: Scene,
   loader: GLTFLoader,
   bounds: Box3,
-  room: Room,
+  room: Room | Pick<Room, "desk" | "floorY" | "wallZ" | "window">,
   light: SpotLight,
   props: Map<string, Object3D>,
   prepare: (arrivals: Object3D) => Promise<void>,
@@ -932,55 +942,65 @@ export async function addProps(
   put("floppies", place(diskBox(disks), min.x - 0.14, max.z - 0.02, { width: Math.max(0.152, 0.06 + disks.length * 0.016), rotY: 0.25 }));
   put("notebook", place(notebook(), min.x + 0.02, max.z + 0.17, { width: 0.31, rotY: 0.12 }));
   put("card", place(card(), max.x + 0.42, max.z - 0.14, { width: 0.11, rotY: -0.55 }));
-  // The racquet leans against the wall on the floor by the desk; the ball stays on the desk.
-  const bat = racquet();
-  bat.rotation.x = -1.2;
-  put("racquet", place(bat, room.desk.maxX + 0.14, wall + 0.1, { height: 0.66, rotY: -0.35, y: floor, shadow: true }));
+  // Hang the racquet from the two pegs on the surviving galley partition.
+  if ("windowFrame" in room) {
+    const bat = racquet();
+    bat.rotation.x = Math.PI / 2;
+    const holder = put("racquet", hang(bat, 0, 0, 0, 0.66));
+    holder.rotation.set(0, -Math.PI / 2, 0);
+    holder.scale.setScalar(1);
+    holder.position.copy(room.deck.position).add(new Vector3(.266, 1.26, -.99));
+  }
   put("ball", place(tennisBall(), room.desk.maxX - 0.3, back + 0.12, { height: 0.067 }));
   // The cutting mat under the computer, and the big world map behind it, like the one in my room.
   scene.add(cuttingMat(min.x - 0.12, max.x + 0.16, back + 0.03, max.z + 0.05));
   // Size the paper, postcards and threads together to clear the flange and the bookshelf.
-  const map = hang(wallMap(onChange), 0.005, 0.58, wall, 0.56);
-  addMapPostcards(map);
-  map.scale.setScalar(0.81);
-  put("worldmap", map);
+  if ("windowFrame" in room) {
+    const map = personalMap(onChange);
+    map.position.set(0.005, 0.58, wall + 0.002);
+    put("worldmap", map);
+  }
   put("cube", place(rubik(), min.x - 0.25, max.z + 0.2, { height: 0.057, rotY: 0.5 }));
   put("bitcoin", place(bitcoin(), max.x + 0.16, max.z + 0.03, { width: 0.04 }));
   // The right wall: a floating shelf (books, the framed things leaning on it, the grad cap), the cork
   // board of places under it and the pennant beside.
-  const shelfY = 0.6;
-  const shelfX = 0.88;
-  put("shelf", shelf(shelfX, shelfY, wall, 0.76, 0.17));
+  const shelfY = 0.71;
+  const shelfX = 1.58;
   const onShelf = (o: Object3D, x: number, opts: PlaceOpts) => place(o, shelfX + x, wall + 0.085, { ...opts, y: shelfY, shadow: true });
-  put("books", onShelf(books(9), -0.22, { width: 0.24 }));
-  put("pennant", hang(pennant(), 1.3, 0.42, wall, 0.14));
-  const diplomaFrame = diploma();
-  diplomaFrame.rotation.x = -0.1; // leaning on the wall
-  put("diploma", onShelf(diplomaFrame, 0.08, { height: 0.15, rotY: -0.05 }));
-  const portrait = pixelPortrait();
-  portrait.rotation.x = -0.12; // leaning back against the glass
-  put("pixelart", onSill(portrait, sill.x0 - 0.32, { height: 0.15 }));
-  put("corkboard", onWall(corkboard(), shelfX, 0.32, 0.3));
-  put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
+  if ("windowFrame" in room) {
+    put("shelf", shelf(shelfX, shelfY, wall, 0.42, 0.208));
+    put("shortwave-receiver", shortwaveReceiver());
+    put("books", onShelf(books(9), -0.22, { width: 0.24 }));
+    put("pennant", hang(pennant(), 1.3, 0.42, wall, 0.14));
+    const diplomaFrame = diploma();
+    diplomaFrame.rotation.x = -0.1; // leaning on the wall
+    put("diploma", onShelf(diplomaFrame, 0.08, { height: 0.15, rotY: -0.05 }));
+    const portrait = pixelPortrait();
+    portrait.rotation.x = -0.12; // leaning back against the glass
+    put("pixelart", onSill(portrait, sill.x0 - 0.32, { height: 0.15 }));
+    put("corkboard", onWall(corkboard(onChange), shelfX, 0.32, 0.3));
+    put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
 
-  // Period paper props from published work: one opaque material each, hoisted onto their holder.
-  const hoistSpot = (sheet: Mesh, holder: Group) => {
-    if (sheet.userData.hotspot) {
-      holder.userData.hotspot = sheet.userData.hotspot;
-      delete sheet.userData.hotspot;
-    }
-    return holder;
-  };
-  const paperOnDesk = (sheet: Mesh, x: number, z: number, opts: PlaceOpts) =>
-    hoistSpot(sheet, place(sheet, x, z, { shadow: false, ...opts }));
-  const paperOnWall = (sheet: Mesh, x: number, y: number, z: number, height: number) =>
-    hoistSpot(sheet, hang(sheet, x, y, z, height));
+    // Period paper props from published work: one opaque material each, hoisted onto their holder.
+    const hoistSpot = (sheet: Mesh, holder: Group) => {
+      if (sheet.userData.hotspot) {
+        holder.userData.hotspot = sheet.userData.hotspot;
+        delete sheet.userData.hotspot;
+      }
+      return holder;
+    };
+    const paperOnDesk = (sheet: Mesh, x: number, z: number, opts: PlaceOpts) =>
+      hoistSpot(sheet, place(sheet, x, z, { shadow: false, ...opts }));
+    const paperOnWall = (sheet: Mesh, x: number, y: number, z: number, height: number) =>
+      hoistSpot(sheet, hang(sheet, x, y, z, height));
 
-  put("crawler", paperOnDesk(crawlerPrintout(), 0.145, 0.395, { width: 0.195, rotY: -0.14, y: 0.0018 }));
-  put("converter", paperOnWall(converterPinout(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
-  put("avocados", paperOnDesk(avocadoSheet(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
-  put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
-  put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
+    put("crawler", paperOnDesk(crawlerPrintout(), 0.145, 0.395, { width: 0.195, rotY: -0.14, y: 0.0018 }));
+    put("converter", paperOnWall(converterPinout(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
+    put("avocados", paperOnDesk(avocadoSheet(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
+    put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
+    put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
+  }
+  if ('deck' in room) fitLiveDesk(props, room, 'fixtures');
   onChange();
 
   let gltf: GLTF;
@@ -1048,8 +1068,10 @@ export async function addProps(
     if (pencil) put("pencil", place(pencil, min.x - 0.08, max.z + 0.33, { width: 0.094, rotY: -0.3 }));
   }
   add("camera", (o) => place(o, max.x + 0.2, max.z + 0.1, { width: 0.15, rotY: -0.7 }));
-  add("plant", (o) => onSill(o, sill.x1 - 0.42, { height: 0.2 }));
-  add("clock", (o) => hang(o, shelfX + 0.1, 0.88, wall, 0.17));
+  if ("windowFrame" in room) {
+    add("plant", (o) => onSill(o, sill.x1 - 0.42, { height: 0.2 }));
+    add("clock", (o) => hang(o, shelfX + 0.1, 0.88, wall, 0.17));
+  }
   add("clapper", (o) => place(o, min.x - 0.14, back + 0.1, { width: 0.22, rotY: 1.35 })); // imagination side, by the globe
   add("breadboard", (o) => place(o, max.x + 0.58, back + 0.36, { width: 0.15, rotY: -0.3 }));
   add("multimeter", (o) => place(o, max.x + 0.60, back + 0.21, { height: 0.12, rotY: -0.48 }));
@@ -1191,30 +1213,23 @@ export async function addProps(
       powerCords(strip, feeds);
     }
   }
-  if (byName.frame) {
-    byName.frame.traverse((o) => {
-      const mesh = o as Mesh;
-      const mat = mesh.material as MeshStandardMaterial | undefined;
-      if (!mesh.isMesh || !mat) return;
-      if (mat.name.includes("artwork")) {
-        mat.map = reunionPrint();
-        mat.color.set("#ffffff");
-        mat.needsUpdate = true;
-      }
-      if (mat.name.includes("glass")) mesh.visible = false; // its tint hid the print
-    });
+  if ("windowFrame" in room && byName.frame) {
+    prepareReunionFrame(byName.frame);
     byName.frame.rotation.x = -0.1; // leaning on the shelf, against the wall
     put("frame", place(byName.frame, shelfX - 0.05, wall + 0.06, { height: 0.24, y: shelfY, shadow: true }));
   }
   // Features (src/features) add or re-dress their props here, so they're prepared with the rest.
-  const featureCtx: PropCtx = { scene, room, bounds, floor, wall, back, front, put, place, hang, byName, props, rack: rackCtx, lamp: light, onChange };
-  for (const f of features) {
-    try {
-      await f.props?.(featureCtx);
-    } catch (e) {
-      console.warn(`feature ${f.name}: props failed`, e);
+  if ("windowFrame" in room) {
+    const featureCtx: PropCtx = { scene, room, bounds, floor, wall, back, front, put, place, hang, byName, props, rack: rackCtx, lamp: light, onChange };
+    for (const f of features) {
+      try {
+        await f.props?.(featureCtx);
+      } catch (e) {
+        console.warn(`feature ${f.name}: props failed`, e);
+      }
     }
   }
+  if ('deck' in room) fitLiveDesk(props, room, 'bench');
   await prepare(arrivals);
   for (const o of [...arrivals.children]) scene.add(o);
   // The lamp switches on once it's on the desk, at its bulb (desk.ts keeps it off until then).
@@ -1225,11 +1240,18 @@ export async function addProps(
     if (spill) spill.intensity = 0.35;
   }
   onChange();
-  return async () => {
+  return async (studyAssets?: (models: typeof byName) => void) => {
     const fittings = await loader.loadAsync("/models/fittings.glb");
     for (const item of fittings.scenes) byName[item.name] = item;
     const batch = new Group();
     into = batch;
+    if (!("windowFrame" in room)) {
+      const chair = byName.chair;
+      if (!chair) throw new Error("Missing workstation chair");
+      scene.add(put("chair", place(chair, 0, front+.32, {height:.85, y:floor})));
+      studyAssets?.(byName);
+      return;
+    }
     add("longhorn", (o) => { // above the map
       o.rotation.set(Math.PI / 2, 0, -Math.PI / 2, "ZYX"); // face out from the wall, nose down
       return hang(o, mid, 1.02, wall, 0.2); // a steer skull over the map, DFW style
@@ -1244,27 +1266,8 @@ export async function addProps(
       const board = byName.pegboard;
       board.rotation.y = Math.PI / 2;
       put("pegboard", hang(board, room.desk.maxX + 0.62, 0.8, wall, 0.42));
-      const tool = (name: string, x: number, y: number, h: number, tilt = 0) => {
-        const o = byName[name];
-        if (!o) return;
-        // Hung flat on the board, whichever way the model was made: its longest side goes up and
-        // its thinnest side goes against the board.
-        const size = new Box3().setFromObject(o).getSize(new Vector3()).toArray();
-        const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
-        const order = [0, 1, 2].sort((i, j) => size[j] - size[i]);
-        const long = axes[order[0]];
-        const thin = axes[order[2]];
-        const basis = new Matrix4().makeBasis(long.clone().cross(thin), long, thin); // board space → model space
-        o.quaternion.setFromRotationMatrix(basis.transpose());
-        const holder = new Group();
-        holder.add(o);
-        holder.rotation.z = tilt;
-        put(name, hang(holder, room.desk.maxX + 0.62 + x, y, wall + 0.012, h));
-      };
-      tool("pliers", -0.22, 0.86, 0.17, 0.2);
-      tool("screwdrivers", -0.03, 0.82, 0.2);
-      tool("cutters", 0.16, 0.86, 0.15, -0.3);
-      // and on the lower hooks: a roll of tape, a hank of cable, a steel rule
+      // The workshop across the passage carries the pliers, cutters and drivers.
+      // This smaller collection stays with the lab for measuring and cable work.
       const pegX = room.desk.maxX + 0.62;
       const onPeg = (name: string, o: Object3D, x: number, y: number, h: number, hotspot: ReturnType<typeof spot>) => {
         const holder = put(name, hang(o, pegX + x, y, wall + 0.012, h));
@@ -1288,6 +1291,17 @@ export async function addProps(
     }
     add("kiev", (o) => onShelf(o, 0.21, { width: 0.13, rotY: -0.4 }));
     add("monstera", (o) => place(o, room.desk.minX - 0.3, wall + 0.35, { height: 0.95, y: floor, shadow: true }));
+    fitLiveDesk(props, room, 'fittings');
+    // The recorder already has a folded steel tray under the expedition bookshelf.
+    // Load its existing deck-space asset with the personal fittings, including at the seated desk.
+    const tier = matchMedia("(max-width: 650px), (pointer: coarse)").matches ? "salvage/half" : "salvage";
+    try {
+      const recording = await loader.loadAsync('/models/' + tier + '/recorder.glb');
+      const recorder = put("watch-recorder", recording.scene);
+      recorder.position.copy(room.deck.position);
+    } catch (error) {
+      console.warn("Radio shelf recorder unavailable", error);
+    }
     await prepare(batch);
     scene.add(...[...batch.children]);
     onChange();

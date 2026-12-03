@@ -1,104 +1,137 @@
-// Camera and sight-line bounds in metres from the port wall and the deck.
-import { Box3, Frustum, Group, Matrix4, Vector3, type PerspectiveCamera, type Scene, type Texture } from "three";
-import type { builders } from "./quarters";
+import { Box3, Frustum, Group, Matrix4, Vector3, type PerspectiveCamera, type Texture } from 'three';
+import { behindPanel, type Envelope } from './period-sightlines';
 
-type Station = keyof typeof builders;
 type XYZ = [number, number, number];
-type View = { label: string; eye: XYZ; at: XYZ; portrait?: { eye: XYZ; at: XYZ }; min: XYZ; max: XYZ };
-export const stations: Record<Station, View> = {
+type Station = { label: string; eye: XYZ; at: XYZ; min: XYZ; max: XYZ };
+// Deck coordinates shared with the cutaway. Shortcut eyes stand on the navigable floor.
+export const stations = {
   wheelhouse: {
-    label: "Wheelhouse",
-    eye: [-1.84, 1.57, 2.10],
-    at: [-3.87, 1.02, 1.78],
-    portrait: { eye: [-1.52, 1.58, 2.17], at: [-4.0, 1.12, 2.28] },
-    min: [-4.25, 0, 0],
-    max: [-2.68, 1.98, 3.46],
+    label: 'Wheelhouse',
+    eye: [-2.64, 1.54, -0.27],
+    at: [-3.65, 1.01, 0.64],
+    min: [-4.15, 0, -1.92],
+    max: [-2.45, 2.06, 1.92],
   },
   berths: {
-    label: "Crew bunks",
-    eye: [-1.89, 1.33, 2.09],
-    at: [-2.85, 0.99, 0.37],
-    min: [-3.73, 0, 0],
-    max: [-1.91, 1.96, 0.88],
-  },
-  galley: {
-    label: "Galley",
-    eye: [-1.64, 1.53, 1.3],
-    at: [-0.98, 1.06, 3.16],
-    portrait: { eye: [-1.34, 1.55, 1.24], at: [-.64, 1.16, 3.18] },
-    min: [-2.65, 0, 2.22],
-    max: [0.08, 1.92, 3.5],
+    label: 'Solo cot',
+    eye: [-2.57, 1.49, -0.25],
+    at: [-1.91, 0.83, 0.91],
+    min: [-2.34, 0, 0],
+    max: [-1.47, 1.96, 1.92],
   },
   garden: {
-    label: "Grow rack",
-    eye: [0.48, 1.45, 1.19],
-    at: [1.08, 1.04, 3.14],
-    min: [0.12, 0, 2.83],
-    max: [2.02, 2.04, 3.5],
+    label: 'Grow rack & repair bench',
+    eye: [-0.85, 1.42, 0.3],
+    at: [-0.04, 1.04, 0.9],
+    min: [-1.5, 0, 0.18],
+    max: [0.32, 1.97, 1.92],
+  },
+  mess: {
+    label: 'Mess & route table',
+    eye: [1.52, 1.48, -0.13],
+    at: [1.12, 0.92, 1.22],
+    min: [0.3, 0, 0.14],
+    max: [2.36, 1.95, 1.92],
+  },
+  galley: {
+    label: 'Galley',
+    eye: [1.47, 1.49, -0.81],
+    at: [1.44, 0.94, -1.66],
+    min: [0.3, 0, -1.92],
+    max: [2.37, 2.05, -0.2],
+  },
+  utility: {
+    label: 'Life support locker',
+    eye: [2.85, 1.47, -0.3],
+    at: [3.94, 1.02, -0.12],
+    min: [2.4, 0, -0.83],
+    max: [4.14, 2.03, 0.71],
+  },
+  washroom: {
+    label: 'Washroom',
+    eye: [3.06, 1.45, -1.12],
+    at: [2.79, 1.05, -1.76],
+    min: [2.4, 0, -1.92],
+    max: [4.15, 2.03, -0.82],
   },
   service: {
-    label: "Water & heat",
-    eye: [1.72, 1.47, 1.85],
-    at: [3.86, 1.0, 1.72],
-    min: [2.53, 0, 0],
-    max: [4.21, 1.98, 3.5],
+    label: 'Aft boarding hatch',
+    eye: [3.18, 1.48, 0.98],
+    at: [3.39, 1.16, 1.89],
+    min: [2.38, 0, 0.71],
+    max: [4.15, 2.07, 1.92],
   },
-};
-export type CabinStation = Station;
-
-export function cabinStations(scene: Scene, floorY: number, wallZ: number, atlas: Texture | null, request: () => void, hasPower: () => boolean) {
-  const base = new Vector3(0, floorY, wallZ);
-  const group = new Group();
-  group.position.copy(base);
-  scene.add(group);
-  const names = Object.keys(stations) as Station[];
-  const bounds = new Map(
-    names.map((k) => [
-      k,
-      new Box3(new Vector3(...stations[k].min), new Vector3(...stations[k].max)).translate(base),
-    ]),
+} satisfies Record<string, Station>;
+export type CabinStation = keyof typeof stations;
+export function cabinStations(
+  deck: Group,
+  liner: Group,
+  tiles: Record<string, Texture>,
+  request: () => void,
+) {
+  const keys = Object.keys(stations) as CabinStation[];
+  const volumes = keys.map((key) =>
+    new Box3(new Vector3(...stations[key].min), new Vector3(...stations[key].max)).translate(deck.position),
   );
-  const pending = new Map<Station, Promise<void>>();
-  const retryAfter = new Map<Station, number>();
+  const envelopes = keys.map((key) => [...stations[key].min, ...stations[key].max] as Envelope);
+  const eye = new Vector3();
   const frustum = new Frustum(),
-    projection = new Matrix4();
-  function load(k: Station) {
-    const cached = pending.get(k);
-    if (cached) return cached;
-    const job = import("./quarters")
-      .then(async ({ buildBay }) => {
-        group.add(await buildBay(k, atlas, hasPower));
-        retryAfter.delete(k);
+    matrix = new Matrix4();
+  let engine: ReturnType<typeof import('./quarters').playableQuarters> | undefined;
+  let startup: Promise<NonNullable<typeof engine>> | undefined;
+  const ready = () =>
+    (startup ??= import('./quarters')
+      .then((m) => (engine = m.playableQuarters(deck, liner, tiles, request)))
+      .catch((err) => {
+        startup = undefined;
+        throw err;
+      }));
+  const loaded = new Map<CabinStation, Group>(),
+    pending = new Map<CabinStation, Promise<void>>(),
+    retry = new Map<CabinStation, number>();
+  function load(key: CabinStation) {
+    const current = pending.get(key);
+    if (current) return current;
+    const job = ready()
+      .then((q) => q.load(key))
+      .then((group) => {
+        loaded.set(key, group);
         request();
       })
       .catch((err) => {
-        pending.delete(k);
-        retryAfter.set(k, performance.now() + 15_000);
+        pending.delete(key);
+        retry.set(key, performance.now() + 5000);
         throw err;
       });
-    pending.set(k, job);
+    pending.set(key, job);
     return job;
   }
   return {
-    pose(k: Station) {
-      const view = matchMedia("(orientation: portrait)").matches ? stations[k].portrait ?? stations[k] : stations[k];
+    load,
+    pose(key: CabinStation) {
       return {
-        position: new Vector3(...view.eye).add(base),
-        target: new Vector3(...view.at).add(base),
+        position: new Vector3(...stations[key].eye).add(deck.position),
+        target: new Vector3(...stations[key].at).add(deck.position),
       };
     },
-    load,
-    visible(camera: PerspectiveCamera) {
-      if (pending.size === names.length) return;
+    visible(camera: PerspectiveCamera, stream: boolean) {
+      if (!stream && !engine) return;
       camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(
-        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      );
-      const now = performance.now();
-      for (const k of names)
-        if (!pending.has(k) && now >= (retryAfter.get(k) ?? 0) && frustum.intersectsBox(bounds.get(k)!)) {
-          void load(k).catch((err) => console.warn("Cabin bay could not load", err));
+      eye.copy(camera.position).sub(deck.position);
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      keys.forEach((key, i) => {
+        const box = volumes[i],
+          visible =
+            frustum.intersectsBox(box) &&
+            box.distanceToPoint(camera.position) < 3.6 &&
+            !behindPanel(envelopes[i], eye);
+        const group = loaded.get(key);
+        if (group) group.visible = visible;
+        else if (stream && visible && performance.now() >= (retry.get(key) ?? 0) && !pending.has(key)) {
+          void load(key).catch((e) => console.warn('Cabin fitting unavailable', key, e));
         }
+      });
+      engine?.update(camera, stream);
     },
   };
 }

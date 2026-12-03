@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Cpath d='M8 11l6 5-6 5' stroke='%237ee787' stroke-width='3' fill='none'/%3E%3Crect x='16' y='20' width='9' height='3' fill='%23f0f6fc'/%3E%3C/svg%3E" />
+  <title>Kharkovchanka · Expedition interior</title>
+  <link rel="stylesheet" href="/src/period.css" />
+</head>
+<body>
+  <header><div><h1>Kharkovchanka</h1><p id="edition">First-generation expedition interior</p></div>
+    <nav aria-label="Related pages"><a href="./expedition.html">History &amp; model downloads</a><a href="./">Return to the terminal</a></nav></header>
+  <main id="plate" aria-label="Interactive model of the expedition vehicle">
+    <canvas tabindex="0" aria-label="Vehicle view. Use arrow keys to orbit or look around."></canvas>
+    <div class="plate-mark"><span id="view-number"></span><strong id="view-title"></strong></div>
+    <span id="spot-marker" aria-hidden="true" hidden></span>
+    <svg id="fit-dimensions" role="img" aria-label="Fit measurements"><polyline id="bay-walk"/><text id="bay-walk-label"></text><g><path/><text>0.90 m</text></g><g><path/><text>0.68 m</text></g></svg>
+    <p role="status" id="load-status">Loading the expedition vehicle…</p>
+  </main>
+  <section class="controls" aria-label="Model controls">
+    <label>View<select id="view"></select></label>
+    <label>Vehicle state<select id="state"><option value="expedition">Expedition fit</option><option value="stripped">Cab berths removed</option><option value="radio-fit">2032 &#183; Full oak desk</option><option value="compact-radio">2032 &#183; Compact radio bench</option><option value="forward-radio">2032 &#183; Forward oak desk</option><option value="port-bay">2032 &#183; Solo winter fit</option></select></label>
+    <label id="repair-control" hidden>Field repairs<select id="repairs"><option value="workshop">Salvage robotics refit</option><option value="six">Six months on the road</option><option value="after">Scavenged fittings</option><option value="weathered">Weathered surfaces</option><option value="bare">Base surfaces</option><option value="before">Before field repairs</option></select></label>
+    <label id="walls-control">Partitions<select id="walls"><option value="full">Full height</option><option value="cut">Section at 1.29 m</option></select></label>
+    <button id="reset" type="button">Reset view</button>
+    <button id="mark-spot" type="button" aria-pressed="false" disabled>Mark a spot</button>
+    <button id="share-view" type="button" disabled>Copy view link</button>
+    <span id="gestures"></span>
+  </section>
+  <div class="share-result"><span id="spot-status" role="status"></span><label id="manual-share" hidden>View link<input readonly type="url" id="share-url"></label></div>
+  <section class="caption"><p id="caption"></p><details><summary>Sources and scale</summary>
+    <p>Solo cabin credits · <a href="/models/salvage/CREDITS.md">Fittings</a> · <a href="/models/salvage/GEAR.md">Equipment</a> · <a href="/models/salvage/STOWAGE.md">Clothing and stowage</a> · <a href="/models/realism/CREDITS.md">Robotics refit</a></p>
+    <p>The 1963 plan gives the room order. The two cutaways and the side section guide furniture placement and heights. The Engage side elevation shows five circular windows on the visible flank. This interior follows the four openings in Snupp’s hull, scaled to 8.50 m over the tracks. Joinery, upholstery, colours and equipment details are interpretations. The first refit removes the two forward berths and exposes their mounting sockets.</p>
+    <p><a href="https://btvt.info/5library/vbtt_1963_03_antarktida.files/image006.jpg">1963 expedition plan</a> · <a href="https://www.artstation.com/artwork/ZG31KG">Engage Studios gallery</a> · <a href="https://cdna.artstation.com/p/assets/images/images/030/711/260/large/engage-studios-6m2yowbklby.jpg?1601414938">Forward cutaway</a> · <a href="https://cdna.artstation.com/p/assets/images/images/030/711/264/large/engage-studios-6buw0dyprs8.jpg?1601414943">Reverse cutaway</a> · <a href="https://cdnb.artstation.com/p/assets/images/images/030/711/835/large/engage-studios-3ins-2.jpg?1601416456">Side section</a> · <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3">Exterior by Snupp</a> · <a href="/models/kharkovchanka.LICENSE.txt">CC BY 4.0 credit</a> &middot; <a href="/textures/field-pbr.LICENSE.md">Solo cabin surface sources</a></p>
+  </details></section>
+  <details id="bay-record" hidden><summary>Solo conversion and clearances</summary>
+    <p>Choose a close-up, then change Field repairs to compare finishes from the same position. <a id="shop-gallery">Compare the tools and galley shelves</a> · <a id="repair-gallery">Compare the robotics refit</a> · <a id="loadout-gallery">Compare the six-month loadout</a>.</p>
+    <p>The original six bunks stood on a 1.79 × 1.77 m bolt pattern. The two-tier rack follows the port hull. The workshop turns inboard at its aft end, with the swivel vise facing the clear standing space. The mess table and seating occupy their expedition positions.</p>
+    <p>The green strip on the measured plan marks an 80 cm wide route from behind the parked desk chair to the vise and trays. The lower cab cot is the solo bed. The upper frame carries the heavier spares and strapped loads. At the bow, the driver’s seat back and the bunk frame have only 33 cm between them.</p>
+    <p>The mess bins ride on two steel runners. Pull the transit pin and take out the beans first to reach the rice and dry stores behind. Reserve cartons ride on two shelves above. Beneath the cab cot, three shallow trays hold a drained service can, diesel filters and return hose, and a canvas tool roll. Shallow organizers lift off each tray. The aft vestibule retains its original fuse panel and boots. The rehung inner door opens into the passage.</p>
+    <p>In the aft drying locker, three strapped batteries sit over the original heater grid. A drip tray catches water beneath the hopper, filters and two jugs. The last 35 cm of the coat rail holds the drying gloves. The washroom door parks inside the washroom. The aft circulation plan traces a 52 cm wide route through the three doorways with both leaves parked.</p>
+    <p>At the mess table, the upper galley panel has been sawn out between its jambs. The 1.43 m opening sits above the original folding fittings.</p>
+    <p>On the mess table, a clamp lamp lights the map and the one cup in use. A folded section sits beside the cab receiver. The driver's flashlight and rescue hammer sit on the port liner. In the washroom, the first-aid tin clears the basin and the water bladder sits outboard of the shower drain.</p>
+  </details>
+  <details id="forward-record" hidden><summary>Forward fit and clearances</summary>
+    <p>The 2.04 × 0.98 m oak desk extends through the former starboard cab partition. At the galley end, the rack faces the keyboard and takes up 0.39 m along the hull. The oak top and rack have 0.34 m between their ends. The original radio shelf holds the cameras, books and clapperboard beside the bolted door.</p>
+    <p>The port half of the cab bulkhead remains. The demountable cab bunks, open interior door and raised step have been lifted, leaving the driver a route into the passage. The galley wall remains at x = +0.30 m.</p>
+    <p>The upright navigator seat clears the desk by about 6 cm. A 60 cm wide route passes behind the parked desk chair to the living compartment. These measurements describe the furniture in the positions shown.</p>
+  </details>
+  <details id="compact-record" hidden><summary>Compact bench measurements and credits</summary>
+    <p>The birch writing surface is 1.48 m wide, 0.70 m deep and 0.755 m high. A notch clears the rack corner. The chair has about 0.77 m behind it to the bunk envelope. The galley partition, cooker, sink and draining board occupy their expedition positions.</p>
+    <p>The original 1.03 m radio shelf and both stays move 45 mm forward and 90 mm up. The rack turns a half-turn from the oak-desk trial with its computers and shelf heights intact. Choose <strong>Rack from the chair</strong> to inspect the controls.</p>
+    <p><a href="https://github.com/ChristenJacquottet/terminal-portfolio/blob/refit/relay-23-expedition-layout/src/credit.ts">Apple II, chair and equipment credits</a></p>
+  </details>
+  <details id="fit-record" hidden><summary>Fit measurements and desk credits</summary>
+    <p>The old radio booth measures 1.82 m between partition centre lines. The oak top measures 2.04 &times; 0.98 m including its lip. A short sink return replaces the transverse wall 0.90 m aft of its original line. The cab doorway and its step keep their period positions.</p>
+    <p>In their opening-desk arrangement the top and loaded rack span 2.88 m. That exceeds the old booth by 1.06 m before allowing any wall clearance. Turning the rack puts its service face toward the galley. The measured gap to the closed oven handle is 0.68 m. At the keyboard the chair leaves about 0.52 m to the bunk frame.</p>
+    <p>The full-size cooker turns across the rear of the galley. The basin moves 0.46 m toward the bow and its draining board moves 0.60 m aft. The bottle, provision shelves and folded fittings are set aside for this placement study. Appliance connections and the open oven door are outside this trial.</p>
+    <p><a href="https://github.com/ChristenJacquottet/terminal-portfolio/blob/refit/relay-23-expedition-layout/src/credit.ts">Apple II, chair and desk equipment credits</a></p>
+  </details>
+  <script type="module" src="/src/period.ts"></script>
+</body>
+</html>

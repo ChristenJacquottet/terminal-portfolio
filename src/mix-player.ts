@@ -5,7 +5,6 @@ import { mixTitle, type Volume } from "./mixtapes";
 const albums: Record<Volume, string> = { 1: "7vdi2ftAxsHzDtXkiQCGC1", 2: "3dpnbhZjAfAl4W0lUJYNa8" };
 type Controller = {
   play(): void;
-  togglePlay(): void;
   destroy(): void;
   addListener(event: "ready" | "playback_started", callback: () => void): void;
 };
@@ -132,14 +131,24 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
       mount.replaceChildren(frame);
     }
   }
+  function playSeatedTape() {
+    if (audio.muted || !current || panel.hidden) return;
+    wantsStart = true;
+    clearTimeout(startTimer);
+    startTimer = window.setTimeout(() => { manual.hidden = false; }, 4500);
+    startPlayback();
+  }
   audio.onChange((muted) => {
     if (muted) {
       clear();
       if (current) mount.textContent = "Sound is muted.";
-    } else if (current) void prepare(current);
+    } else if (current) {
+      void prepare(current);
+      playSeatedTape();
+    }
   });
   // Prepare the first album while entering the room so its Play command can run
-  // in the cassette's pointer event, even on a first visit with a cold cache.
+  // as soon as the tape seats, even on a first visit with a cold cache.
   if (!audio.muted) void prepare(1);
   return {
     load(volume: Volume) {
@@ -155,21 +164,11 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
         clear();
         void prepare(volume);
       }
-      wantsStart = true;
-      clearTimeout(startTimer);
-      startTimer = window.setTimeout(() => { manual.hidden = false; }, 4500);
-      startPlayback();
     },
     seated() {
-      if (current) panel.hidden = false;
-    },
-    toggle() {
-      if (audio.muted) return;
-      if (controller) controller.togglePlay();
-      else {
-        expand(true);
-        mount.querySelector("iframe")?.focus();
-      }
+      if (!current) return;
+      panel.hidden = false;
+      playSeatedTape();
     },
     stop() {
       current = null;
