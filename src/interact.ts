@@ -716,6 +716,7 @@ export function createInteractions(o: {
   const turns: { axis: "x" | "y" | "z"; layer: number; dir: number }[] = [];
   let solveTimer = 0;
   async function turn(cubies: Object3D, move: { axis: "x" | "y" | "z"; layer: number; dir: number }, ms: number) {
+    cubies.userData.turning(true);
     const step = cubies.userData.step as number;
     const layer = cubies.children.filter((c) => Math.round(c.position[move.axis] / step) === move.layer);
     const pivot = new Mesh();
@@ -732,6 +733,8 @@ export function createInteractions(o: {
       c.quaternion.setFromRotationMatrix(m);
     }
     pivot.removeFromParent();
+    cubies.userData.turning(false);
+    o.relight();
   }
   async function twist(cube: Object3D) {
     const cubies = cube.getObjectByName("cubies");

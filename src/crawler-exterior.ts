@@ -1,5 +1,6 @@
 import { northTexasSky } from "./north-texas-sky";
 import { compactTouch } from "./device";
+import { loadPrairieReflections } from "./post";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
   Box3, CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping, Float32BufferAttribute, Fog, Group,
@@ -152,6 +153,8 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
   const [retry, back] = dialog.querySelectorAll("button");
   const camera = new PerspectiveCamera(38, 1, .1, 240);
   let controls: OrbitControls | undefined, world: Scene | undefined;
+  let weatherReady: Promise<void> | undefined;
+  let readyToDraw = false;
   let snowMaterial: MeshStandardMaterial | undefined;
   let oldAspect = 0;
   let session = 0;
@@ -209,6 +212,13 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
         if (snowMaterial) bindPackedSnow(scene, snowMaterial);
         bindWindshield(scene);
       }
+      // Compile the final snow, windshield and hull together. Drawing intermediate
+      // versions before their lighting arrives forces a synchronous link on each.
+      await weatherReady;
+      if (!dialog.open || id !== session) return;
+      await renderer.compileAsync(scene, camera);
+      if (!dialog.open || id !== session) return;
+      readyToDraw = true;
       status.textContent = "Drag to orbit · scroll or pinch to zoom";
       request();
     } catch {
@@ -225,16 +235,18 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
     const paths = ["pack-snow.webp", "pack-snow-normal.webp"];
     const [[snow, normal], light] = await Promise.all([
       Promise.all(paths.map(path => loader.loadAsync(base + path).catch(() => null))),
-      import("three/examples/jsm/loaders/HDRLoader.js")
-        .then(({ HDRLoader }) => new HDRLoader().loadAsync(base + "traverse-light.hdr"))
-        .catch(() => null),
+      loadPrairieReflections(base).catch(async () => {
+        const { HDRLoader } = await import("three/examples/jsm/loaders/HDRLoader.js");
+        const original = await new HDRLoader().loadAsync(base + "traverse-light.hdr");
+        original.mapping = EquirectangularReflectionMapping;
+        return original;
+      }).catch(() => null),
     ]);
     if (scene !== world) {
       for (const image of [snow, normal, light]) image?.dispose();
       return;
     }
     if (light) {
-      light.mapping = EquirectangularReflectionMapping;
       scene.environment = light;
       scene.environmentIntensity = night ? .105 : .35;
       bindWindshield(scene);
@@ -266,6 +278,8 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
     }
     world = undefined;
     snowMaterial = undefined;
+    weatherReady = undefined;
+    readyToDraw = false;
     restoreFocus();
     request();
   }
@@ -300,7 +314,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
       const sun = new DirectionalLight(night ? "#c2d5ff" : "#ffe0c4", night ? .95 : 2.15);
       sun.position.set(-5,6,3); world.add(sun);
       snowMaterial = snowfield(world, night);
-      void loadWeather(world, snowMaterial, night);
+      weatherReady = loadWeather(world, snowMaterial, night);
       dialog.showModal();
       surface.focus({preventScroll:true});
       controls = new OrbitControls(camera,surface);
@@ -315,7 +329,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
       request();
     },
     draw() {
-      if (!world) return;
+      if (!world || !readyToDraw) return;
       fit();
       renderer.render(world,camera);
     },

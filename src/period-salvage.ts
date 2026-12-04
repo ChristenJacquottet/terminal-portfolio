@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gearFittings } from './period-gear';
 import { stowageFittings } from './period-stowage';
 
-import { inSight, nearFitting, setSightlineCamera } from './period-sightlines';
+import { behindPanel, type Envelope, inSight, nearFitting, setSightlineCamera } from './period-sightlines';
 
 export const pantryShift=.175; // deck z, towards the galley entrance
 
@@ -73,7 +73,7 @@ const replaced:Record<string,string>={'utility-gloves':'core-proxy-gloves','util
   'cot-sleeping-bag':'repair-proxy-sleeping-bag','galley-kit':'galley-folded'};
 
 export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void,
-  forward:()=>Group|undefined, onGalleyReady:()=>void, playable=false) {
+  forward:()=>Group|undefined, onGalleyReady:()=>void, playable=false, warm?: (group:Group)=>Promise<void>) {
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
   const eyeLocal = new Vector3(), projected = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
@@ -83,13 +83,15 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     const six=sixMonthFittings.some(([name])=>name===key);
     const proxies:Mesh[] = [];
     const shop=shopFittings.some(([name])=>name===key);
-    return {key,six,shop,center:new Vector3(x,y,z),z,radius,proxies,
+    const bounds: Envelope = [x-radius,y-radius,z-radius,x+radius,y+radius,z+radius];
+    return {key,six,shop,bounds,center:new Vector3(x,y,z),z,radius,proxies,
       models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
   });
   const origin=new Vector3();
+  const benchLight = playable ? parent.parent?.getObjectByName('Bench task lamp') as SpotLight : undefined;
   const sourceMaps=new WeakMap<Group,Set<Texture>>();
   const resident=new WeakSet<Group>();
-  const update=(camera:Camera, scavenged:boolean, winter:boolean, repairs:boolean, interior:boolean, realism:boolean)=>{
+  const update=(camera:Camera, scavenged:boolean, winter:boolean, repairs:boolean, interior:boolean, realism:boolean, stream=true)=>{
     const galley=slots.find(slot=>slot.key==='galley-kit')!;
     if(!galley.proxies.length)forward()?.traverse(o=>{
       if(o instanceof Mesh && o.name.startsWith('galley-folded__'))galley.proxies.push(o);
@@ -118,18 +120,11 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       // All parts of this long batch lie aft of the wall and outboard of the
       // jamb. Its enclosing sphere also covers empty space in the next room.
       const behindJamb=slot.key==='stores-airlock' && eyeLocal.x<2.38 && eyeLocal.z>.125;
-      const blocked=interior && (behindJamb || behindVestibuleWall(eyeLocal,slot.center,slot.radius) || hiddenUnderTable(eyeLocal,slot.key));
+      const blocked=interior && (playable && behindPanel(slot.bounds,eyeLocal,true) || behindJamb || behindVestibuleWall(eyeLocal,slot.center,slot.radius) || hiddenUnderTable(eyeLocal,slot.key));
       const distance=eyeLocal.distanceTo(slot.center);
       for(const cached of slot.models.values()){
         cached.visible=enabled && !blocked && cached===active;
         if(slot.key==='ration')cached.position.z=rackOffset;
-        // Keep the decoded fitting for the return trip. Release its private
-        // maps when the player has walked well beyond its streaming radius.
-        if(playable && distance>3.25 && resident.has(cached)){
-          cached.visible=false;
-          sourceMaps.get(cached)?.forEach(map=>map.dispose());
-          resident.delete(cached);
-        }
       }
       for(const mesh of slot.proxies){
         // The folded fittings belong to the forward structure in every earlier trial.
@@ -141,20 +136,26 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       // A glimpse of the far end of the serving rail does not need the full kitchen kit.
       const distantGalley=slot.key==='galley-kit' && eyeLocal.x<.32 && eyeLocal.z>-.46;
       const inRange = !interior || (!blocked && !distantGalley && eyeLocal.distanceTo(slot.center)<2.65);
-      const wanted=enabled && inRange && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior));
+      const wanted=enabled && inRange && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior,playable));
       if(playable && active){
-        active.visible=distance<=3.25 && enabled && !blocked && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior));
+        active.visible=distance<=3.25 && enabled && !blocked && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior,playable));
+        if (slot.key === 'robotics' && benchLight) benchLight.distance = active.visible ? .56 : .001;
         if(active.visible)resident.add(active);
         else if(distance>3.25 && !blocked)for(const mesh of slot.proxies)mesh.visible=true;
       }
-      if (!wanted) { slot.failed.clear(); continue; }
+      if (playable) for (const cached of slot.models.values()) {
+        if (cached.visible || !resident.delete(cached)) continue;
+        // Only release maps owned by this glTF. The shared hull atlases stay resident.
+        sourceMaps.get(cached)?.forEach(map => map.dispose());
+      }
+      if (!wanted || !stream) { slot.failed.clear(); continue; }
       if (slot.pending.has(tier) || model || slot.failed.has(tier))continue;
       slot.pending.add(tier);
       const file=rich && slot.key==='holster'?'cot-holster':slot.key;
       const path=slot.key==='galley-kit'?
         `/models/realism/galley${reduced?'-phone':''}.glb`:`/models/${tier}/${file}.glb`;
       const load=loader.loadAsync(path).then(gltf=>gltf.scene);
-      load.then(scene=>{
+      load.then(async scene=>{
         if(playable && !batch && slot.key!=='signal-kit'){
           const maps=new Set<Texture>();
           scene.traverse(o=>{
@@ -165,7 +166,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
           sourceMaps.set(scene,maps);
         }
         if(batch||slot.key==='signal-kit')dress(scene);
-        if(slot.key==='robotics'){
+        if(slot.key==='robotics' && !playable){
           const light=new SpotLight(0xffd8af,.18,.56,.98,.72);
           light.name='Bench task lamp';
           light.position.set(-.010,1.148,.568);
@@ -174,6 +175,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
         }
         scene.name=(rich?'Refit ':'Salvaged ')+slot.key;
         scene.traverse(o=>{if(o instanceof Mesh){o.castShadow=!playable;o.receiveShadow=true;}});
+        if (warm) await warm(scene);
         scene.visible=false;
         parent.add(scene);slot.models.set(tier,scene);
         if(slot.key==='galley-kit')onGalleyReady();
@@ -193,5 +195,11 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     });
   }
   register(parent);
-  return Object.assign(update,{register});
+  function park() {
+    for (const slot of slots) for (const model of slot.models.values()) {
+      model.visible = false;
+      if (resident.delete(model)) sourceMaps.get(model)?.forEach(map => map.dispose());
+    }
+  }
+  return Object.assign(update,{register, park});
 }

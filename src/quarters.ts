@@ -46,6 +46,7 @@ export function playableQuarters(
   liner: Group,
   tiles: Record<string, Texture>,
   request: () => void,
+  warm: (group: Group) => Promise<void>,
 ) {
   const overlay = new Group();
   overlay.name = 'Solo field fittings';
@@ -68,8 +69,26 @@ export function playableQuarters(
   let weather: Awaited<ReturnType<typeof weatherCabin>> | undefined;
   let snow: Texture | undefined;
   const cargoLabels: { mark: Object3D; name: string; support?: Object3D }[] = [];
-  const detailed = realismSurfaces([liner], overlay, request, deck.position);
-  const worn = weatherCabin([liner], overlay, 4, deck.position)
+  const detailed = realismSurfaces([liner], overlay, request, deck.position, warm);
+  const winter = winterMarks()
+    .then(async (result) => {
+      await warm(result.group);
+      overlay.add(result.group);
+      for (const mark of result.group.children) {
+        if (mark.name.startsWith('Winter mark stores-')) {
+          cargoLabels.push({ mark, name: mark.name.replace('Winter mark ', 'Salvaged ') });
+          mark.visible = false;
+        }
+      }
+      snow = result.deck;
+      request();
+      return snow;
+    })
+    .catch((e) => {
+      console.warn('Winter surface unavailable', e);
+      return undefined;
+    });
+  const worn = weatherCabin([liner], overlay, 4, deck.position, warm, winter)
     .then((result) => {
       weather = result;
       result.apply(true, snow);
@@ -80,20 +99,6 @@ export function playableQuarters(
       console.warn('Field surface unavailable', e);
       return undefined;
     });
-  void winterMarks()
-    .then((result) => {
-      overlay.add(result.group);
-      for (const mark of result.group.children) {
-        if (mark.name.startsWith('Winter mark stores-')) {
-          cargoLabels.push({ mark, name: mark.name.replace('Winter mark ', 'Salvaged ') });
-          mark.visible = false;
-        }
-      }
-      snow = result.deck;
-      weather?.apply(true, snow);
-      request();
-    })
-    .catch((e) => console.warn('Winter surface unavailable', e));
   const salvage = salvageFittings(
     overlay,
     cabinLoader,
@@ -104,21 +109,11 @@ export function playableQuarters(
       galleyReady = true;
       fitRack();
     },
-    true,
+    true, warm,
   );
-  // Fixed pools at the two actual fittings. The gooseneck travels with the
-  // robotics mesh. No exploration light allocates a shadow map.
-  function practical(name: string, position: [number, number, number], color: number, power: number, reach: number) {
-    const light = new PointLight(color, power, reach, 2);
-    light.name = name;
-    light.position.set(...position);
-    overlay.add(light);
-    return light;
+  for (const light of deck.children) {
+    if (light instanceof PointLight && light.userData.practicalRange) light.distance = light.userData.practicalRange;
   }
-  practical('Mess clamp lamp', [0.97, 1.14, 1.48], 0xffce8a, 0.46, 1.65);
-  practical('Grow strips', [-0.56, 1.42, 1.46], 0xffdfac, 0.56, 1.48);
-  const emergency = practical('Aft threshold pilot', [3.18, 1.65, 0.62], 0xc3d5ea, 0.25, 2.7);
-  emergency.userData.standbyIntensity = 0.14;
   const eye = new Vector3();
   const plates = (root: Group) => {
     root.traverse((o) => {
@@ -161,10 +156,11 @@ export function playableQuarters(
         if (o instanceof Mesh) o.castShadow = false;
       });
       plates(root);
+      root.visible = false;
       overlay.add(root);
       salvage.register(root);
       detailed.register(root);
-      void worn
+      await worn
         .then(async (result) => {
           if (result) {
             await result.extend(root);
@@ -173,17 +169,19 @@ export function playableQuarters(
           }
         })
         .catch((e) => console.warn('Room surface unavailable', key, e));
+      await warm(root);
       return root;
     },
+    park() { salvage.park(); detailed.park(); },
     update(camera: PerspectiveCamera, stream: boolean) {
       eye.copy(camera.position).sub(deck.position);
       // The desk power circuit controls lamp intensities throughout a blackout.
-      if (stream) salvage(camera, true, true, true, true, true);
+      salvage(camera, true, true, true, true, true, stream);
       for (const label of cargoLabels) {
         label.support ??= overlay.children.find((child) => child.name === label.name);
         label.mark.visible = !!label.support?.visible;
       }
-      if (weather) detailed.update(true, eye, true, false);
+      if (weather) detailed.update(true, eye, true, false, true);
     },
   };
 }

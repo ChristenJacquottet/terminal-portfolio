@@ -1,3 +1,4 @@
+import { loadFieldMap } from './cabin-compression';
 import * as T from 'three';
 import { FIELD_PBR, type FieldFinish } from './field-pbr';
 import { trackedDeck } from './period-winter';
@@ -87,7 +88,7 @@ function enamelMaps(directory:string, anisotropy:number){
   if(existing)return existing;
   const loader=new T.TextureLoader(), spec=FIELD_PBR.enamel;
   const job=Promise.all(['color','normal','response'].map(async (suffix,index)=>{
-    const tile=await loader.loadAsync(directory+spec.prefix+'-'+suffix+'.webp');
+    const tile=await loadFieldMap(loader, directory+spec.prefix+'-'+suffix+'.webp');
     tile.colorSpace=index===0?T.SRGBColorSpace:T.NoColorSpace;
     tile.flipY=false;tile.wrapS=tile.wrapT=T.RepeatWrapping;
     tile.repeat.setScalar(10/spec.repeatMeters);tile.offset.setScalar(-5/spec.repeatMeters);
@@ -115,7 +116,7 @@ export async function finishRadioLiner(liner:T.Group,origin:T.Vector3){
   });
 }
 
-export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotropy: number, origin=new T.Vector3(0,2.04,0)) {
+export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotropy: number, origin=new T.Vector3(0,2.04,0), warm?: (group: T.Group) => Promise<void>, snow?: Promise<T.Texture | undefined>) {
   const directory = surfaceDirectory();
   const loader = new T.TextureLoader();
   const materials = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>();
@@ -123,7 +124,7 @@ export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotrop
   const families = new Map<FieldFinish, Promise<T.Texture[]>>();
   const loaded: T.Texture[] = [];
   async function map(file: string, color: boolean) {
-    const texture = await loader.loadAsync(directory + file + '.webp');
+    const texture = await loadFieldMap(loader, directory + file + '.webp');
     loaded.push(texture);
     texture.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
     texture.anisotropy = anisotropy;
@@ -201,8 +202,22 @@ export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotrop
     marks.traverse(o => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.dispose(); } });
     throw new Error('Could not load the field surfaces.');
   }
-  overlay.add(marks);
   const tracked=new Map<T.Material,T.Material>();
+  function surface(mesh: T.Mesh, worn: T.MeshStandardMaterial, deck?: T.Texture) {
+    if (!deck || !mesh.name.startsWith('deck__')) return worn;
+    if (!tracked.has(worn)) tracked.set(worn,trackedDeck(worn,deck,origin));
+    return tracked.get(worn)!;
+  }
+  if (warm) {
+    const samples = new T.Group();
+    const deck = await snow;
+    for (const { mesh, worn } of assignments) {
+      samples.add(new T.Mesh(mesh.geometry, surface(mesh, worn, deck)));
+    }
+    samples.add(marks);
+    await warm(samples);
+  }
+  overlay.add(marks);
   return {
     async extend(root:T.Group){
       const jobs:Promise<void>[]=[];
@@ -219,10 +234,7 @@ export async function weatherCabin(roots: T.Group[], overlay: T.Group, anisotrop
     apply(enabled:boolean,deck?:T.Texture){
       marks.visible=enabled;
       for(const {mesh,base,worn} of assignments){
-        if(enabled && deck && mesh.name.startsWith('deck__')){
-          if(!tracked.has(worn))tracked.set(worn,trackedDeck(worn,deck,origin));
-          mesh.material=tracked.get(worn)!;
-        } else mesh.material=enabled?worn:base;
+        mesh.material=enabled?surface(mesh,worn,deck):base;
       }
     }
   };

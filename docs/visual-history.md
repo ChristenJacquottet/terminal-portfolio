@@ -629,3 +629,7 @@ Look through the radio-room porthole and the snowed-in road runs toward Reunion 
 On the starboard flank, the gasket follows the forward door and the four pairs of through-bolts line up with the straps behind the desk. A salvaged solar panel sits clear of the roof hatch. Its cable and the antenna coax meet over the old drying locker. Snow catches on the upper faces of the track shoes. The additions share the existing Blender field-kit draw. [Roof and sealed door detail](progression/35-exterior-hardware.jpg)
 
 On the local production preview, a fresh Chromium session went from entering `exit` to the ready desk in 3.97 s on desktop and 2.40 s on emulated touch. The same route on the previous build took 3.96 s and 2.35 s. These are single runs at 1250 × 760 and 450 × 840 with reduced motion. Opening the exterior directly from the desk transferred 1.13 MiB on desktop and 0.96 MiB on touch, down from 1.21 MiB and 0.98 MiB. The settled orbit used nine draws and 65,182 triangles, compared with nine and 62,678 previously. The night visit reuses the sky loaded at dusk.
+
+## 36 · Rendering the solo cabin
+
+The camera lens, desk textures and hidden rooms accounted for much of the opening render cost. The [Sprint 1 benchmark](cabin-rendering-performance.md) includes ten matched viewpoints on [desktop](progression/36-rendering-desktop.jpg) and [portrait touch](progression/36-rendering-touch.jpg), with cold-exit, frame and memory measurements.

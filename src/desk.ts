@@ -1,3 +1,6 @@
+import { deskResidency, deskShadowLayer } from './desk-residency';
+import { packedModel, prefetchTranscoder, prepareCabinGPU, usePackedModels } from './cabin-compression';
+import { cabinLoader } from './cabin';
 import { headphoneConnection } from "./headphones";
 import { compactTouch } from "./device";
 // The desk scene: the computer on a desk in a room, with the live terminal mounted on the monitor.
@@ -27,6 +30,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  MeshPhysicalMaterial,
   NoBlending,
   PerspectiveCamera,
   PlaneGeometry,
@@ -147,7 +151,7 @@ function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageE
 }
 
 let parsedModelJob: Promise<GLTF | null> | null = null;
-let parsedPropsJob: Promise<GLTF | null> | null = null;
+
 
 function parseGltfCached(url: string, lowPriority: boolean): Promise<GLTF | null> {
   return fetchBinaryCached(url, lowPriority).then(async (buf) => {
@@ -183,12 +187,13 @@ export function prefetchDesk(onProgress?: (fraction: number) => void): Promise<v
   };
   const texWeight = 0.11 / ROOM_TEXTURES.length;
   parsedModelJob ??= parseGltfCached(MODEL.url, true);
-  parsedPropsJob ??= parseGltfCached(BENCH_URL, true);
+
   warmJob = Promise.all([
     MeshoptDecoder.ready,
+    prefetchTranscoder().catch(() => null),
     loadDusk("low").catch(() => null),
     parsedModelJob.then(() => step(0.28)),
-    parsedPropsJob.then(() => step(0.61)),
+    fetchBinaryCached(packedModel(BENCH_URL), true).then(() => step(0.61)),
     ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true).then(() => step(texWeight))),
   ]).then(() => {
     onProgress?.(1);
@@ -341,6 +346,30 @@ export function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (
     }
   }
 
+  const tintBuckets = new Map<string, MeshStandardMaterial>();
+  const staticTints = ["rack", "patchleads", "drawers", "soldering", "spool", "clapper",
+    "shelf", "worldmap", "diploma", "pens", "mortarboard", "breadboard", "picluster"].includes(propName);
+  function batchTint(mesh: Mesh) {
+    const source = mesh.material as MeshStandardMaterial;
+    if (!staticTints || !source.isMeshStandardMaterial || source.transparent || source.vertexColors ||
+        source.emissive.getHex() !== 0 || Object.values(source).some(value => value?.isTexture) || mesh.geometry.hasAttribute("color") || source.onBeforeCompile !== MeshStandardMaterial.prototype.onBeforeCompile) return;
+    const {uuid, name, color, metadata, ...settings} = source.toJSON();
+    const signature = JSON.stringify(settings);
+    let tinted = tintBuckets.get(signature);
+    if (!tinted) {
+      tinted = source.clone();
+      tinted.color.setRGB(1, 1, 1);
+      tinted.vertexColors = true;
+      tintBuckets.set(signature, tinted);
+    }
+    const geometry = mesh.geometry.clone();
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) source.color.toArray(colors, i);
+    geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+    mesh.geometry = geometry;
+    mesh.material = tinted;
+  }
+
   const buckets = new Map<Material, Map<string, Mesh[]>>();
   const rel = new Matrix4();
 
@@ -359,6 +388,7 @@ export function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (
       Object.keys(mesh.geometry.morphAttributes).length === 0 &&
       mesh.matrixWorld.determinant() * rootDet > 0
     ) {
+      batchTint(mesh);
       const geo = mesh.geometry;
       const sig = `${mesh.castShadow ? 1 : 0}:${mesh.receiveShadow ? 1 : 0}:${mesh.renderOrder}:${geo.index ? 1 : 0}:${Object.keys(geo.attributes)
         .sort()
@@ -621,6 +651,11 @@ export async function createDesk(opts: {
   const { host, screenEl } = opts;
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const isPhone = compactTouch();
+  const benchURL = packedModel(BENCH_URL);
+  const download = fetchBinaryCached(benchURL, false);
+  void prefetchTranscoder().catch(() => {});
+  MeshoptDecoder.useWorkers?.(2);
+  const modelJob = loadModel(f => opts.onProgress(f * .17, "loading Apple II"));
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -648,13 +683,15 @@ export async function createDesk(opts: {
   const roomReflections = !isPhone && postSupported(renderer);
   const baking = import.meta.env.DEV && new URLSearchParams(location.search).has("bake-room");
   const duskJob = roomReflections && !editing && !baking ? loadDusk().catch(() => null) : null;
-  if (!roomReflections) {
-    const pmrem = new PMREMGenerator(renderer);
-    const studio = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(studio, 0.04).texture;
-    studio.dispose();
-    pmrem.dispose();
-  }
+  const studioJob = roomReflections ? null : (baking ? Promise.resolve(null) : loadDeskReflections("studio").catch(() => null))
+    .then(texture => {
+      if (texture) { scene.environment = texture; return; }
+      const pmrem = new PMREMGenerator(renderer);
+      const studio = new RoomEnvironment();
+      scene.environment = pmrem.fromScene(studio, .04).texture;
+      studio.dispose();
+      pmrem.dispose();
+    });
 
   // Just enough fill that the shadowed faces still read: cool from above (the night), warm from the desk.
   const fill = new HemisphereLight("#6a7aa6", "#1a120b", 0.06);
@@ -681,33 +718,22 @@ export async function createDesk(opts: {
   // The computer and the room load together, so the first wide shot is never an empty void.
   const roomLoader = new GLTFLoader();
   roomLoader.setMeshoptDecoder(MeshoptDecoder);
-  MeshoptDecoder.useWorkers?.(2); // decode the models off the main thread
-  // Start the bench pack in parallel if idle prefetch hasn't pre-parsed it yet, and reuse any in-flight work.
-  const preParsedProps = parsedPropsJob;
-  parsedPropsJob = null;
-  const propsPrefetch = preParsedProps ? null : fetchBinaryCached(BENCH_URL, false);
-  const rawLoadAsync = roomLoader.loadAsync.bind(roomLoader);
+  const gpuReady = prepareCabinGPU(renderer).then(() => usePackedModels(cabinLoader));
   roomLoader.loadAsync = async (url, onProgress) => {
-    if (url === BENCH_URL) {
-      if (preParsedProps) {
-        const readyGltf = await preParsedProps;
-        if (readyGltf) {
-          onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
-          Cache.remove(`file:${url}`);
-          return readyGltf;
-        }
-      }
-      await propsPrefetch;
+    if (url === BENCH_URL) await download;
+    await gpuReady;
+    const gltf = await cabinLoader.loadAsync(url, onProgress);
+    if (url === BENCH_URL || url === "/models/fittings.glb") {
+      for (const prop of gltf.scenes) for (const map of textures(prop)) map.userData.deskOwned = true;
     }
-    const gltf = await rawLoadAsync(url, onProgress);
-    Cache.remove(`file:${url}`);
+    Cache.remove(`file:${packedModel(url)}`);
     onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
     return gltf;
   };
   Cache.enabled = true;
   const roomAssets = imageFlights.size ? Promise.all([...imageFlights.values()]).then(loadRoom) : loadRoom();
   // Leave room in the progress bar for scene assembly and GPU preparation.
-  const loaded = await loadModel((f) => opts.onProgress(f * 0.17, "loading Apple II"));
+  const loaded = await modelJob;
   const { root, screen, tube } = loaded ?? standIn();
   root.name = "computer"; // the Apple II, for features (the caption names it)
   scene.add(root);
@@ -720,7 +746,7 @@ export async function createDesk(opts: {
   // left sun; place a soft room fill out in front of the angled rack so every shelf and tool reads.
   // Start the small wall finish alongside the bench. Cold exit can reveal
   // the base swatch immediately if the PBR triplet is still in transit.
-  const linerFinish=import('./period-weathering')
+  const linerFinish=gpuReady.then(() => import('./period-weathering'))
     .then(({finishRadioLiner})=>finishRadioLiner(assets.liner,room.deck.position))
     .catch(error=>console.warn("Radio liner finish unavailable",error));
   const labLight = new PointLight("#ffd19c", 1.65, 4.2, 1.45);
@@ -729,6 +755,7 @@ export async function createDesk(opts: {
   // The shipped lighting uses filtered room captures. The editor can capture changed geometry.
   let probe: ReturnType<typeof createRoomProbe> | undefined;
   const liveProbe = () => probe ??= createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64);
+  await studioJob;
   const bakedDusk = await duskJob;
   const authoredLighting = editing || baking;
   let bakedNight: Texture | null = null;
@@ -874,10 +901,11 @@ export async function createDesk(opts: {
   const worldH = SCREEN_H * scale;
 
   // A near plane of 5 cm (the close-up is ~30 cm away) keeps depth precision for the flat props.
+  const deskBays = deskResidency(room.deck.position);
   const quarters = cabinStations(room.deck, assets.liner, assets.tiles, () => {
     registerBlackoutFittings?.(room.deck);
     request();
-  });
+  }, async group => { await renderer.compileAsync(group, camera, scene); });
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
@@ -1054,6 +1082,9 @@ export async function createDesk(opts: {
   let running = false;
   let tween: ((now: number) => boolean) | null = null;
   /** Props in motion (interact.ts): each returns false when it's done. */
+  let inspectCasters = true;
+  let updateLens: (() => void) | undefined;
+  let warmLens: (() => void) | undefined;
   const motions = new Set<(now: number) => boolean>();
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
@@ -1095,6 +1126,7 @@ export async function createDesk(opts: {
     nextDraw = Math.max(nextDraw + FRAME_MS, now + FRAME_MS / 2);
     const tweening = tween ? tween(now) : false;
     if (!tweening) tween = null;
+    if (motions.size || editing) inspectCasters = true;
     for (const m of motions) if (!m(now)) motions.delete(m);
     // An in-flight animation can change a lamp after the strip was switched off.
     darken?.();
@@ -1123,7 +1155,12 @@ export async function createDesk(opts: {
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
+      if (!editing) {
+        const lookingAway = Math.abs(look.yaw) > .24 || Math.abs(look.pitch) > .24;
+        deskBays.update(camera, !!(walking || station || lookingAway) && !motions.size);
+      }
       quarters.visible(camera, exploring && !transitioning && !seated && canWalkOnSupply());
+      updateLens?.();
       renderer.render(scene, camera);
       css.render(terminalScene, camera);
       const server = props.get("server");
@@ -1202,7 +1239,10 @@ export async function createDesk(opts: {
   // to draw shadows. Orbiting outside never needs a walk through cabin props.
   scene.onBeforeRender = () => {
     if (renderer.getRenderTarget()) return;
-    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+    if (inspectCasters || renderer.shadowMap.needsUpdate) {
+      if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+      inspectCasters = false;
+    }
     if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
   };
 
@@ -1228,7 +1268,10 @@ export async function createDesk(opts: {
     }
     if (!any) return;
     this.needsUpdate = true;
-    renderShadows.call(this, lights, s, c);
+    const originalMask = c.layers.mask;
+    c.layers.enable(deskShadowLayer);
+    try { renderShadows.call(this, lights, s, c); }
+    finally { c.layers.mask = originalMask; }
   };
   const animate = (ms: number, step: (t: number) => void) =>
     new Promise<void>((done) => {
@@ -1582,6 +1625,8 @@ export async function createDesk(opts: {
       outside ??= crawlerExterior(renderer, assets.horizon, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
       if (!transitioning && !seated && canWalkOnSupply()) {
         touch.leave();
+        deskBays.update(camera, false, true);
+        quarters.park();
         outside.open(time === "night");
       }
     } catch {
@@ -1900,6 +1945,7 @@ export async function createDesk(opts: {
       if (soundToggle) soundToggle.hidden = false;
       setTransitioning(false);
       showCaption();
+      if (warmLens) { (window.requestIdleCallback ?? window.setTimeout)(warmLens); warmLens = undefined; }
       void touch.warm(6000); // the coffee's still warm
       (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
 
@@ -2064,7 +2110,7 @@ export async function createDesk(opts: {
   let fittingsStarted = false;
   function tuneTextures(maps: Set<Texture>) {
     for (const t of maps) {
-      if (t.anisotropy < maxAniso && t.generateMipmaps) {
+      if (t.anisotropy < maxAniso && (t.generateMipmaps || (t.mipmaps?.length ?? 0) > 1)) {
         t.anisotropy = maxAniso;
         t.needsUpdate = true;
       }
@@ -2094,7 +2140,9 @@ export async function createDesk(opts: {
   let fittingsJob: Promise<void> | undefined;
   function loadFittings() {
     fittingsStarted = true;
-    return fittingsJob ??= propsReady.then(load => load?.()).catch(err => {
+    return fittingsJob ??= propsReady.then(load => load?.()).then(() => {
+      for (const prop of props.values()) deskBays.register(prop);
+    }).catch(err => {
       fittingsJob = undefined;
       console.warn("Cabin fittings could not load", err);
     });
@@ -2129,7 +2177,7 @@ export async function createDesk(opts: {
       scene,
       camera,
       props,
-      request,
+      request: () => { inspectCasters = true; request(); },
       relight,
       animate,
       lights: { lamp, glow, fill, lab: labLight },
@@ -2177,6 +2225,36 @@ export async function createDesk(opts: {
     await new Promise((r) => setTimeout(r, 0));
     // Anisotropic filtering on everything seen at a grazing angle (the mat, the desk, the map, labels):
     // the one cheap setting that separates a blurry render from a sharp one.
+    props.get("camera")?.traverse(object => {
+      if (!(object instanceof Mesh) || !(object.material instanceof MeshPhysicalMaterial) ||
+          object.material.name !== "Camera_01_lens") return;
+      const glass = object.material;
+      const distant = glass.clone();
+      distant.transmission = 0;
+      distant.transparent = true;
+      distant.opacity = .24;
+      distant.depthWrite = false;
+      distant.color.setHex(0x33414a);
+      object.material = distant;
+      warmLens = () => {
+        const optic = new Mesh(object.geometry, glass);
+        void renderer.compileAsync(optic, camera, scene).catch(() => {});
+      };
+      const center = new Vector3();
+      object.geometry.computeBoundingSphere();
+      const lens = object.geometry.boundingSphere!;
+      updateLens = () => {
+        center.copy(lens.center).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        const focalPixels = canvas.height * camera.projectionMatrix.elements[5] * .5;
+        const diameter = 2 * lens.radius * object.matrixWorld.getMaxScaleOnAxis() * focalPixels / Math.max(.01, -center.z);
+        // Below this size the dark barrel and coated surface are what read. Full transmission
+        // renders a second copy of every opaque object, even for a few pixels of glass.
+        if (diameter < canvas.height * .075) object.material = distant;
+        else if (diameter > canvas.height * .09) object.material = glass;
+      };
+    });
+    deskBays.register(root, true);
+    for (const prop of props.values()) deskBays.register(prop);
     tuneTextures(textures(scene));
     settleMaterials(scene);
     opts.onProgress(0.75, "compiling shaders");

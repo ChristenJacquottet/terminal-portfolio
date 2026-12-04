@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shortwaveReceiver } from './radio-switchgear';
 import {fitLiveDesk} from './forward-desk-layout';
 // Things on the desk and the wall. Loaded after the computer so `exit` never waits on them.
@@ -292,7 +293,24 @@ function rubik(): Group {
   }
   cubies.position.y = 1.5 * step;
   const g = new Group();
-  g.add(cubies);
+  // Keep the puzzle transforms for real face turns, and draw the settled cube in one call.
+  const resting = new Mesh(undefined, material);
+  resting.position.copy(cubies.position);
+  g.add(cubies, resting);
+  cubies.userData.turning = (moving: boolean) => {
+    if (!moving) {
+      const faces = cubies.children.map(child => {
+        child.updateMatrix();
+        return (child as Mesh).geometry.clone().applyMatrix4(child.matrix);
+      });
+      resting.geometry.dispose();
+      resting.geometry = mergeGeometries(faces)!;
+      faces.forEach(face => face.dispose());
+    }
+    cubies.visible = moving;
+    resting.visible = !moving;
+  };
+  cubies.userData.turning(false);
   return g;
 }
 

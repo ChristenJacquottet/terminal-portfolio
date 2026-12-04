@@ -5,6 +5,8 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  PointLight,
+  SpotLight,
   Vector3,
   type Scene,
   type Texture,
@@ -24,11 +26,34 @@ export function deckOrigin(floorY: number, wallZ: number) {
   return new Vector3(deskDatumX, floorY, wallZ + starboardDatum);
 }
 
+// Reserve the light slots before the opening shader warm-up. Changing their range
+// does not rebuild every material program the first time the operator turns around.
+function practicals(deck: Group) {
+  for (const [name, xyz, color, power, range] of [
+    ['Mess clamp lamp', [.97,1.14,1.48], 0xffce8a, .46, 1.65],
+    ['Grow strips', [-.56,1.42,1.46], 0xffdfac, .56, 1.48],
+    ['Aft threshold pilot', [3.18,1.65,.62], 0xc3d5ea, .25, 2.7],
+  ] as const) {
+    const light = new PointLight(color, power, .001);
+    light.name = name;
+    light.position.fromArray(xyz);
+    light.userData.practicalRange = range;
+    if (name === 'Aft threshold pilot') light.userData.standbyIntensity = .14;
+    deck.add(light);
+  }
+  const bench = new SpotLight(0xffd8af,.18,.001,.98,.72);
+  bench.name = 'Bench task lamp';
+  bench.position.set(-.010,1.148,.568);
+  bench.target.position.set(.004,1.012,.567);
+  deck.add(bench, bench.target);
+}
+
 export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture) {
   const deck = new Group();
   deck.name = 'Solo winter cabin';
   deck.position.copy(deckOrigin(floorY, wallZ));
   scene.add(deck);
+  practicals(deck);
   deck.add(liner, radioSwitchgear(radioCard));
   const y = hull.portHeight - hull.deck;
   const frame = new Group();

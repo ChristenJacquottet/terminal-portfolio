@@ -1,4 +1,4 @@
-import { Box3, Frustum, Group, Matrix4, Vector3, type PerspectiveCamera, type Texture } from 'three';
+import { Box3, Frustum, Group, Mesh, Matrix4, Vector3, type PerspectiveCamera, type Texture } from 'three';
 import { behindPanel, type Envelope } from './period-sightlines';
 
 type XYZ = [number, number, number];
@@ -68,6 +68,7 @@ export function cabinStations(
   liner: Group,
   tiles: Record<string, Texture>,
   request: () => void,
+  warm: (group: Group) => Promise<void>,
 ) {
   const keys = Object.keys(stations) as CabinStation[];
   const volumes = keys.map((key) =>
@@ -81,7 +82,7 @@ export function cabinStations(
   let startup: Promise<NonNullable<typeof engine>> | undefined;
   const ready = () =>
     (startup ??= import('./quarters')
-      .then((m) => (engine = m.playableQuarters(deck, liner, tiles, request)))
+      .then((m) => (engine = m.playableQuarters(deck, liner, tiles, request, warm)))
       .catch((err) => {
         startup = undefined;
         throw err;
@@ -89,6 +90,7 @@ export function cabinStations(
   const loaded = new Map<CabinStation, Group>(),
     pending = new Map<CabinStation, Promise<void>>(),
     retry = new Map<CabinStation, number>();
+  const parts = new Map<CabinStation, { mesh: Mesh; bounds: Envelope }[]>();
   function load(key: CabinStation) {
     const current = pending.get(key);
     if (current) return current;
@@ -96,6 +98,17 @@ export function cabinStations(
       .then((q) => q.load(key))
       .then((group) => {
         loaded.set(key, group);
+        group.updateWorldMatrix(true, true);
+        const batch: { mesh: Mesh; bounds: Envelope }[] = [];
+        group.traverse(mesh => {
+          if (!(mesh instanceof Mesh)) return;
+          const box = new Box3().setFromObject(mesh);
+          box.min.sub(deck.position); box.max.sub(deck.position);
+          // The pantry slides sideways when its tins arrive.
+          if (mesh.name.includes('galley-rack') || mesh.name.includes('proxy-ration')) box.expandByScalar(.18);
+          batch.push({mesh, bounds: [...box.min.toArray(), ...box.max.toArray()] as Envelope});
+        });
+        parts.set(key, batch);
         request();
       })
       .catch((err) => {
@@ -108,6 +121,7 @@ export function cabinStations(
   }
   return {
     load,
+    park() { engine?.park(); },
     pose(key: CabinStation) {
       return {
         position: new Vector3(...stations[key].eye).add(deck.position),
@@ -124,9 +138,15 @@ export function cabinStations(
           visible =
             frustum.intersectsBox(box) &&
             box.distanceToPoint(camera.position) < 3.6 &&
-            !behindPanel(envelopes[i], eye);
+            !behindPanel(envelopes[i], eye, true);
         const group = loaded.get(key);
-        if (group) group.visible = visible;
+        if (group) {
+          group.visible = visible;
+          if (visible) for (const {mesh, bounds} of parts.get(key)!) {
+            if (behindPanel(bounds, eye, true)) mesh.layers.disable(0);
+            else mesh.layers.enable(0);
+          }
+        }
         else if (stream && visible && performance.now() >= (retry.get(key) ?? 0) && !pending.has(key)) {
           void load(key).catch((e) => console.warn('Cabin fitting unavailable', key, e));
         }

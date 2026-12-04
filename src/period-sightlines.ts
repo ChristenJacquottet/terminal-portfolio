@@ -23,22 +23,27 @@ const extents:Record<string,Envelope[]>={
   'wash-marks':[[2.9,.62,-1.92,4.04,2.06,-1.15]],
 };
 const frustum=new Frustum(), matrix=new Matrix4(), translation=new Matrix4(), box=new Box3(),local=new Vector3();
-// A full-height panel with a bounded span in the other horizontal axis.
-const panels:[0|2,number,number,number][]=[
-  [0,-1.52,0,1.94],[0,2.38,.125,1.94],[0,2.38,-1.94,-.685],
-  [2,.71,2.38,2.766],[2,.71,3.54,4.15],[2,-.82,2.38,2.855],[2,-.82,3.59,4.15],
+// Open doorways are gaps. The pass-through blocks rays only below its sill.
+type Panel = [axis: 0 | 2, plane: number, left: number, right: number, bottom?: number, top?: number];
+const panels: Panel[] = [
+  [0,-1.52,0,1.94], [0,2.38,.125,1.94], [0,2.38,-1.94,-.685],
+  [2,.71,2.38,2.766], [2,.71,3.54,4.15], [2,-.82,2.38,2.855], [2,-.82,3.59,4.15],
 ];
-export function behindPanel(e:Envelope,eye:Vector3) {
-  return panels.some(([axis,wall,min,max])=>{
-    const side=axis===0?2:0;
-    const a=eye.getComponent(axis),b=eye.getComponent(side);
-    if(a===wall || (a-wall)*(e[axis]-wall)>0 || (a-wall)*(e[axis+3]-wall)>0)return false;
-    for(const end of [e[axis],e[axis+3]]){
-      const t=(wall-a)/(end-a);
-      for(const s of [e[side],e[side+3]]){
-        const at=b+t*(s-b);
-        if(at<min||at>max)return false;
-      }
+const refitPanels: Panel[] = [
+  ...panels, [0,.30,-1.92,-.81], [2,-.48,.89,2.38,0,.89],
+  [0,2.38,-.68,.12,1.86], [2,.71,2.766,3.54,1.86], [2,-.82,2.855,3.59,1.86],
+];
+export function behindPanel(e: Envelope, eye: Vector3, refit = false) {
+  return (refit ? refitPanels : panels).some(([axis, wall, min, max, bottom = 0, top = 2.08]) => {
+    const side = axis === 0 ? 2 : 0;
+    const a = eye.getComponent(axis), b = eye.getComponent(side);
+    if ((a - wall) * (e[axis] - wall) >= 0 || (a - wall) * (e[axis+3] - wall) >= 0) return false;
+    // A perspective projection of a convex box is convex. If both ends at both depths
+    // fit horizontally and vertically, the solid panel covers the entire silhouette.
+    for (let i = 0; i <= 3; i += 3) {
+      const t = (wall - a) / (e[axis+i] - a);
+      if (b + t*(e[side]-b) < min || b + t*(e[side+3]-b) > max ||
+          eye.y + t*(e[1]-eye.y) < bottom || eye.y + t*(e[4]-eye.y) > top) return false;
     }
     return true;
   });
@@ -54,11 +59,11 @@ export function nearFitting(key: string, eye: Vector3, metres: number) {
     Math.hypot(Math.max(x-eye.x,0,eye.x-X), Math.max(y-eye.y,0,eye.y-Y),
       Math.max(z-eye.z,0,eye.z-Z)) <= metres);
 }
-export function inSight(key:string,interior:boolean){
+export function inSight(key:string,interior:boolean,refit=false){
   const candidates=extents[key];
   if(!candidates)return true;
   return candidates.some(e=>{
     box.min.set(e[0],e[1],e[2]);box.max.set(e[3],e[4],e[5]);
-    return frustum.intersectsBox(box) && (!interior || !behindPanel(e,local));
+    return frustum.intersectsBox(box) && (!interior || !behindPanel(e,local,refit));
   });
 }

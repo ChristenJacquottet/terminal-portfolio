@@ -1,3 +1,4 @@
+import { loadFieldMap } from './cabin-compression';
 import * as T from 'three';
 import {inSight} from './period-sightlines';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -10,12 +11,12 @@ const recipes:Record<string,Finish>={
 };
 const tileNames=['color','normal','response'] as const;
 
-export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>void, origin=new T.Vector3(0,2.04,0)) {
+export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>void, origin=new T.Vector3(0,2.04,0), warm?: (group:T.Group)=>Promise<void>) {
   const mobile=matchMedia('(max-width:650px), (pointer:coarse)').matches;
   const directory='/textures/realism/';
   const loader=new T.TextureLoader(),group=new T.Group();
   group.name='Workshop refit surface marks'; group.visible=false;overlay.add(group);
-  const targets:{mesh:T.Mesh,finish:Finish,applied?:T.MeshStandardMaterial,original?:T.MeshStandardMaterial}[]=[];
+  const targets:{mesh:T.Mesh,finish:Finish,applied?:T.MeshStandardMaterial,original?:T.MeshStandardMaterial,compiling?:boolean}[]=[];
   function register(root:T.Group){root.traverse(o=>{
     if(o instanceof T.Mesh && recipes[o.name])targets.push({mesh:o,finish:recipes[o.name]});
   });
@@ -29,7 +30,7 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
     const key=(compact?'half/':'')+kind;
     if(jobs.has(key)||tiles.has(kind))return;
     jobs.add(key);
-    Promise.all(tileNames.map(s=>loader.loadAsync(directory+key+'-'+s+'.webp'))).then(maps=>{
+    Promise.all(tileNames.map(s=>loadFieldMap(loader, directory+key+'-'+s+'.webp'))).then(maps=>{
       for(const [i,tile] of maps.entries()){
         tile.colorSpace=i===0?T.SRGBColorSpace:T.NoColorSpace;
         tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.flipY=false;
@@ -133,7 +134,16 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
     for(const t of targets)if(t.applied && t.mesh.material===t.applied)t.mesh.material=t.original!;
     group.visible=false;
   }
-  return {register,restore,update(enabled:boolean,eye:T.Vector3,interior:boolean,starboardOpen:boolean){
+  const parked = new Set<string>();
+  function releaseUnused(visible: Set<string>) {
+    for (const [key, maps] of tiles) {
+      if (visible.has(key)) { parked.delete(key); continue; }
+      if (parked.has(key)) continue;
+      maps.forEach(map => map.dispose());
+      parked.add(key);
+    }
+  }
+  return {register, restore, park: () => releaseUnused(new Set()), update(enabled:boolean,eye:T.Vector3,interior:boolean,starboardOpen:boolean,playable=false){
     if(!enabled){
       restore();
       for(const key of failed)jobs.delete(key);
@@ -142,6 +152,9 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
     if(['mess-hide','cab-hide','pantry-cartons','stove-marks','wash-marks'].some(k=>inSight(k,interior)))loadMarks();
     group.visible=true;
     group.children.forEach(m=>{m.visible=m.name==='wash-roof'?interior:m.name==='wash-wall'?interior||!starboardOpen:true;});
+    const visible = new Set<string>();
+    let samples: T.Group | undefined;
+    const preparing: typeof targets = [];
     for(const t of targets){
       const kind=t.finish;
       if(kind==='hide'||kind==='paper'){
@@ -150,7 +163,9 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
         const z=name==='cab-hide'?(eye.z<0?-1.43:1.43):1.02;
         const close=interior && Math.hypot(eye.x-x,eye.z-z)<1.55;
         if((!interior||Math.abs(eye.x-x)<2.55)&&inSight(name,interior))loadTile(kind,mobile||!close);
-        const maps=tiles.get(kind)??tiles.get('half/'+kind);
+        const key = tiles.has(kind) ? kind : 'half/'+kind;
+        if (playable && inSight(name,interior,true)) visible.add(key);
+        const maps=tiles.get(key);
         if(!maps||(kind==='hide'&&!atlas))continue;
         if(t.applied && t.applied.map!==maps[0]){
           [t.applied.map,t.applied.normalMap,t.applied.roughnessMap]=maps;
@@ -176,9 +191,22 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
           else {mat.metalness=0;mat.roughness=.43;}
           mat.envMapIntensity=1.6;wetFinish(mat);
         }
+        if (warm) {
+          t.compiling = true;
+          preparing.push(t);
+          (samples ??= new T.Group()).add(new T.Mesh(t.mesh.geometry, mat));
+        }
       }
+      if (t.compiling) continue;
       t.applied.clippingPlanes=t.original!.clippingPlanes;
       t.mesh.material=t.applied;
     }
+    if (samples && warm) {
+      void warm(samples).catch(error => console.warn('Material precompile unavailable', error)).finally(() => {
+        for (const target of preparing) target.compiling = false;
+        redraw();
+      });
+    }
+    if (playable) releaseUnused(visible);
   }};
 }
