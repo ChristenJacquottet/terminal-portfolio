@@ -27,36 +27,32 @@ let deskReady = false;
 let wake: ReturnType<typeof mountWake> | undefined;
 
 function mountWake() {
-  const box = document.createElement("section");
-  box.className = "cabin-wake";
-  box.setAttribute("aria-label", "Cabin wake-up");
-  box.setAttribute("aria-live", "off");
-  box.innerHTML = `<header><span>APPLE ][ / CABIN BUS</span><output aria-hidden="true">0%</output></header>
-    <progress aria-label="Opening desk" max="100" value="0"></progress>
-    <pre>BOOT   mounting radio desk</pre>`;
-  const gauge = box.querySelector("progress")!;
-  const pct = box.querySelector("output")!;
-  const log = box.querySelector("pre")!;
+  const line = (percent: number, stage: string): Line => {
+    const blocks = Math.floor(percent / 5);
+    return [
+      s("[", "fg"), s("█".repeat(blocks), "accent"), s("░".repeat(20 - blocks), "dim"),
+      s(`] ${String(percent).padStart(3)}%  `, "fg"), s(stage, "dim"),
+    ];
+  };
+  let update: ReturnType<Terminal["live"]>;
   let frame = 0;
+  let lastPercent = -1, lastStage = "";
   function render() {
     frame = 0;
-    const {percent, lines} = bootSnapshot();
-    gauge.value = percent;
-    pct.textContent = percent + "%";
-    if (lines.length) log.textContent = lines.join("\n");
+    const { percent, stage } = bootSnapshot();
+    if (percent === lastPercent && stage === lastStage) return;
+    const current = line(percent, stage);
+    if (update) update(current);
+    else update = term.live(current);
+    lastPercent = percent;
+    lastStage = stage;
   }
-  queueMicrotask(() => {
-    $("output").append(box); // after the terminal prints logout
-    box.scrollIntoView({block:"nearest"});
-  });
+  queueMicrotask(render); // The exit command prints logout synchronously.
   watchBoot(() => { if (!frame) frame = requestAnimationFrame(render); });
-  render();
-  return (ok:boolean) => {
+  return (ok: boolean) => {
     cancelAnimationFrame(frame);
     watchBoot();
-    render();
-    if (ok) { gauge.value = 100; pct.textContent = "100%"; }
-    log.textContent = ok ? "READY  handing off to desk" : "HALT   cabin bus interrupted";
+    update(line(ok ? 100 : bootSnapshot().percent, ok ? "display ready" : "load interrupted"), true);
     wake = undefined;
   };
 }

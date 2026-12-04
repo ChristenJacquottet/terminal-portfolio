@@ -57,7 +57,7 @@ export function usePackedModels(loader: GLTFLoader) {
         if (type === "texture" && count) void pending.then(() => {
           if (decoded.has(index)) return;
           decoded.add(index);
-          bootWork("decode", decoded.size / count, `UNPACK  desk textures  ${decoded.size} / ${count}`);
+          bootWork("decode", decoded.size / count);
         }, () => {});
         return pending;
       };
@@ -106,7 +106,7 @@ export async function loadSkyMap(fallback:string) {
     catch (error) { console.warn("Sky texture fallback",error); }
   }
   const sky = await new TextureLoader().loadAsync(fallback);
-  bootWork("sky",1,"VIDEO  prairie sky ready");
+  bootWork("sky",1);
   return sky;
 }
 

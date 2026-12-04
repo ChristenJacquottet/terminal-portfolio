@@ -918,6 +918,7 @@ export async function addProps(
   prepare: (arrivals: Object3D) => Promise<void>,
   onChange: () => void,
   disks: Disk[],
+  reveal?: (batch: Object3D) => void,
 ) {
   const { min, max } = bounds;
   const back = room.desk.backZ;
@@ -1309,18 +1310,26 @@ export async function addProps(
     add("kiev", (o) => onShelf(o, 0.21, { width: 0.13, rotY: -0.4 }));
     add("monstera", (o) => place(o, room.desk.minX - 0.3, wall + 0.35, { height: 0.95, y: floor, shadow: true }));
     fitLiveDesk(props, room, 'fittings');
+    await prepare(batch);
+    reveal?.(batch);
+    scene.add(...[...batch.children]);
+    onChange();
+
     // The recorder already has a folded steel tray under the expedition bookshelf.
     // Load its existing deck-space asset with the personal fittings, including at the seated desk.
     const tier = matchMedia("(max-width: 650px), (pointer: coarse)").matches ? "salvage/half" : "salvage";
     try {
       const recording = await loader.loadAsync('/models/' + tier + '/recorder.glb');
+      const recorderBatch = new Group();
+      into = recorderBatch;
       const recorder = put("watch-recorder", recording.scene);
       recorder.position.copy(room.deck.position);
+      await prepare(recorderBatch);
+      reveal?.(recorderBatch);
+      scene.add(recorder);
+      onChange();
     } catch (error) {
       console.warn("Radio shelf recorder unavailable", error);
     }
-    await prepare(batch);
-    scene.add(...[...batch.children]);
-    onChange();
   };
 }

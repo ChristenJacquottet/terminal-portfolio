@@ -60,7 +60,7 @@ export async function loadRoom(gpuReady:Promise<void>, surfaceImages: Promise<un
   const images = new ImageLoader();
   const [liner, horizon, surfaceAtlas, radioCard, prairie] = await Promise.all([
     cabinLoader.loadAsync('/models/playable/liner.glb', e=>bootBytes('liner','/models/playable/liner.glb',e.loaded,e.total))
-      .then(g=>{ bootWork('liner',1,'MOUNT  cabin shell ready'); return g.scene; }),
+      .then(g=>{ bootWork('liner',1); return g.scene; }),
     gpuReady.then(()=>loadSkyMap(horizonUrl)).catch(() => null),
     surfaceImages.then(() => new TextureLoader().loadAsync(surface("cabin-surfaces"))).catch(() => null),
     new TextureLoader().loadAsync(radioCardUrl),

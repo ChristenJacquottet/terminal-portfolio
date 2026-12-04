@@ -2,8 +2,7 @@ import { packedModel } from "./cabin-packs";
 
 declare const __CABIN_FILE_BYTES__: Record<string, number>;
 
-// The percentage combines measured work of different kinds. Raw byte and item
-// counts stay visible alongside it; elapsed time never advances the display.
+// The terminal shares one percentage across measured transfer, decode and GPU work.
 const shares = {
   apple: .08, bench: .30, surfaces: .06, reflection: .02,
   basis: .065, wrapper: .005, liner: .055, sky: .015,
@@ -12,15 +11,11 @@ const shares = {
 type Stage = keyof typeof shares;
 type ReadStage = Exclude<Stage, "decode" | "assembly" | "shaders" | "upload" | "light">;
 const work = new Map<Stage, number>();
-const lines = new Map<Stage, string>();
 const surfaces = new Map<string, number>();
-const kibFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 let listener: (() => void) | undefined;
 
-export function bootWork(stage: Stage, fraction: number, detail: string) {
+export function bootWork(stage: Stage, fraction: number) {
   work.set(stage, Math.max(work.get(stage) ?? 0, Math.min(1, fraction)));
-  lines.delete(stage);
-  lines.set(stage, detail);
   listener?.();
 }
 
@@ -41,8 +36,7 @@ export function bootBytes(stage: ReadStage, url: string, loaded: number, total: 
     }
     fraction = expected ? bytes / expected : 0;
   }
-  const denominator = total ? " / " + kibFormat.format(total / 1024) : "";
-  bootWork(stage, fraction, `READ   ${url.split("/").pop()}  ${kibFormat.format(loaded / 1024)}${denominator} KiB`);
+  bootWork(stage, fraction);
 }
 
 /** Count response-body bytes before the image decoder or gzip reader consumes them. */
@@ -64,14 +58,18 @@ export function readBootResponse(response: Response, stage: ReadStage, url: stri
 export function bootSnapshot() {
   let fraction = 0;
   for (const [stage, value] of work) fraction += shares[stage] * value;
-  return { percent: Math.min(99, Math.floor(fraction * 100)), lines: [...lines.values()].slice(-3) };
+  let stage = "mounting apple ii";
+  if (work.has("light") || work.get("shaders") === 1) stage = "unlatching display";
+  else if (work.has("shaders")) stage = "compiling shaders";
+  else if ((work.get("decode") ?? 0) > 0 || (work.get("assembly") ?? 0) > 0) stage = "warming cabin";
+  else if (work.get("apple") === 1) stage = "loading desk";
+  return { percent: Math.min(99, Math.floor(fraction * 100)), stage };
 }
 
 export function watchBoot(fn?: () => void) { listener = fn; }
 export function resetBoot() {
   // Downloads already in the shared cache remain valid for a failed exit's retry.
   for (const stage of ["decode", "assembly", "shaders", "upload", "light"] as const) work.delete(stage);
-  lines.clear();
 }
 
 // A terminal-idle warmup and an exit in the middle of it join the same request.

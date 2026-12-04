@@ -70,6 +70,7 @@ export function cabinStations(
   tiles: Record<string, Texture>,
   request: () => void,
   warm: (group: Group) => Promise<void>,
+  reveal: (group: Group) => void,
 ) {
   const keys = Object.keys(stations) as CabinStation[];
   const volumes = keys.map((key) =>
@@ -83,6 +84,7 @@ export function cabinStations(
       scene.name = 'Sightline previews';
       scene.traverse(o => { o.userData.deck = true; o.raycast = () => {}; });
       deck.add(scene);
+      reveal(scene);
       scene.updateWorldMatrix(true, true);
       for (const mesh of scene.children) {
         const box = new Box3().setFromObject(mesh);

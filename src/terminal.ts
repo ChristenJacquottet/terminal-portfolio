@@ -196,15 +196,15 @@ export class Terminal {
 
   /** Prints a line that can be rewritten in place (a progress bar); returns the rewrite. */
   live(line: Line): (next: Line, finished?: boolean) => void {
-    let el = this.line(line);
+    const el = this.line(line);
     el.classList.add("live");
+    el.setAttribute("aria-live", "off");
     this.output.append(el);
     this.scroll();
     return (next, finished = false) => {
       const fresh = this.line(next);
-      if (!finished) fresh.classList.add("live");
-      el.replaceWith(fresh);
-      el = fresh;
+      if (finished) el.replaceWith(fresh);
+      else el.replaceChildren(...fresh.childNodes);
     };
   }
 

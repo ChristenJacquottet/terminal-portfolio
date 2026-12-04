@@ -706,7 +706,7 @@ export async function createDesk(opts: {
   roomLoader.loadAsync = async (url, onProgress) => {
     await gpuReady;
     const gltf = url === BENCH_URL ? await bench : await cabinLoader.loadAsync(url, onProgress);
-    if (url === BENCH_URL) bootWork("decode",1,"UNPACK  desk pack mounted");
+    if (url === BENCH_URL) bootWork("decode",1);
     if (url === BENCH_URL || url === "/models/fittings.glb") {
       for (const prop of gltf.scenes) for (const map of textures(prop)) map.userData.deskOwned = true;
     }
@@ -722,7 +722,7 @@ export async function createDesk(opts: {
   const { root, screen, tube } = loaded ?? standIn();
   root.name = "computer"; // the Apple II, for features (the caption names it)
   scene.add(root);
-  bootWork("assembly",0,"MOUNT  fitting the radio desk");
+  bootWork("assembly",0);
   const assets = await roomAssets;
   const room = buildRoom(scene, assets, new Box3().setFromObject(root), {
     sunMapSize: isPhone ? 1024 : 2048,
@@ -890,7 +890,7 @@ export async function createDesk(opts: {
   const quarters = cabinStations(room.deck, assets.liner, assets.tiles, () => {
     registerBlackoutFittings?.(room.deck);
     request();
-  }, async group => { await renderer.compileAsync(group, camera, scene); });
+  }, async group => { await renderer.compileAsync(group, camera, scene); }, revealFittings);
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
@@ -1070,6 +1070,7 @@ export async function createDesk(opts: {
   let inspectCasters = true;
   let updateLens: (() => void) | undefined;
   let warmLens: (() => void) | undefined;
+  const dissolves = new Set<(now: number) => boolean>();
   const motions = new Set<(now: number) => boolean>();
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
@@ -1113,6 +1114,7 @@ export async function createDesk(opts: {
     const tweening = tween ? tween(now) : false;
     if (!tweening) tween = null;
     if (motions.size || editing) inspectCasters = true;
+    for (const fade of dissolves) if (!fade(now)) dissolves.delete(fade);
     for (const m of motions) if (!m(now)) motions.delete(m);
     // An in-flight animation can change a lamp after the strip was switched off.
     darken?.();
@@ -1161,7 +1163,7 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    if (tweening || moving || striding || outsideMoving || motions.size) requestAnimationFrame(frame);
+    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size) requestAnimationFrame(frame);
     else {
       running = false;
       // Snow moves independently of the input-driven camera. Never wake the
@@ -2094,7 +2096,7 @@ export async function createDesk(opts: {
     for (const t of set) {
       renderer.initTexture(t);
       uploaded++;
-      if (reportProgress) bootWork("upload",uploaded / set.size, `VRAM   texture uploads  ${uploaded} / ${set.size}`);
+      if (reportProgress) bootWork("upload",uploaded / set.size);
       if (performance.now() - slice > 6) {
         await nextFrame();
         slice = performance.now();
@@ -2115,6 +2117,56 @@ export async function createDesk(opts: {
       }
     }
   }
+  // Only late arrivals need a dissolve. A turned head or a wider screen can bring
+  // any fitting into view, so check the live camera when the pack actually mounts.
+  function revealFittings(arrivals: Object3D) {
+    if (host.hidden || outside?.active) return;
+    camera.updateMatrixWorld();
+    const view = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    arrivals.updateWorldMatrix(true, true);
+    const fading = new Map<Material, Material>();
+    const restore: (() => void)[] = [];
+    function temporary(original: Material) {
+      let mat = fading.get(original);
+      if (!mat) {
+        mat = original.clone();
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.opacity = 0;
+        fading.set(original, mat);
+      }
+      return mat;
+    }
+    arrivals.traverseVisible(mesh => {
+      if (!(mesh instanceof Mesh) || !mesh.layers.test(camera.layers) || !view.intersectsObject(mesh)) return;
+      const original = mesh.material;
+      const shadow = mesh.castShadow;
+      mesh.castShadow = false;
+      mesh.material = Array.isArray(original) ? original.map(temporary) : temporary(original);
+      restore.push(() => { mesh.material = original; mesh.castShadow = shadow; });
+    });
+    if (!restore.length) return;
+    let previous: number | undefined, elapsed = 0;
+    dissolves.add(now => {
+      // A slow upload may consume a whole frame. Advance only on frames the
+      // renderer actually draws and keep one stall from skipping the dissolve.
+      if (previous !== undefined) elapsed += Math.min(now - previous, 50);
+      previous = now;
+      const t = Math.min(1, elapsed / 420);
+      if (t < 1 && !host.hidden && !outside?.active) {
+        for (const [original, mat] of fading) mat.opacity = original.opacity * t;
+        return true;
+      }
+      for (const finish of restore) finish();
+      for (const mat of fading.values()) mat.dispose();
+      relight();
+      return false;
+    });
+    request();
+  }
+
   const prepare = async (arrivals: Object3D) => {
     let count = 0;
     let slice = performance.now();
@@ -2122,7 +2174,7 @@ export async function createDesk(opts: {
       mergeStaticLeaves(prop.name, prop);
       count++;
       if (performance.now() - slice > 8) {
-        if (!fittingsStarted) bootWork("assembly",count / arrivals.children.length, `MOUNT  desk props  ${count} / ${arrivals.children.length}`);
+        if (!fittingsStarted) bootWork("assembly",count / arrivals.children.length);
         await nextFrame();
         slice = performance.now();
       }
@@ -2135,7 +2187,7 @@ export async function createDesk(opts: {
     }
   };
   void linerFinish.then(relight);
-  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks()) : Promise.resolve();
+  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), revealFittings) : Promise.resolve();
   let fittingsJob: Promise<void> | undefined;
   function loadFittings() {
     fittingsStarted = true;
@@ -2155,7 +2207,7 @@ export async function createDesk(opts: {
   }
 
   const ready = propsReady.then(async () => {
-    bootWork("assembly",1,"MOUNT  desk props seated");
+    bootWork("assembly",1);
     for (const [name, prop] of props) mergeStaticLeaves(name, prop);
     const headset = props.get("headphones"), tapeDeck = props.get("cassette");
     if (opts.sound && headset && tapeDeck) {
@@ -2255,7 +2307,7 @@ export async function createDesk(opts: {
     for (const prop of props.values()) deskBays.register(prop);
     tuneTextures(textures(scene));
     settleMaterials(scene);
-    bootWork("shaders",0,"VIDEO  linking desk shaders");
+    bootWork("shaders",0);
     await nextFrame();
     const gl = renderer.getContext();
     const parallel = gl.getExtension("KHR_parallel_shader_compile");
@@ -2265,13 +2317,13 @@ export async function createDesk(opts: {
       const programs = renderer.info.programs ?? [];
       if (!parallel || !programs.length) return;
       const linked = programs.filter(p => gl.getProgramParameter(p.program as WebGLProgram, parallel.COMPLETION_STATUS_KHR)).length;
-      bootWork("shaders", linked / programs.length, `VIDEO  shader links  ${linked} / ${programs.length}`);
+      bootWork("shaders", linked / programs.length);
       sample = requestAnimationFrame(shaderProgress);
     };
     shaderProgress();
-    const linked = compiling.then(() => bootWork("shaders",1,"VIDEO  shader programs linked"))
+    const linked = compiling.then(() => bootWork("shaders",1))
       .finally(() => cancelAnimationFrame(sample));
-    bootWork("upload",0,"VRAM   uploading desk textures");
+    bootWork("upload",0);
     const firstView = camera.clone();
     firstView.fov = deskFov();
     firstView.updateProjectionMatrix();
@@ -2285,7 +2337,7 @@ export async function createDesk(opts: {
     scene.updateMatrixWorld();
     // GPU linking and the sliced texture uploads are independent opening work.
     await Promise.all([linked, uploadTextures(textures(scene, firstFrustum))]);
-    bootWork("light",0,"VIDEO  setting exposure");
+    bootWork("light",0);
     await nextFrame();
     renderer.shadowMap.needsUpdate = true;
     if (bakedDusk && time === "dusk") {
@@ -2293,7 +2345,7 @@ export async function createDesk(opts: {
       stale.dusk = false;
     } else captureRoom(time, 1);
     while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!);
-    bootWork("light",1,"VIDEO  dusk reflections online");
+    bootWork("light",1);
   });
 
   return api;

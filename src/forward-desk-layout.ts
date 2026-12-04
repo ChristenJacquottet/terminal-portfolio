@@ -51,7 +51,6 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
       rest('chair', -1.58, 0, -0.94);
     }
     mount('longhorn', -0.44, 1.765, -1.9195);
-    mount('clock', -2.367, 1.882, -1.8961);
     rest('kiev', -0.619, shelfTop, -1.792);
     // The source ivy is a trailing vine. Its pot base is 17 mm below its local
     // origin; the lowest leaf hangs over the front lip.
@@ -87,9 +86,11 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     const clips = new Mesh(mergeGeometries(hooks), new MeshStandardMaterial({ color: 0x706d5d, metalness: .55, roughness: .49 }));
     clips.name = 'Cable board hooks';
     room.deck.add(clips);
+    objects.get('pegboard')?.attach(clips);
     return;
   }
   if (stage === 'bench') {
+    mount('clock', -2.367, 1.882, -1.8961);
     const rack = new Group();
     const children = rackNames.map((name) => objects.get(name)).filter((o): o is Object3D => !!o);
     const parent = objects.get('rack')?.parent;

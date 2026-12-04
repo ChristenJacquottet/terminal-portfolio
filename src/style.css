@@ -76,19 +76,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* A compositor-driven cursor stays active during shader and lighting work. */
-.line.live::after {
-  content: "";
-  display: inline-block;
-  width: 0.5ch;
-  height: 0.85em;
-  margin-left: 0.5ch;
-  background: currentColor;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .line.live::after { animation: desk-pulse 1.2s ease-in-out infinite alternate; }
-}
-@keyframes desk-pulse { from { opacity: 0.25; } to { opacity: 0.9; } }
+.line.live > .c-dim:last-child { display: inline-block; }
 
 .c-dim {
   color: var(--dim);
@@ -743,11 +731,3 @@ body {
 body:has(.crawler-exterior[open]) :is(.desk-hint,.desk-caption,.credit,.sound-toggle,.desk-css,.mix-player,.prop-label,.walk-pad) { visibility: hidden; }
 
 body:has(.crawler-exterior[open]) .crawler-exterior .walk-pad { visibility: visible; }
-
-.cabin-wake { width: min(39ch, 100%); margin-block: .65em; font: inherit; }
-.cabin-wake header { display: flex; justify-content: space-between; letter-spacing: .05em; }
-.cabin-wake progress { appearance: none; display: block; width: 100%; height: .38em; margin-block: .45em; border: 0; color: currentColor; background: transparent; }
-.cabin-wake progress::-webkit-progress-bar { background: color-mix(in srgb, currentColor 16%, transparent); }
-.cabin-wake progress::-webkit-progress-value { background: currentColor; }
-.cabin-wake progress::-moz-progress-bar { background: currentColor; }
-.cabin-wake pre { margin: 0; min-height: 3.75em; font: inherit; font-size: .86em; line-height: 1.25; opacity: .8; white-space: pre-wrap; overflow-wrap: anywhere; }
