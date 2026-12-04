@@ -6,11 +6,32 @@ The playable exit has a walkable 21 m radius around the crawler. Click the aft b
 
 ## What travels with the camera
 
-The eight bays and individual fittings have texture-free previews built from their real deck-space meshes. The loader matches their vertex colours to the original surfaces. They arrive with the liner. A whole room or fitting can disappear behind a solid bulkhead when the entire bounding envelope projects onto it. Distance selects detail at about 2.5 m. The pantry can also stream its textured half-resolution pack at a distance. The eight room shortcuts still load their destination before the camera arrives.
+The eight bays and individual fittings have texture-free previews built from their real deck-space meshes. The loader matches their vertex colours to the original surfaces. They stream after the opening desk becomes interactive. A whole room or fitting can disappear behind a solid bulkhead when the entire bounding envelope projects onto it. Approaching within about 2.5 m requests finer detail. A continuously visible fitting holds its best loaded mesh and textures until it goes off screen or behind a solid partition. The pantry can also stream its textured half-resolution pack at a distance. The eight room shortcuts still load their destination before the camera arrives.
 
 The sky plate is 4096 × 2048. Its packed copy stores the upper 1056 rows at source resolution and clamps the constant haze below them. The prairie, foreground fence and scrub, Reunion Tower, downtown and the Spire sit in a common metre-scale world. The city is an art-directed silhouette about 3.6 km away. The cabin and exterior reuse the same geometry and sky texture. One GPU draw animates gusts, drifting ground snow and flakes outside the hull. Reduced motion freezes them. Interior weather stops requesting idle frames when the windows are out of view. Sky photograph by Sergej Majboroda, CC0. [Winter Lake 01](https://polyhaven.com/a/winter_lake_01)
 
 The desktop bench pack fell from 6,724,492 to 3,995,368 bytes. The handset bench is 2,495,872 bytes. Eligible colour and response maps use ETC1S and normals use UASTC. Secondary normal maps top out at 384 px on desktop and 256 px in the handset pack. The established Apple II, oak top and Walkman assets keep their original sampling where they ship separately.
+
+## Exit wake-up and visible fittings
+
+A cold exit starts the bench pack, Apple II and Basis files alongside the desk JavaScript. The wake-up panel reports received body bytes, decoded glTF textures, GPU uploads and shader links. Its percentage weights those operations and updates at most once per animation frame. Desktop idle prefetch and exit share the same downloads. The opening loads the cabin liner. Once the desk controls unlock, the sightline pack starts and individual rooms can stream on demand.
+
+The comparison below uses fresh Chromium launches, the same production server implementation, reduced motion and three runs per cell. Timing starts at the first opening asset or desk module request and ends when the station menu becomes visible and enabled. Touch uses a 390 × 844 emulated handset on the desktop GPU. The throttled profile uses 10 Mbps down and 40 ms added latency.
+
+| Cold exit to usable controls | Previous desktop | Current desktop | Previous touch | Current touch |
+|---|---:|---:|---:|---:|
+| Local | 1.74 s | 1.61 s | 1.68 s | 1.60 s |
+| Throttled | 8.47 s | 8.03 s | 6.79 s | 6.31 s |
+
+The local median of completed opening response bodies fell from 8.29 to 8.11 MiB on desktop and from 6.40 to 6.22 MiB on touch. The 191,324-byte sightline pack starts after the opening. This comparison uses `ce0225b` as the baseline. The earlier tour totals below include assets that settle after the controls unlock.
+
+On the throttled telemetry check the display advanced monotonically through 76 distinct percentages on each profile. It rendered 351 telemetry updates on desktop and 277 on touch. The longest interval between updates was 168 ms and 144 ms respectively. The test counted one network request each for the bench, Apple II, Basis JS and Basis WASM, including a separate desktop exit during idle prefetch.
+
+The thermos check backs the camera away through eleven positions to 3.71 m. It records submitted mesh and texture IDs, compares pixels with the thermos briefly hidden, then turns away and checks for texture disposal. The matched plates show the desk porthole, navigator windshield, highway viaduct and transmission line on foot, exterior orbit, and both ends of the thermos sightline. [Desktop dusk and night plates](progression/38-prairie-desktop.jpg) · [Emulated touch dusk and night plates](progression/38-prairie-touch.jpg) · [Cold wake-up panels](progression/38-cabin-wake.jpg)
+
+Run `python scripts/check-cabin-wake.py http://localhost:4173 measurements/wake` to save timestamped screen updates and check that each opening pack downloads once and secondary requests begin with controls enabled.
+
+The final eight-station tour and exterior orbit completed on both profiles. The worst station-transition p95 was 19.0 ms on each, with zero measured transition frames over 50 ms. The settled galley used an estimated 141.6 MiB of texture memory on desktop and 91.1 MiB on touch. The viaduct, pylons and wires share the field geometry batch. Orbit submitted 11 draws and 138,230 triangles.
 
 ## Matched production measurements
 

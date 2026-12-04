@@ -163,8 +163,11 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
         const x=name==='cab-hide'?-2.88:kind==='hide'?1.94:.522;
         const z=name==='cab-hide'?(eye.z<0?-1.43:1.43):1.02;
         const close=interior && Math.hypot(eye.x-x,eye.z-z)<2.5;
-        if(inSight(name,interior,playable))loadTile(kind,mobile||!close);
-        const preferred=mobile||!close?'half/'+kind:kind;
+        const visibleHere = inSight(name,interior,playable);
+        const holdFull = playable && visibleHere && !!t.applied?.map && t.applied.map === tiles.get(kind)?.[0];
+        const compact = mobile || (!close && !holdFull);
+        if(visibleHere)loadTile(kind,compact);
+        const preferred=compact?'half/'+kind:kind;
         const key=tiles.has(preferred)?preferred:tiles.has(kind)?kind:'half/'+kind;
         if (playable && inSight(name,interior,true)) visible.add(key);
         const maps=chosen=tiles.get(key);

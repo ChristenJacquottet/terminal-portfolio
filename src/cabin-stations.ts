@@ -1,4 +1,5 @@
-import { Box3, Frustum, Group, Mesh, Matrix4, Vector3, type PerspectiveCamera, type Texture } from 'three';
+import { cabinLoader } from './cabin';
+import { Box3, Frustum, Group, Mesh, Matrix4, Vector3, type Object3D, type PerspectiveCamera, type Texture } from 'three';
 import { behindPanel, type Envelope } from './period-sightlines';
 
 type XYZ = [number, number, number];
@@ -75,20 +76,34 @@ export function cabinStations(
     new Box3(new Vector3(...stations[key].min), new Vector3(...stations[key].max)).translate(deck.position),
   );
   const envelopes = keys.map((key) => [...stations[key].min, ...stations[key].max] as Envelope);
-  deck.updateWorldMatrix(true,true);
-  const previews = deck.getObjectByName('Sightline previews')!.children.map(mesh => {
-    const box = new Box3().setFromObject(mesh);
-    box.min.sub(deck.position); box.max.sub(deck.position);
-    return { mesh, bounds: [...box.min.toArray(), ...box.max.toArray()] as Envelope };
-  });
+  const previews: {mesh: Object3D; bounds: Envelope}[] = [];
+  let previewFlight: Promise<void> | undefined;
+  function loadPreviews() {
+    return previewFlight ??= cabinLoader.loadAsync('/models/playable/sightlines.glb').then(({scene}) => {
+      scene.name = 'Sightline previews';
+      scene.traverse(o => { o.userData.deck = true; o.raycast = () => {}; });
+      deck.add(scene);
+      scene.updateWorldMatrix(true, true);
+      for (const mesh of scene.children) {
+        const box = new Box3().setFromObject(mesh);
+        box.min.sub(deck.position);
+        box.max.sub(deck.position);
+        previews.push({mesh, bounds: [...box.min.toArray(), ...box.max.toArray()] as Envelope});
+      }
+      request();
+    }).catch(err => {
+      previewFlight = undefined;
+      throw err;
+    });
+  }
   const eye = new Vector3();
   const frustum = new Frustum(),
     matrix = new Matrix4();
   let engine: ReturnType<typeof import('./quarters').playableQuarters> | undefined;
   let startup: Promise<NonNullable<typeof engine>> | undefined;
   const ready = () =>
-    (startup ??= import('./quarters')
-      .then((m) => (engine = m.playableQuarters(deck, liner, tiles, request, warm)))
+    (startup ??= Promise.all([import('./quarters'), loadPreviews()])
+      .then(([m]) => (engine = m.playableQuarters(deck, liner, tiles, request, warm)))
       .catch((err) => {
         startup = undefined;
         throw err;
@@ -126,7 +141,7 @@ export function cabinStations(
     return job;
   }
   return {
-    load,
+    load, loadPreviews,
     park() { engine?.park(); },
     pose(key: CabinStation) {
       return {

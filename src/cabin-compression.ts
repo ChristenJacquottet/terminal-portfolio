@@ -1,14 +1,9 @@
-import { compactTouch } from "./device";
-import { TextureLoader, type WebGLRenderer } from "three";
+import { packedModel } from "./cabin-packs";
+import { bootBytes, bootWork, readOpeningFile, releaseOpeningFile } from "./cabin-boot";
+import { Cache, TextureLoader, type WebGLRenderer } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-const packed = new Map([
-  ["/models/bench.glb", "/cabin-gpu/bench.glb"],
-  ["/models/fittings.glb", "/cabin-gpu/fittings.glb"],
-  ["/models/realism/galley-phone.glb", "/cabin-gpu/lite/galley-phone.glb"],
-  ["/models/realism/galley.glb", "/cabin-gpu/galley.glb"],
-]);
 let basis: KTX2Loader | undefined;
 
 let startup: Promise<KTX2Loader> | undefined;
@@ -20,6 +15,15 @@ export function prefetchTranscoder() {
       const loader = new KTX2Loader()
         .setTranscoderPath("/cabin-gpu/")
         .setWorkerLimit(3);
+      // init() uses FileLoader. Give it the same byte stream the terminal
+      // already started, with the response type each Basis file expects.
+      Cache.enabled = true;
+      await Promise.all((["js", "wasm"] as const).map(async ext => {
+        const url = "/cabin-gpu/basis_transcoder." + ext;
+        const data = await readOpeningFile(ext === "js" ? "wrapper" : "basis",url,true);
+        Cache.add("file:"+url,ext === "js" ? new TextDecoder().decode(data) : data);
+        releaseOpeningFile(url);
+      }));
       await loader.init();
       return loader;
     })
@@ -37,31 +41,29 @@ export async function prepareCabinGPU(renderer: WebGLRenderer) {
   }
 }
 
-const connection = (
-  navigator as Navigator & {
-    connection?: {
-      saveData?: boolean;
-      effectiveType?: string;
-    };
-  }
-).connection;
-const limited =
-  connection &&
-  (connection.saveData ||
-    ["slow-2g", "2g", "3g"].includes(connection.effectiveType ?? ""));
-
-export function packedModel(url: string) {
-  const model = packed.get(url);
-  if (!model) return url;
-  if (model.includes("/lite/")) return model;
-  if ((limited || compactTouch()) && url.endsWith("/galley.glb")) return "/cabin-gpu/lite/galley-phone.glb";
-  return limited || compactTouch() ? model.replace("/cabin-gpu/", "/cabin-gpu/lite/") : model;
-}
-
 export function usePackedModels(loader: GLTFLoader) {
   if (!basis || configured.has(loader)) return;
   configured.add(loader);
   loader.setKTX2Loader(basis);
+  loader.register(parser => ({
+    name: "DeskTextureTelemetry",
+    beforeRoot() {
+      if (!parser.json.scenes?.some((s: {name?:string}) => s.name === "super8")) return null;
+      const count = parser.json.textures?.length ?? 0;
+      const decoded = new Set<number>();
+      const dependency = parser.getDependency.bind(parser);
+      parser.getDependency = (type, index) => {
+        const pending = dependency(type, index);
+        if (type === "texture" && count) void pending.then(() => {
+          if (decoded.has(index)) return;
+          decoded.add(index);
+          bootWork("decode", decoded.size / count, `UNPACK  desk textures  ${decoded.size} / ${count}`);
+        }, () => {});
+        return pending;
+      };
+      return null;
+    },
+  }));
   const load = loader.loadAsync.bind(loader);
   loader.loadAsync = async (url, progress) => {
     const packedUrl = packedModel(url);
@@ -94,13 +96,18 @@ export function usePackedModels(loader: GLTFLoader) {
 export async function loadSkyMap(fallback:string) {
   if (basis) {
     try {
-      const sky=await basis.loadAsync("/cabin-gpu/prairie-sky.ktx2");
+      const url="/cabin-gpu/prairie-sky.ktx2";
+      let bytes=0;
+      const sky=await basis.loadAsync(url, e => { bytes=e.loaded; bootBytes("sky",url,bytes,e.total); });
+      bootBytes("sky",url,bytes,bytes,true);
       sky.repeat.y=2048/1056; sky.offset.y=1-sky.repeat.y;
       return sky;
     }
     catch (error) { console.warn("Sky texture fallback",error); }
   }
-  return new TextureLoader().loadAsync(fallback);
+  const sky = await new TextureLoader().loadAsync(fallback);
+  bootWork("sky",1,"VIDEO  prairie sky ready");
+  return sky;
 }
 
 export async function loadFieldMap(loader: TextureLoader, url: string) {

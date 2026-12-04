@@ -250,6 +250,74 @@ export function texasPrairie() {
     pieces.length = 0;
     return material;
   }
+  // An abandoned frontage-road viaduct and a dead transmission line sit
+  // between the field and downtown. All positions share the terrain metre grid.
+  const bridgeZ = -115;
+  const height = 5.6;
+  // Packed fill slopes from the shoulders down into the snow at each abutment.
+  for (const [end, direction] of [[-1.5,-1],[117.5,1]]) {
+    const far = end + 62*direction;
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute([
+      end,height+.32,bridgeZ-4, end,height+.32,bridgeZ+4,
+      end,-.25,bridgeZ-13, end,-.25,bridgeZ+13,
+      far,.06,bridgeZ-4, far,.06,bridgeZ+4,
+      far,-.25,bridgeZ-5, far,-.25,bridgeZ+5,
+    ],3));
+    const indices=[0,1,5,0,5,4,2,0,4,2,4,6,1,3,7,1,7,5,0,2,3,0,3,1];
+    if(direction<0) indices.reverse();
+    g.setIndex(indices);
+    const slope=g.toNonIndexed(); slope.computeVertexNormals();
+    paint(slope,"#c7ced2"); g.dispose();
+  }
+  for (let span = 0; span < 7; span++) {
+    const x = 7 + span * 17;
+
+    shape(cube, x, height, bridgeZ, 16.94, .74, 8, "#717a81");
+    for (const side of [-1,1]) {
+      shape(cube, x, height-.58, bridgeZ+side*2.6, 16.9,.55,.23,"#666c70");
+      shape(cube, x, height+.64, bridgeZ+side*3.84, 16.94,.56,.32,"#a5acb1");
+      shape(cube, x, height+.96, bridgeZ+side*3.84, 17,.09,.38,"#c6ccd0");
+      shape(unitTube,x-8,height/2-.2,bridgeZ+2.4*side,.64,height,.64,"#79828a");
+    }
+    shape(cube,x-8,height-.65,bridgeZ,1.4,.75,7.45,"#7d868d");
+  }
+  let lastArms: Vector3[] = [];
+  for (let tower = 0; tower < 4; tower++) {
+    const x = -112+tower*76, z = -167+tower*12;
+    const point = (dx:number,y:number,dz:number) => new Vector3(x+dx,y,z+dz);
+    const steel = "#5a6975";
+    for (const sx of [-1,1]) for (const sz of [-1,1]) {
+      const foot = point(sx*2.5,0,sz*2.5), top = point(sx*.5,22,sz*.5);
+      rod(foot,top,.19,steel);
+      for(let level=0; level<4; level++) {
+        const from = foot.clone().lerp(top,level/4);
+        const end = foot.clone().lerp(top,(level+1)/4);
+        rod(from,point(x-end.x,end.y,end.z-z),.095,steel);
+        rod(from,point(end.x-x,end.y,z-end.z),.095,steel);
+      }
+    }
+    const arms: Vector3[] = [];
+    for(const h of [16,21]) for(const side of [-1,1]) {
+      const arm = point(0,h,side*(h===16?6:4.6));
+      rod(point(0,h,0),arm,.19,steel);
+      rod(point(0,h-2.3,0),arm,.14,steel);
+      const tip=arm.clone(); tip.y-=.8;
+      rod(arm,tip,.16,"#697775");
+      const prev=lastArms[arms.length];
+      if(prev) {
+        let start=prev;
+        for(let i=1;i<=6;i++) {
+          const t=i/6, end=prev.clone().lerp(tip,t);
+          end.y-=10*t*(1-t);
+          rod(start,end,.065,steel);
+          start=end;
+        }
+      }
+      arms.push(tip);
+    }
+    lastArms=arms;
+  }
   const fieldMat = batch("Fence line and winter scrub");
   fieldMat.onBeforeCompile = (s) => {
     s.vertexShader =

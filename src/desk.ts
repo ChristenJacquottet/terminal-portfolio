@@ -1,5 +1,7 @@
+import { openingSurfaces, readBootResponse, readOpeningFile, releaseOpeningFile, bootWork } from "./cabin-boot";
 import { deskResidency, deskShadowLayer } from './desk-residency';
-import { packedModel, prefetchTranscoder, prepareCabinGPU, usePackedModels } from './cabin-compression';
+import { packedModel } from "./cabin-packs";
+import { prefetchTranscoder, prepareCabinGPU, usePackedModels } from './cabin-compression';
 import { cabinLoader } from './cabin';
 import { headphoneConnection } from "./headphones";
 import { compactTouch } from "./device";
@@ -103,7 +105,6 @@ export const MODEL = {
 
 // Shared in-flight prefetches populate THREE.Cache so an `exit` mid-prefetch reuses the download.
 Cache.enabled = true;
-const binaryFlights = new Map<string, Promise<ArrayBuffer | null>>();
 const imageFlights = new Map<string, Promise<HTMLImageElement | null>>();
 const blobUrls: string[] = [];
 
@@ -111,19 +112,12 @@ function fetchBinaryCached(url: string, lowPriority: boolean): Promise<ArrayBuff
   Cache.enabled = true;
   const cached = Cache.get(`file:${url}`) as ArrayBuffer | undefined;
   if (cached) return Promise.resolve(cached);
-  const existing = binaryFlights.get(url);
-  if (existing) return existing;
-  const job = fetch(url, (lowPriority ? { priority: "low" } : {}) as RequestInit)
-    .then(async (res) => {
-      if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const buf = await res.arrayBuffer();
-      Cache.add(`file:${url}`, buf);
+  return readOpeningFile(url === MODEL.url ? "apple" : "bench",url,lowPriority)
+    .then(buf => {
+      Cache.add(`file:${url}`,buf);
+      releaseOpeningFile(url);
       return buf;
-    })
-    .catch(() => null)
-    .finally(() => binaryFlights.delete(url));
-  binaryFlights.set(url, job);
-  return job;
+    }).catch(() => null);
 }
 
 function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageElement | null> {
@@ -135,7 +129,7 @@ function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageE
   const job = fetch(url, (lowPriority ? { priority: "low" } : {}) as RequestInit)
     .then(async (res) => {
       if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const blob = await res.blob();
+      const blob = await readBootResponse(res,"surfaces",url).blob();
       const objUrl = URL.createObjectURL(blob);
       blobUrls.push(objUrl);
       const img = new Image();
@@ -150,6 +144,7 @@ function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageE
   return job;
 }
 
+let modelClaimed = false;
 let parsedModelJob: Promise<GLTF | null> | null = null;
 
 
@@ -177,27 +172,29 @@ function loadDusk(priority: "auto" | "low" = "auto") {
 let warmJob: Promise<void> | null = null;
 
 /** Quietly warms THREE.Cache, decodes textures, and pre-parses GLBs at low priority once the terminal is idle. */
-export function prefetchDesk(onProgress?: (fraction: number) => void): Promise<void> {
+export function prefetchDesk(): Promise<void> {
   if (warmJob) return warmJob;
   MeshoptDecoder.useWorkers?.(2);
-  let doneWeight = 0;
-  const step = (w: number) => {
-    doneWeight = Math.min(1, doneWeight + w);
-    onProgress?.(doneWeight);
-  };
-  const texWeight = 0.11 / ROOM_TEXTURES.length;
-  parsedModelJob ??= parseGltfCached(MODEL.url, true);
+  openingSurfaces(ROOM_TEXTURES);
+  const appleBytes = fetchBinaryCached(MODEL.url, true);
+  // Network completion can land mid-keystroke. Let exit claim the cached bytes
+  // immediately; background parsing gets its own idle turn.
+  void appleBytes.then(buf => {
+    if (!buf) return;
+    const idle = window.requestIdleCallback ?? window.setTimeout;
+    idle(() => {
+      if (!modelClaimed) parsedModelJob ??= parseGltfCached(MODEL.url, true);
+    });
+  });
 
   warmJob = Promise.all([
     MeshoptDecoder.ready,
     prefetchTranscoder().catch(() => null),
     loadDusk("low").catch(() => null),
-    parsedModelJob.then(() => step(0.28)),
-    fetchBinaryCached(packedModel(BENCH_URL), true).then(() => step(0.61)),
-    ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true).then(() => step(texWeight))),
-  ]).then(() => {
-    onProgress?.(1);
-  });
+    appleBytes,
+    fetchBinaryCached(packedModel(BENCH_URL), true),
+    ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true)),
+  ]).then(() => {});
   return warmJob;
 }
 
@@ -476,29 +473,13 @@ function standIn(): { root: Group; screen: Screen; tube: Mesh } {
   return { root, tube: bezel, screen: { center: new Vector3(0, 0.25, 0.108), normal: new Vector3(0, 0, 1), up: new Vector3(0, 1, 0), width: 0.29, height: 0.2175 } };
 }
 
-export async function loadModel(onProgress: (f: number) => void): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
+export async function loadModel(): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
   Cache.enabled = true;
-  let gltf: GLTF | null = null;
-  if (parsedModelJob) {
-    const job = parsedModelJob;
-    parsedModelJob = null;
-    gltf = await job;
-  } else {
-    if (binaryFlights.has(MODEL.url)) {
-      const buf = await binaryFlights.get(MODEL.url);
-      if (!buf) return null;
-    }
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    try {
-      gltf = await loader.loadAsync(MODEL.url, (e) => e.total && onProgress(e.loaded / e.total));
-    } catch {
-      return null;
-    }
-  }
+  modelClaimed = true;
+  const gltf = await (parsedModelJob ?? parseGltfCached(MODEL.url, false));
+  parsedModelJob = null;
   Cache.remove(`file:${MODEL.url}`);
   if (!gltf) return null;
-  onProgress(1);
   const model = gltf.scene;
   const root = new Group();
   root.add(model);
@@ -630,7 +611,6 @@ export async function createDesk(opts: {
   screenEl: HTMLElement;
   glow: string;
   onSitDown: () => void;
-  onProgress: (fraction: number, phase: string) => void;
   /** Types a command into the terminal (a floppy opens its project, the phone runs contact). */
   run: (command: string) => void;
   /** Clears the terminal and boots it again (the power strip). */
@@ -655,7 +635,7 @@ export async function createDesk(opts: {
   const download = fetchBinaryCached(benchURL, false);
   void prefetchTranscoder().catch(() => {});
   MeshoptDecoder.useWorkers?.(2);
-  const modelJob = loadModel(f => opts.onProgress(f * .17, "loading Apple II"));
+  const modelJob = loadModel();
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -719,25 +699,30 @@ export async function createDesk(opts: {
   const roomLoader = new GLTFLoader();
   roomLoader.setMeshoptDecoder(MeshoptDecoder);
   const gpuReady = prepareCabinGPU(renderer).then(() => usePackedModels(cabinLoader));
+  // Unpack desk textures while the shell and reflections load. addProps
+  // joins this promise when the support surfaces are ready.
+  const bench = Promise.all([gpuReady,download]).then(() => cabinLoader.loadAsync(BENCH_URL));
+  void bench.catch(() => {}); // addProps handles this optional pack's failure.
   roomLoader.loadAsync = async (url, onProgress) => {
-    if (url === BENCH_URL) await download;
     await gpuReady;
-    const gltf = await cabinLoader.loadAsync(url, onProgress);
+    const gltf = url === BENCH_URL ? await bench : await cabinLoader.loadAsync(url, onProgress);
+    if (url === BENCH_URL) bootWork("decode",1,"UNPACK  desk pack mounted");
     if (url === BENCH_URL || url === "/models/fittings.glb") {
       for (const prop of gltf.scenes) for (const map of textures(prop)) map.userData.deskOwned = true;
     }
     Cache.remove(`file:${packedModel(url)}`);
-    onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
     return gltf;
   };
   Cache.enabled = true;
-  const roomAssets = Promise.all(imageFlights.values()).then(() => loadRoom(gpuReady));
+  openingSurfaces(ROOM_TEXTURES);
+  const surfaceImages = Promise.all(ROOM_TEXTURES.map(url => fetchImageCached(url,false)));
+  const roomAssets = loadRoom(gpuReady, surfaceImages);
   // Leave room in the progress bar for scene assembly and GPU preparation.
   const loaded = await modelJob;
   const { root, screen, tube } = loaded ?? standIn();
   root.name = "computer"; // the Apple II, for features (the caption names it)
   scene.add(root);
-  opts.onProgress(0.18, "building room");
+  bootWork("assembly",0,"MOUNT  fitting the radio desk");
   const assets = await roomAssets;
   const room = buildRoom(scene, assets, new Box3().setFromObject(root), {
     sunMapSize: isPhone ? 1024 : 2048,
@@ -1959,6 +1944,7 @@ export async function createDesk(opts: {
       setTransitioning(false);
       showCaption();
       if (warmLens) { (window.requestIdleCallback ?? window.setTimeout)(warmLens); warmLens = undefined; }
+      void quarters.loadPreviews().catch(err => console.warn("Sightline preview unavailable", err));
       void touch.warm(6000); // the coffee's still warm
       (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
 
@@ -2108,8 +2094,8 @@ export async function createDesk(opts: {
     for (const t of set) {
       renderer.initTexture(t);
       uploaded++;
+      if (reportProgress) bootWork("upload",uploaded / set.size, `VRAM   texture uploads  ${uploaded} / ${set.size}`);
       if (performance.now() - slice > 6) {
-        if (reportProgress) opts.onProgress(0.83 + 0.13 * uploaded / set.size, "uploading textures");
         await nextFrame();
         slice = performance.now();
       }
@@ -2136,7 +2122,7 @@ export async function createDesk(opts: {
       mergeStaticLeaves(prop.name, prop);
       count++;
       if (performance.now() - slice > 8) {
-        if (!fittingsStarted) opts.onProgress(0.55 + 0.14 * count / arrivals.children.length, "assembling props");
+        if (!fittingsStarted) bootWork("assembly",count / arrivals.children.length, `MOUNT  desk props  ${count} / ${arrivals.children.length}`);
         await nextFrame();
         slice = performance.now();
       }
@@ -2149,7 +2135,7 @@ export async function createDesk(opts: {
     }
   };
   void linerFinish.then(relight);
-  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), (f) => opts.onProgress(0.18 + f * 0.37, f >= 1 ? "assembling props" : "loading props")) : Promise.resolve();
+  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks()) : Promise.resolve();
   let fittingsJob: Promise<void> | undefined;
   function loadFittings() {
     fittingsStarted = true;
@@ -2169,7 +2155,7 @@ export async function createDesk(opts: {
   }
 
   const ready = propsReady.then(async () => {
-    opts.onProgress(0.69, "preparing materials");
+    bootWork("assembly",1,"MOUNT  desk props seated");
     for (const [name, prop] of props) mergeStaticLeaves(name, prop);
     const headset = props.get("headphones"), tapeDeck = props.get("cassette");
     if (opts.sound && headset && tapeDeck) {
@@ -2253,16 +2239,15 @@ export async function createDesk(opts: {
         const optic = new Mesh(object.geometry, glass);
         void renderer.compileAsync(optic, camera, scene).catch(() => {});
       };
-      const center = new Vector3();
+      const center = new Vector3(), lensView = new Frustum(), projection = new Matrix4();
       object.geometry.computeBoundingSphere();
       const lens = object.geometry.boundingSphere!;
       updateLens = () => {
         center.copy(lens.center).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
         const focalPixels = canvas.height * camera.projectionMatrix.elements[5] * .5;
         const diameter = 2 * lens.radius * object.matrixWorld.getMaxScaleOnAxis() * focalPixels / Math.max(.01, -center.z);
-        // Below this size the dark barrel and coated surface are what read. Full transmission
-        // renders a second copy of every opaque object, even for a few pixels of glass.
-        if (diameter < canvas.height * .075) object.material = distant;
+        lensView.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+        if (!object.layers.test(camera.layers) || !lensView.intersectsObject(object)) object.material = distant;
         else if (diameter > canvas.height * .09) object.material = glass;
       };
     });
@@ -2270,10 +2255,23 @@ export async function createDesk(opts: {
     for (const prop of props.values()) deskBays.register(prop);
     tuneTextures(textures(scene));
     settleMaterials(scene);
-    opts.onProgress(0.75, "compiling shaders");
+    bootWork("shaders",0,"VIDEO  linking desk shaders");
     await nextFrame();
-    await renderer.compileAsync(scene, camera);
-    opts.onProgress(0.83, "uploading textures");
+    const gl = renderer.getContext();
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    const compiling = renderer.compileAsync(scene, camera);
+    let sample = 0;
+    const shaderProgress = () => {
+      const programs = renderer.info.programs ?? [];
+      if (!parallel || !programs.length) return;
+      const linked = programs.filter(p => gl.getProgramParameter(p.program as WebGLProgram, parallel.COMPLETION_STATUS_KHR)).length;
+      bootWork("shaders", linked / programs.length, `VIDEO  shader links  ${linked} / ${programs.length}`);
+      sample = requestAnimationFrame(shaderProgress);
+    };
+    shaderProgress();
+    const linked = compiling.then(() => bootWork("shaders",1,"VIDEO  shader programs linked"))
+      .finally(() => cancelAnimationFrame(sample));
+    bootWork("upload",0,"VRAM   uploading desk textures");
     const firstView = camera.clone();
     firstView.fov = deskFov();
     firstView.updateProjectionMatrix();
@@ -2285,8 +2283,9 @@ export async function createDesk(opts: {
       new Matrix4().multiplyMatrices(firstView.projectionMatrix, firstView.matrixWorldInverse),
     );
     scene.updateMatrixWorld();
-    await uploadTextures(textures(scene, firstFrustum));
-    opts.onProgress(0.97, "lighting room");
+    // GPU linking and the sliced texture uploads are independent opening work.
+    await Promise.all([linked, uploadTextures(textures(scene, firstFrustum))]);
+    bootWork("light",0,"VIDEO  setting exposure");
     await nextFrame();
     renderer.shadowMap.needsUpdate = true;
     if (bakedDusk && time === "dusk") {
@@ -2294,7 +2293,7 @@ export async function createDesk(opts: {
       stale.dusk = false;
     } else captureRoom(time, 1);
     while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!);
-    opts.onProgress(1, "ready");
+    bootWork("light",1,"VIDEO  dusk reflections online");
   });
 
   return api;

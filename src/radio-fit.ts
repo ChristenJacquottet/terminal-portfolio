@@ -9,7 +9,7 @@ import { forwardKeepsakes } from './forward-keepsakes';
 import { physicalBounds, rackNames } from './forward-desk-layout';
 
 export async function workstation(loader: GLTFLoader, redraw: () => void) {
-  const computer = await loadModel(()=>{});
+  const computer = await loadModel();
   if (!computer) throw new Error('Could not load the Apple II');
   const work = new Scene();
   computer.root.name='computer';
@@ -41,7 +41,7 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
     floorY:min.y,wallZ:min.z-.03,window:{x0:0,x1:0,y0:0,y1:0}};
   const props=new Map<string,Object3D>();
   const fittings=await addProps(work,loader,bounds,room,new SpotLight(),props,
-    async()=>{},redraw,featuredDisks(),()=>{});
+    async()=>{},redraw,featuredDisks());
   if (!fittings || !props.has('rack')) throw new Error('Could not load the workstation');
   let frame:Group|undefined, skull:Group|undefined;
   await fittings(models=>{frame=models.frame;skull=models.longhorn;});

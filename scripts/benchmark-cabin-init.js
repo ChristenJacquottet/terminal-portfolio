@@ -16,6 +16,16 @@ window.__THREE_DEVTOOLS__.addEventListener(
   },
 );
 
+// Sample the same visible, enabled controls a visitor can actually use.
+const openingControls = new MutationObserver(() => {
+  const menu = document.querySelector('select[aria-label="Explore cabin"]');
+  const hint = document.querySelector('#desk-hint');
+  if (!menu || menu.disabled || !hint || hint.hidden) return;
+  window.deskInteractiveAt = performance.now();
+  openingControls.disconnect();
+});
+openingControls.observe(document, {attributes:true, childList:true, subtree:true});
+
 // Count immutable WebGL2 texture storage including mip tails, cube faces, and depth attachments.
 // Excludes driver overhead, geometry and textures allocated with texImage2D.
 const storage = new Map();

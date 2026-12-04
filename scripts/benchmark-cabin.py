@@ -58,7 +58,10 @@ def run(browser, args, touch):
     page.wait_for_function("!!window.probe?.scene?.getObjectByName('worldmap') && !!probe.scene.getObjectByName('frame')")
     timing = page.evaluate(r"""()=>{const entries=performance.getEntriesByType('resource');
         const first=entries.find(r=>/\/desk-[^/]*\.js(?:$|\?)/.test(r.name));
-        return {exitMs: first ? performance.now()-first.startTime : null, navigationMs:performance.now()}}""")
+        const opening=entries.filter(r=>/\/(desk-[^/]*\.js|apple-ii\.glb|bench\.glb|basis_transcoder\.(js|wasm))$/.test(r.name));
+        const start=Math.min(...opening.map(r=>r.startTime));
+        return {exitMs: first ? performance.now()-first.startTime : null,
+                interactiveMs:window.deskInteractiveAt-start, navigationMs:performance.now()}}""")
     report = {"device":device, "viewport":[width,height], **timing, "stations":{}, "errors":errors}
     if args.cold_only:
         print(device, timing, flush=True)

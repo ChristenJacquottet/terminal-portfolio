@@ -1,3 +1,4 @@
+import { primeOpeningFiles, bootSnapshot, resetBoot, watchBoot } from "./cabin-boot";
 import { compactTouch } from "./device";
 import "./style.css";
 import { audio, mountSoundToggle } from "./audio";
@@ -16,36 +17,59 @@ const stamp = (d: Date) =>
 
 // ── the desk (three.js), loaded only when someone types `exit` ───────────────
 let desk: Promise<Desk> | null = null;
-const loadDesk = () => import("./desk");
-
-/** A terminal progress bar: `desk  [████████░░░░░░░░]  52%  mounting`. */
-const bar = (f: number, label: string): Line => {
-  const n = 24;
-  const full = Math.round(Math.min(1, Math.max(0, f)) * n);
-  return [s("desk  ", "dim"), s(`[${"█".repeat(full)}${"░".repeat(n - full)}]`, "accent"), s(` ${String(Math.round(f * 100)).padStart(3)}%  `), s(label, "dim")];
+let importingDesk = false;
+const loadDesk = () => {
+  importingDesk = true;
+  return import("./desk");
 };
 
-let fraction = 0;
-let phase = "mounting /dev/desk";
 let deskReady = false;
-let show: ReturnType<Terminal["live"]> | null = null;
+let wake: ReturnType<typeof mountWake> | undefined;
+
+function mountWake() {
+  const box = document.createElement("section");
+  box.className = "cabin-wake";
+  box.setAttribute("aria-label", "Cabin wake-up");
+  box.setAttribute("aria-live", "off");
+  box.innerHTML = `<header><span>APPLE ][ / CABIN BUS</span><output aria-hidden="true">0%</output></header>
+    <progress aria-label="Opening desk" max="100" value="0"></progress>
+    <pre>BOOT   mounting radio desk</pre>`;
+  const gauge = box.querySelector("progress")!;
+  const pct = box.querySelector("output")!;
+  const log = box.querySelector("pre")!;
+  let frame = 0;
+  function render() {
+    frame = 0;
+    const {percent, lines} = bootSnapshot();
+    gauge.value = percent;
+    pct.textContent = percent + "%";
+    if (lines.length) log.textContent = lines.join("\n");
+  }
+  queueMicrotask(() => {
+    $("output").append(box); // after the terminal prints logout
+    box.scrollIntoView({block:"nearest"});
+  });
+  watchBoot(() => { if (!frame) frame = requestAnimationFrame(render); });
+  render();
+  return (ok:boolean) => {
+    cancelAnimationFrame(frame);
+    watchBoot();
+    render();
+    if (ok) { gauge.value = 100; pct.textContent = "100%"; }
+    log.textContent = ok ? "READY  handing off to desk" : "HALT   cabin bus interrupted";
+    wake = undefined;
+  };
+}
 
 function stepBack() {
-  // Let the terminal print "logout" first. Warm returns go straight to the desk.
-  requestAnimationFrame(() => {
-    if (deskReady || !desk || show) return;
-    show = term.live(bar(fraction, phase));
-  });
+  if (!deskReady && wake) return;
+  if (!deskReady) wake = mountWake();
+  if (!importingDesk) primeOpeningFiles();
   desk ??= loadDesk().then(({ createDesk }) =>
     createDesk({
       host: $("desk"),
       screenEl: $("screen"),
       glow: currentScheme().fg,
-      onProgress: (f, label) => {
-        fraction = Math.max(fraction, f);
-        phase = label;
-        show?.(bar(fraction, phase));
-      },
       onSitDown: () => {
         term.print([[s(`Last login: ${stamp(new Date())} on ttys000`, "dim")]]);
         if (!window.matchMedia("(pointer: coarse)").matches) term.focus();
@@ -71,19 +95,15 @@ function stepBack() {
   desk
     .then(async (d) => {
       await d.ready;
-      fraction = 1;
       deskReady = true;
-      show?.(bar(1, "ready"), true);
-      show = null;
+      wake?.(true);
       return d.stepBack();
     })
     .catch(() => {
-      show?.(bar(fraction, "interrupted"), true);
+      wake?.(false);
       desk = null;
       deskReady = false;
-      fraction = 0;
-      phase = "mounting /dev/desk";
-      show = null;
+      resetBoot();
       term.print([[s("exit: couldn't load the desk on this device. you're still logged in.", "err")]]);
     });
 }
@@ -116,9 +136,7 @@ function scheduleDeskPrefetch() {
       void loadDesk()
         .then(({ prefetchDesk }) => {
           if (desk) return;
-          return prefetchDesk((f) => {
-            if (!desk) fraction = Math.max(fraction, f * 0.45);
-          });
+          return prefetchDesk();
         })
         .catch(() => {});
     },

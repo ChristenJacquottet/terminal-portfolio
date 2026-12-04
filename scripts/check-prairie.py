@@ -70,6 +70,61 @@ def check(browser, url, touch):
         page.evaluate("x=>survey([x,1.4,-.63],[2.24,1.51,-.71])", x)
         page.wait_for_timeout(40)
         assert page.evaluate("submissions('galley-kit').length"), x
+    # A continuously visible fitting must keep its actual draw mesh and maps,
+    # including while the eye crosses the 2.5 m streaming threshold.
+    page.evaluate("""()=> {
+      window.thermosDraw = () => {
+        const ids = [], undo = [];
+        probe.scene.traverseVisible(root => {
+          if (!['lod-thermos','Salvaged thermos'].includes(root.name)) return;
+          root.traverseVisible(o => {
+            if (!o.isMesh) return;
+            const before = o.onBeforeRender;
+            o.onBeforeRender = function(...args) {
+              ids.push([root.name,o.uuid,o.material.map?.uuid]);
+              before.apply(this,args);
+            };
+            undo.push(()=>o.onBeforeRender=before);
+          });
+        });
+        probe.renderer.render(probe.scene,probe.camera);
+        undo.forEach(fn=>fn());
+        return ids;
+      };
+      window.thermosPixels = () => {
+        const r=probe.renderer, gl=r.getContext(), obj=probe.scene.getObjectByName('Salvaged thermos');
+        const size=Math.min(144,gl.drawingBufferWidth,gl.drawingBufferHeight);
+        const read=()=>{
+          r.render(probe.scene,probe.camera);
+          const pixels=new Uint8Array(size*size*4);
+          gl.readPixels((gl.drawingBufferWidth-size)>>1,(gl.drawingBufferHeight-size)>>1,size,size,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          return pixels;
+        };
+        const withProp=read();
+        obj.visible=false;
+        let without;
+        try { without=read(); } finally { obj.visible=true; }
+        let changed=0;
+        for(let i=0;i<withProp.length;i+=4)
+          if(Math.abs(withProp[i]-without[i])+Math.abs(withProp[i+1]-without[i+1])+Math.abs(withProp[i+2]-without[i+2])>12) changed++;
+        return changed;
+      };
+      survey([.85,1.43,-.07],[1.372,.920,.650]);
+    }""")
+    page.wait_for_function("thermosDraw().some(row=>row[0]==='Salvaged thermos')")
+    initial = page.evaluate("thermosDraw()")
+    visible_pixels=[]
+    for x in [.6,.3,0,-.3,-.6,-.9,-1.2,-1.5,-1.7,-2.0]:
+        page.evaluate("x=>survey([x,1.54,-.36 + x*.20],[1.372,.920,.650])", x)
+        page.wait_for_timeout(70)
+        assert page.evaluate("thermosDraw()")==initial, ("thermos changed", x)
+        visible_pixels.append(page.evaluate("thermosPixels()"))
+    assert min(visible_pixels)>10, visible_pixels
+    results["recedingThermos"] = {"poses":11,"sameSubmittedMeshes":len(initial),"minVisiblePixels":min(visible_pixels),"endDistanceM":round(math.dist([-2,1.54,-.76],[1.372,.920,.650]),2)}
+    page.evaluate("""()=>{window.released=false;
+      probe.scene.getObjectByName('Salvaged thermos').traverse(o=>o.material?.map?.addEventListener('dispose',()=>window.released=true));
+      survey([-2,1.43,-.19],[-3,1.43,-.3]);}""")
+    page.wait_for_function("!thermosDraw().length && window.released")
     page.evaluate("endSurvey()")
     menu.select_option("service")
     page.wait_for_function("""!document.querySelector('select[aria-label="Explore cabin"]').disabled""")

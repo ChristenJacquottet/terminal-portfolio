@@ -69,7 +69,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     const bounds: Envelope = [x-radius,y-radius,z-radius,x+radius,y+radius,z+radius];
     const preview=playable ? parent.parent?.getObjectByName("lod-"+key) : undefined;
     return {key,six,shop,bounds,preview,center:new Vector3(x,y,z),z,radius,proxies,
-      models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
+      held: undefined as Group | undefined, heldQuality: 0, models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
   });
   const origin=new Vector3();
   const benchLight = playable ? parent.parent?.getObjectByName('Bench task lamp') as SpotLight : undefined;
@@ -102,11 +102,19 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
       const cachedTier=model ?? (rich ? slot.models.get('realism/half') ?? slot.models.get('realism') : undefined)
         ?? slot.models.get('salvage/half') ?? slot.models.get('salvage');
       const pantry = slot.key==='galley-kit';
-      const active=playable && slot.preview && !near && !pantry ? undefined : cachedTier;
+      let active=playable && slot.preview && !near && !pantry ? undefined : cachedTier;
       const blocked=interior && (behindPanel(slot.bounds,eyeLocal,playable) || hiddenUnderTable(eyeLocal,slot.key));
       sphere.center.copy(slot.center).applyMatrix4(parent.matrixWorld);
       sphere.radius=slot.radius;
       const wanted=enabled && !blocked && frustum.intersectsSphere(sphere) && inSight(slot.key,interior,playable);
+      if (playable) {
+        const quality = active ? (active === slot.models.get('realism') || active === slot.models.get('salvage') ? 2 : 1) : 0;
+        if (wanted && slot.held && quality <= slot.heldQuality) active = slot.held;
+        else {
+          slot.held = wanted ? active : undefined;
+          slot.heldQuality = wanted ? quality : 0;
+        }
+      }
       for(const cached of slot.models.values()){
         cached.visible=wanted && cached===active;
         if(slot.key==='ration')cached.position.z=rackOffset;
@@ -123,6 +131,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
         sourceMaps.get(cached)?.forEach(map => map.dispose());
       }
       if (!wanted || !stream || (playable && slot.preview && !near && !pantry)) { slot.failed.clear(); continue; }
+      if (playable && reduced && slot.heldQuality === 2) continue;
       if (slot.pending.has(tier) || model || slot.failed.has(tier))continue;
       slot.pending.add(tier);
       const file=rich && slot.key==='holster'?'cot-holster':slot.key;
@@ -170,9 +179,13 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
   }
   register(parent);
   function park() {
-    for (const slot of slots) for (const model of slot.models.values()) {
-      model.visible = false;
-      if (resident.delete(model)) sourceMaps.get(model)?.forEach(map => map.dispose());
+    for (const slot of slots) {
+      slot.held = undefined;
+      slot.heldQuality = 0;
+      for (const model of slot.models.values()) {
+        model.visible = false;
+        if (resident.delete(model)) sourceMaps.get(model)?.forEach(map => map.dispose());
+      }
     }
   }
   return Object.assign(update,{register, park});

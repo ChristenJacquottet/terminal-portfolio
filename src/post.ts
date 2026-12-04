@@ -1,3 +1,4 @@
+import { readBootResponse } from "./cabin-boot";
 // The desk's finishing pass: the scene drawn once into an HDR target, then ambient occlusion (things
 // sit in their contact), a soft bloom on what glows, and the tone map and grade, in one composite.
 // Desktop only (phones keep the plain path), and like everything else it runs only when a frame is
@@ -355,7 +356,8 @@ export function loadPrairieReflections(directory: string) {
 async function loadFilteredReflections(url: string, expectedHeight: number, priority: "auto" | "low" = "auto", studio = false) {
   const response = await fetch(url, { priority } as RequestInit);
   if (!response.ok || !response.body) throw new Error("Missing reflection map");
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const stream = /desk-(dusk|studio)\.bin$/.test(url) ? readBootResponse(response,"reflection",url).body! : response.body;
+  const data = await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const header = new DataView(data);
   const width = header.getUint32(0, true), height = header.getUint32(4, true);
   let pixels: Uint16Array;

@@ -1,3 +1,4 @@
+import { bootBytes, bootWork } from "./cabin-boot";
 import { texasPrairie } from "./texas-prairie";
 import { loadSkyMap } from "./cabin-compression";
 import { horizonUrl } from "./north-texas-sky";
@@ -13,7 +14,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { cabinSwatches, applySurfaces } from "./expedition-surfaces";
 import { buildCabin, cabinLoader } from "./cabin";
 
-export type RoomAssets = { radioCard: Texture; liner:Group; previews:Group; prairie:ReturnType<typeof texasPrairie>; horizon: Texture | null; tiles: Record<string,Texture> };
+export type RoomAssets = { radioCard: Texture; liner:Group; prairie:ReturnType<typeof texasPrairie>; horizon: Texture | null; tiles: Record<string,Texture> };
 
 /** What the props need to know about the room. Desk top is y = 0; the wall faces +z. */
 export type Room = {
@@ -54,18 +55,18 @@ export const ROOM_TEXTURES = [
   surface("cabin-surfaces"),
 ] as const;
 
-export async function loadRoom(gpuReady:Promise<void>): Promise<RoomAssets> {
+export async function loadRoom(gpuReady:Promise<void>, surfaceImages: Promise<unknown>): Promise<RoomAssets> {
   Cache.enabled = true;
   const images = new ImageLoader();
-  const [liner, previews, horizon, surfaceAtlas, radioCard, prairie] = await Promise.all([
-    cabinLoader.loadAsync('/models/playable/liner.glb').then(g=>g.scene),
-    cabinLoader.loadAsync('/models/playable/sightlines.glb').then(g=>g.scene),
+  const [liner, horizon, surfaceAtlas, radioCard, prairie] = await Promise.all([
+    cabinLoader.loadAsync('/models/playable/liner.glb', e=>bootBytes('liner','/models/playable/liner.glb',e.loaded,e.total))
+      .then(g=>{ bootWork('liner',1,'MOUNT  cabin shell ready'); return g.scene; }),
     gpuReady.then(()=>loadSkyMap(horizonUrl)).catch(() => null),
-    new TextureLoader().loadAsync(surface("cabin-surfaces")).catch(() => null),
+    surfaceImages.then(() => new TextureLoader().loadAsync(surface("cabin-surfaces"))).catch(() => null),
     new TextureLoader().loadAsync(radioCardUrl),
     // Build the shared landscape while the liner, sky and desk are in flight.
     Promise.resolve().then(texasPrairie),
-    ...ROOM_TEXTURES.slice(0, -1).map(url => images.loadAsync(url).catch(() => null)),
+    surfaceImages.then(() => Promise.all(ROOM_TEXTURES.slice(0, -1).map(url => images.loadAsync(url).catch(() => null)))),
   ] as const);
   if (horizon) horizon.colorSpace = SRGBColorSpace;
   if (surfaceAtlas) {
@@ -75,7 +76,7 @@ export async function loadRoom(gpuReady:Promise<void>): Promise<RoomAssets> {
   const tiles = surfaceAtlas?.image ? cabinSwatches(surfaceAtlas.image,4) : {};
   surfaceAtlas?.dispose();
   applySurfaces(liner,tiles);
-  return { liner, previews, prairie, horizon, tiles, radioCard };
+  return { liner, prairie, horizon, tiles, radioCard };
 }
 
 const boxGeo = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
@@ -146,9 +147,6 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
   const wallZ = deskBox.min.z - 0.03;
 
   const cabin = buildCabin(scene, floorY, wallZ, assets.horizon, assets.liner, assets.radioCard, assets.prairie);
-  assets.previews.name = 'Sightline previews';
-  assets.previews.traverse(o => { o.userData.deck = true; o.raycast = () => {}; });
-  cabin.deck.add(assets.previews);
   const { x: cx, y: cy, radius } = cabin;
   const win = { x0: cx - radius, x1: cx + radius, y0: cy - radius, y1: cy + radius };
 
