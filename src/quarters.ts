@@ -53,7 +53,7 @@ export function playableQuarters(
   deck.add(overlay);
 
   let galley: Group | undefined,
-    galleyReady = false;
+    galleyReady = !!deck.getObjectByName("lod-galley-kit");
   function fitRack() {
     galley?.traverse((o) => {
       if (!(o instanceof Mesh)) return;

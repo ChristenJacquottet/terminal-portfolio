@@ -731,7 +731,7 @@ export async function createDesk(opts: {
     return gltf;
   };
   Cache.enabled = true;
-  const roomAssets = imageFlights.size ? Promise.all([...imageFlights.values()]).then(loadRoom) : loadRoom();
+  const roomAssets = Promise.all(imageFlights.values()).then(() => loadRoom(gpuReady));
   // Leave room in the progress bar for scene assembly and GPU preparation.
   const loaded = await modelJob;
   const { root, screen, tube } = loaded ?? standIn();
@@ -913,7 +913,7 @@ export async function createDesk(opts: {
   host.append(walk.pad);
   let station: CabinStation | null = null;
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
-  const camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
+  const camera = new PerspectiveCamera(FOV, 1, 0.05, 14000);
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
   // Props flank the computer and the wall has things on it, so the wide shot frames the desk, not just the machine.
@@ -1112,6 +1112,7 @@ export async function createDesk(opts: {
   }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
   const stats = { frames: 0, shadowFrames: 0, capped: 0 };
+  let weatherTimer=0;
   const frame = (now: number) => {
     // At most ~60 frames a second. ProMotion and other 120/144 Hz displays call rAF twice as often,
     // and every additional frame redraws the whole cabin.
@@ -1149,9 +1150,11 @@ export async function createDesk(opts: {
       }
     }
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
-    if (outside?.active) outside.draw();
-    else if (!host.hidden) {
+    let weatherVisible=!!outside?.active;
+    const outsideMoving = outside?.active && outside.draw(now);
+    if (!outside?.active && !host.hidden) {
       const t0 = performance.now();
+      weatherVisible=room.seesWeather(camera);
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
@@ -1173,8 +1176,17 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    if (tweening || moving || striding || motions.size) requestAnimationFrame(frame);
-    else running = false;
+    if (tweening || moving || striding || outsideMoving || motions.size) requestAnimationFrame(frame);
+    else {
+      running = false;
+      // Snow moves independently of the input-driven camera. Never wake the
+      // terminal, a hidden tab, or a reduced-motion view for a weather frame.
+      if (!document.hidden && !host.hidden && !seated && !reduced() && !weatherTimer && weatherVisible)
+        weatherTimer = window.setTimeout(() => {
+          weatherTimer = 0;
+          if (!document.hidden && !host.hidden && !seated && !reduced()) request();
+        }, 65);
+    }
   };
 
   /**
@@ -1299,6 +1311,7 @@ export async function createDesk(opts: {
     request();
   }
   relight();
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",request);
   window.addEventListener("resize", () => {
     if (!host.hidden) resize();
   });
@@ -1622,12 +1635,12 @@ export async function createDesk(opts: {
         import("./crawler-exterior"),
         wheel && animate(360, t => { wheel.rotation.z = -.5 * Math.PI * ease(t); }),
       ]);
-      outside ??= crawlerExterior(renderer, assets.horizon, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
+      outside ??= crawlerExterior(renderer, scene.getObjectByName("Trinity snow prairie") as Group, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
       if (!transitioning && !seated && canWalkOnSupply()) {
         touch.leave();
         deskBays.update(camera, false, true);
         quarters.park();
-        outside.open(time === "night");
+        outside.open(time === "night", !!wheel);
       }
     } catch {
       hint?.prepend(document.createTextNode("Exterior unavailable. Select it again to retry. "));

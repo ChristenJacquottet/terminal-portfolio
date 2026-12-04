@@ -28,7 +28,7 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
   let atlas:T.Texture|undefined;
   function loadTile(kind:'hide'|'paper',compact:boolean) {
     const key=(compact?'half/':'')+kind;
-    if(jobs.has(key)||tiles.has(kind))return;
+    if(jobs.has(key)||tiles.has(key))return;
     jobs.add(key);
     Promise.all(tileNames.map(s=>loadFieldMap(loader, directory+key+'-'+s+'.webp'))).then(maps=>{
       for(const [i,tile] of maps.entries()){
@@ -157,15 +157,17 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
     const preparing: typeof targets = [];
     for(const t of targets){
       const kind=t.finish;
+      let chosen:T.Texture[]|undefined;
       if(kind==='hide'||kind==='paper'){
         const name=t.mesh.name.startsWith('cab__')?'cab-hide':kind==='hide'?'mess-hide':'pantry-cartons';
         const x=name==='cab-hide'?-2.88:kind==='hide'?1.94:.522;
         const z=name==='cab-hide'?(eye.z<0?-1.43:1.43):1.02;
-        const close=interior && Math.hypot(eye.x-x,eye.z-z)<1.55;
-        if((!interior||Math.abs(eye.x-x)<2.55)&&inSight(name,interior))loadTile(kind,mobile||!close);
-        const key = tiles.has(kind) ? kind : 'half/'+kind;
+        const close=interior && Math.hypot(eye.x-x,eye.z-z)<2.5;
+        if(inSight(name,interior,playable))loadTile(kind,mobile||!close);
+        const preferred=mobile||!close?'half/'+kind:kind;
+        const key=tiles.has(preferred)?preferred:tiles.has(kind)?kind:'half/'+kind;
         if (playable && inSight(name,interior,true)) visible.add(key);
-        const maps=tiles.get(key);
+        const maps=chosen=tiles.get(key);
         if(!maps||(kind==='hide'&&!atlas))continue;
         if(t.applied && t.applied.map!==maps[0]){
           [t.applied.map,t.applied.normalMap,t.applied.roughnessMap]=maps;
@@ -175,7 +177,7 @@ export function realismSurfaces(roots:T.Group[], overlay:T.Group, redraw:()=>voi
         const base=t.mesh.material as T.MeshStandardMaterial,mat=base.clone();
         t.original=base;t.applied=mat;mat.bumpMap=null;
         if(kind==='hide'||kind==='paper'){
-          const maps=tiles.get(kind)??tiles.get('half/'+kind)!;
+          const maps=chosen!;
           mat.map=maps[0];mat.normalMap=maps[1];mat.roughnessMap=maps[2];
           mat.normalScale.set(.72,t.mesh.geometry.hasAttribute('tangent')?.72:-.72);
           mat.metalness=0;mat.roughness=kind==='hide'?.64:1;

@@ -6,6 +6,8 @@ import sharp from "sharp";
 import { FloatType } from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
+await import("./build-texas-sky.mjs");
+
 const cache = "art/sources/polar-exterior";
 const target = "public/textures";
 const host = "https://dl.polyhaven.org/file/ph-assets";

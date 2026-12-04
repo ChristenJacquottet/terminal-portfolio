@@ -18,23 +18,6 @@ const fittings = [
   ['crate',2.577,.147,1.075,.35], ['trowel',.193,1.199,.804,.15],
 ] as const;
 
-// The full-height forward wall of the wet vestibule is solid across the port
-// side. Cull a fitting only if its entire silhouette lies behind that wall.
-function behindVestibuleWall(eye:Vector3, center:Vector3, radius:number) {
-  const wall=2.38;
-  if ((eye.x>wall)===(center.x>wall) || eye.y<0 || eye.y>2.04)return false;
-  for (const edge of [-radius,radius]) {
-    // All wet-room fittings are on the aft face, even when their bounding
-    // sphere extends through the wall. The other fittings are forward of it.
-    const x=center.x>wall?Math.max(wall+.001,center.x+edge):Math.min(wall-.001,center.x+edge);
-    const t=(wall-eye.x)/(x-eye.x);
-    const z=eye.z+t*(center.z-eye.z);
-    // The panel meets the port hull. Its inboard jamb is at z=+.12.
-    if(z-t*radius<.125)return false;
-  }
-  return true;
-}
-
 // Measured cargo extents below the two opaque tabletops. A convex rectangle
 // hides the entire box only when every corner projects onto its top.
 const underTable: Record<string,number[]> = {
@@ -75,7 +58,7 @@ const replaced:Record<string,string>={'utility-gloves':'core-proxy-gloves','util
 export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void,
   forward:()=>Group|undefined, onGalleyReady:()=>void, playable=false, warm?: (group:Group)=>Promise<void>) {
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
-  const eyeLocal = new Vector3(), projected = new Vector3();
+  const eyeLocal = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
   const slots = [...fittings,...sixMonthFittings,...shopFittings]
     .filter(([key]) => !(playable && key === 'recorder'))
@@ -84,7 +67,8 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     const proxies:Mesh[] = [];
     const shop=shopFittings.some(([name])=>name===key);
     const bounds: Envelope = [x-radius,y-radius,z-radius,x+radius,y+radius,z+radius];
-    return {key,six,shop,bounds,center:new Vector3(x,y,z),z,radius,proxies,
+    const preview=playable ? parent.parent?.getObjectByName("lod-"+key) : undefined;
+    return {key,six,shop,bounds,preview,center:new Vector3(x,y,z),z,radius,proxies,
       models:new Map<string,Group>(),pending:new Set<string>(),failed:new Set<string>()};
   });
   const origin=new Vector3();
@@ -100,55 +84,45 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
     parent.updateWorldMatrix(true,false);
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     parent.worldToLocal(eyeLocal.copy(camera.position));
-    const rackOffset=realism && galley.models.size?pantryShift:0;
+    const rackOffset=realism && (galley.preview || galley.models.size)?pantryShift:0;
     for (const slot of slots) {
-      if(slot.key==='ration')slot.center.z=slot.z+rackOffset;
+      if(slot.key==='ration'){
+        slot.center.z=slot.z+rackOffset;
+        slot.bounds[2]=slot.center.z-slot.radius;slot.bounds[5]=slot.center.z+slot.radius;
+      }
       const enabled=slot.shop?realism:slot.six?winter:scavenged;
       const rich=realism && (slot.shop || sourceFinish.has(slot.key));
       const batch=slot.key.startsWith('stores-');
       const overview=!interior && 'zoom' in camera && Number(camera.zoom)<3;
-      projected.copy(slot.center).applyMatrix4(parent.matrixWorld).project(camera);
-      const peripheral=Math.abs(projected.x)>.85 || Math.abs(projected.y)>1.1;
-      const acrossVestibule=slot.key==='jacket' && eyeLocal.z<.71;
-      const closeDetail = rich && interior && nearFitting(slot.key, eyeLocal, .9);
-      const reduced=folder.endsWith('/half') || overview || interior && (acrossVestibule || !closeDetail && (peripheral || eyeLocal.distanceTo(slot.center)>1.85));
+      const near=nearFitting(slot.key,eyeLocal,2.5) ?? (eyeLocal.distanceTo(slot.center)-slot.radius<=2.5);
+      const reduced=folder.endsWith('/half') || overview || interior && !near;
       const oneSize=slot.key==='signal-kit';
-      const tier=rich ? (reduced&&!oneSize?'realism/half':'realism') : batch?'salvage':folder;
+      const tier=rich ? (reduced&&!oneSize?'realism/half':'realism') : batch?'salvage':reduced?'salvage/half':'salvage';
       const model=slot.models.get(tier);
-      const fallback=rich?(slot.models.get('realism/half')??slot.models.get('realism')??slot.models.get(folder)):undefined;
-      const active=model??fallback;
-      // All parts of this long batch lie aft of the wall and outboard of the
-      // jamb. Its enclosing sphere also covers empty space in the next room.
-      const behindJamb=slot.key==='stores-airlock' && eyeLocal.x<2.38 && eyeLocal.z>.125;
-      const blocked=interior && (playable && behindPanel(slot.bounds,eyeLocal,true) || behindJamb || behindVestibuleWall(eyeLocal,slot.center,slot.radius) || hiddenUnderTable(eyeLocal,slot.key));
-      const distance=eyeLocal.distanceTo(slot.center);
-      for(const cached of slot.models.values()){
-        cached.visible=enabled && !blocked && cached===active;
-        if(slot.key==='ration')cached.position.z=rackOffset;
-      }
-      for(const mesh of slot.proxies){
-        // The folded fittings belong to the forward structure in every earlier trial.
-        mesh.visible=(!blocked || slot.shop) && (!mesh.name.startsWith('repair-') || repairs) && !(enabled && active);
-      }
+      const cachedTier=model ?? (rich ? slot.models.get('realism/half') ?? slot.models.get('realism') : undefined)
+        ?? slot.models.get('salvage/half') ?? slot.models.get('salvage');
+      const pantry = slot.key==='galley-kit';
+      const active=playable && slot.preview && !near && !pantry ? undefined : cachedTier;
+      const blocked=interior && (behindPanel(slot.bounds,eyeLocal,playable) || hiddenUnderTable(eyeLocal,slot.key));
       sphere.center.copy(slot.center).applyMatrix4(parent.matrixWorld);
       sphere.radius=slot.radius;
-      // From the front of the workshop the range is behind its partition.
-      // A glimpse of the far end of the serving rail does not need the full kitchen kit.
-      const distantGalley=slot.key==='galley-kit' && eyeLocal.x<.32 && eyeLocal.z>-.46;
-      const inRange = !interior || (!blocked && !distantGalley && eyeLocal.distanceTo(slot.center)<2.65);
-      const wanted=enabled && inRange && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior,playable));
-      if(playable && active){
-        active.visible=distance<=3.25 && enabled && !blocked && frustum.intersectsSphere(sphere) && (!rich || inSight(slot.key,interior,playable));
-        if (slot.key === 'robotics' && benchLight) benchLight.distance = active.visible ? .56 : .001;
-        if(active.visible)resident.add(active);
-        else if(distance>3.25 && !blocked)for(const mesh of slot.proxies)mesh.visible=true;
+      const wanted=enabled && !blocked && frustum.intersectsSphere(sphere) && inSight(slot.key,interior,playable);
+      for(const cached of slot.models.values()){
+        cached.visible=wanted && cached===active;
+        if(slot.key==='ration')cached.position.z=rackOffset;
       }
+      if(slot.preview)slot.preview.userData.replaced=!!active?.visible || hiddenUnderTable(eyeLocal,slot.key);
+      for(const mesh of slot.proxies){
+        mesh.visible=(!blocked || slot.shop) && (!mesh.name.startsWith('repair-') || repairs) && !(enabled && (active?.visible || slot.preview));
+      }
+      if (playable && active?.visible) resident.add(active);
+      if (slot.key==='robotics' && benchLight) benchLight.distance=active?.visible ? .56 : .001;
       if (playable) for (const cached of slot.models.values()) {
         if (cached.visible || !resident.delete(cached)) continue;
         // Only release maps owned by this glTF. The shared hull atlases stay resident.
         sourceMaps.get(cached)?.forEach(map => map.dispose());
       }
-      if (!wanted || !stream) { slot.failed.clear(); continue; }
+      if (!wanted || !stream || (playable && slot.preview && !near && !pantry)) { slot.failed.clear(); continue; }
       if (slot.pending.has(tier) || model || slot.failed.has(tier))continue;
       slot.pending.add(tier);
       const file=rich && slot.key==='holster'?'cot-holster':slot.key;

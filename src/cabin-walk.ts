@@ -18,7 +18,7 @@ const keys: Record<string, Motion> = {
   ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "turnLeft", ArrowRight: "turnRight",
 };
 
-export function cabinWalk(enabled: () => boolean, request: () => void) {
+export function cabinWalk(enabled: () => boolean, request: () => void, canStand = clearToStand, dialog?: HTMLElement) {
   const held = new Map<string, Motion>();
   let previous = 0;
   const clear = () => { held.clear(); previous = 0; };
@@ -31,7 +31,7 @@ export function cabinWalk(enabled: () => boolean, request: () => void) {
   document.addEventListener("visibilitychange", clear);
   window.addEventListener("keydown", e => {
     if (!enabled() || !keys[e.code] || e.altKey || e.ctrlKey || e.metaKey ||
-        (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable=true], dialog, [role=dialog]"))) return;
+        (e.target instanceof Element && (e.target.closest("input, textarea, select, [contenteditable=true]") || e.target.closest("dialog, [role=dialog]") && !dialog?.contains(e.target)))) return;
     e.preventDefault();
     e.stopPropagation(); // the terminal also handles printable keys
     hold(e.code, keys[e.code]);
@@ -77,8 +77,8 @@ export function cabinWalk(enabled: () => boolean, request: () => void) {
       const dz = (-forward * Math.cos(yaw) - side * Math.sin(yaw)) * stride;
       // Resolve each axis independently to slide along a bulkhead when moving diagonally.
       for (let i = 0; i < steps; i++) {
-        if (clearToStand(head.x + dx, head.z - wall)) head.x += dx;
-        if (clearToStand(head.x, head.z + dz - wall)) head.z += dz;
+        if (canStand(head.x + dx, head.z - wall)) head.x += dx;
+        if (canStand(head.x, head.z + dz - wall)) head.z += dz;
       }
       return true;
     },

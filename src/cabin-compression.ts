@@ -1,3 +1,4 @@
+import { compactTouch } from "./device";
 import { TextureLoader, type WebGLRenderer } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -5,6 +6,7 @@ import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 const packed = new Map([
   ["/models/bench.glb", "/cabin-gpu/bench.glb"],
   ["/models/fittings.glb", "/cabin-gpu/fittings.glb"],
+  ["/models/realism/galley-phone.glb", "/cabin-gpu/lite/galley-phone.glb"],
   ["/models/realism/galley.glb", "/cabin-gpu/galley.glb"],
 ]);
 let basis: KTX2Loader | undefined;
@@ -50,9 +52,10 @@ const limited =
 
 export function packedModel(url: string) {
   const model = packed.get(url);
-  // The existing phone galley is already compact. Its full pack only pays off on broadband.
-  if (!model || (limited && url === "/models/realism/galley.glb")) return url;
-  return limited ? model.replace("/cabin-gpu/", "/cabin-gpu/lite/") : model;
+  if (!model) return url;
+  if (model.includes("/lite/")) return model;
+  if ((limited || compactTouch()) && url.endsWith("/galley.glb")) return "/cabin-gpu/lite/galley-phone.glb";
+  return limited || compactTouch() ? model.replace("/cabin-gpu/", "/cabin-gpu/lite/") : model;
 }
 
 export function usePackedModels(loader: GLTFLoader) {
@@ -86,6 +89,18 @@ export function usePackedModels(loader: GLTFLoader) {
     }
     return load(url, progress);
   };
+}
+
+export async function loadSkyMap(fallback:string) {
+  if (basis) {
+    try {
+      const sky=await basis.loadAsync("/cabin-gpu/prairie-sky.ktx2");
+      sky.repeat.y=2048/1056; sky.offset.y=1-sky.repeat.y;
+      return sky;
+    }
+    catch (error) { console.warn("Sky texture fallback",error); }
+  }
+  return new TextureLoader().loadAsync(fallback);
 }
 
 export async function loadFieldMap(loader: TextureLoader, url: string) {

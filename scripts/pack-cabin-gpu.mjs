@@ -11,15 +11,15 @@ const work = await fs.mkdtemp(path.join(tmpdir(), "crawler-basis-"));
 const out = "public/cabin-gpu";
 await fs.mkdir(out, { recursive: true });
 const memo = new Map();
-async function encode(bytes, srgb, detailed) {
+async function encode(bytes, srgb, detailed, maxSize = 4096) {
   const key = createHash("sha256")
     .update(bytes)
-    .update(String(srgb) + detailed)
+    .update(String(srgb) + detailed + maxSize)
     .digest("hex");
   if (memo.has(key)) return memo.get(key);
   const input = path.join(work, "image.png"),
     output = path.join(work, "image.ktx2");
-  await sharp(bytes).png().toFile(input);
+  await sharp(bytes).resize({width:maxSize,height:maxSize,fit:"inside",withoutEnlargement:true}).png().toFile(input);
   execFileSync(
     process.env.BASISU || "basisu",
     [
@@ -29,8 +29,8 @@ async function encode(bytes, srgb, detailed) {
       "4",
       ...(srgb ? [] : ["-linear", "-mip_linear"]),
       ...(detailed
-        ? ["-uastc", "-uastc_level", "2", "-uastc_rdo_l", "1.5"]
-        : ["-q", "185", "-comp_level", "2"]),
+        ? ["-uastc", "-uastc_level", "2", "-uastc_rdo_l", "2.5"]
+        : ["-q", "135", "-comp_level", "3"]),
       "-file",
       input,
       "-output_file",
@@ -86,7 +86,7 @@ async function pack(name, limited = false) {
     const { width, height } = await sharp(bytes).metadata();
     // Tiny masks cost more to transcode than they save; the meter edits its dial with Canvas2D.
     if (
-      width * height < 512 * 512 ||
+      width * height < (name.endsWith("galley-phone") ? 128 : 512) ** 2 ||
       width % 4 ||
       height % 4 ||
       /retro_multimeter_baseColor/i.test(img.name)
@@ -98,11 +98,12 @@ async function pack(name, limited = false) {
       )
       .filter((k) => k >= 0);
     if (!slots.some((k) => sampled.has(k))) continue;
-    const hero = /Globe$|printed provision/i.test(img.name);
+    const hero = /walkman|apple.?ii|oak[_ -]/i.test(img.name);
     const data = await encode(
       bytes,
       slots.some((k) => color.has(k)),
       hero || slots.some((k) => normal.has(k)),
+      hero ? 1024 : slots.some((k) => normal.has(k)) ? (limited ? 256 : 384) : limited ? 512 : 1024,
     );
     candidates.push({
       i,
@@ -111,17 +112,10 @@ async function pack(name, limited = false) {
       view,
       start,
       data,
-      area: width * height,
-      extra: data.length - view.byteLength,
     });
   }
-  // A constrained connection gets the largest GPU savings per transferred byte.
-  // For the remaining slots the original full-resolution WebP stays embedded.
-  if (limited) candidates.sort((a, b) => a.extra / a.area - b.extra / b.area);
-  let extraBytes = 0;
-  for (const { i, slots, img, view, start, data, extra } of candidates) {
-    if (limited && extraBytes + extra > glb.length * 0.075) continue;
-    extraBytes += extra;
+  // Both tiers stay GPU compressed. Only sampling density changes on a handset.
+  for (const { i, slots, img, view, start, data } of candidates) {
     for (const k of slots) {
       const t = doc.textures[k];
       t.extensions ??= {};
@@ -187,10 +181,11 @@ async function pack(name, limited = false) {
 try {
   await fs.mkdir(path.join(out, "lite"), { recursive: true });
   for (const name of ["bench", "fittings", "realism/galley"]) {
+    if(process.argv.includes("--galley-only") && name!=="realism/galley")continue;
     await pack(name);
-    await pack(name, true);
+    await pack(name === "realism/galley" ? "realism/galley-phone" : name, true);
   }
-  for (const dir of ["", "half/", "realism/", "realism/half/"]) {
+  if (!process.argv.includes("--models-only")) for (const dir of ["", "half/", "realism/", "realism/half/"]) {
     await fs.mkdir(out + "/" + dir, { recursive: true });
     for (const f of await fs.readdir("public/textures/" + dir)) {
       if (

@@ -1,11 +1,12 @@
-import { northTexasSky } from "./north-texas-sky";
+import { cabinWalk } from "./cabin-walk";
+import { snowHeight } from "./texas-prairie";
 import { compactTouch } from "./device";
 import { loadPrairieReflections } from "./post";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
-  Box3, CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping, Float32BufferAttribute, Fog, Group,
-  HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
-  PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, Texture, TextureLoader, Vector3,
+  Box3, Color, DirectionalLight, EquirectangularReflectionMapping, Fog, Group,
+  HemisphereLight, Mesh, Points, MeshStandardMaterial, PerspectiveCamera,
+  RepeatWrapping, Scene, SRGBColorSpace, Texture, TextureLoader, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -14,16 +15,6 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { hull as dimensions } from "./hull-layout";
 const viewpoint = new Vector3(.36, .225, 1).normalize();
-
-function canvasMap(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  paint(canvas.getContext("2d")!);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
 
 function bindPackedSnow(scene: Scene, ground: MeshStandardMaterial) {
   const packed = scene.getObjectByName("Packed_track");
@@ -43,64 +34,6 @@ function bindWindshield(scene: Scene) {
     glass.material.envMapIntensity = scene.environmentIntensity * 2.8;
     glass.material.needsUpdate = true;
   }
-}
-
-function snowfield(scene: Scene, night: boolean) {
-  const field = new PlaneGeometry(72, 72, 32, 32);
-  const pos = field.attributes.position;
-  const rgba: number[] = [];
-  for (let i = 0; i < pos.count; i++) {
-    const distance = Math.hypot(pos.getX(i), pos.getY(i));
-    const t = Math.min(1, Math.max(0, (distance-9)/25));
-    rgba.push(1, 1, 1, 1 - t*t*(3-2*t));
-  }
-  field.setAttribute("color", new Float32BufferAttribute(rgba,4));
-  const ground = new Mesh(field, new MeshStandardMaterial({
-    color: night ? "#94a6bb" : "#d4e0eb", roughness: .94, vertexColors:true, transparent:true, depthWrite:false,
-  }));
-  ground.renderOrder = -2;
-  // Shade the horizontal field and its raised pack in the same position. A flat
-  // shadow decal clips through the top of a berm and leaves a hard white outline.
-  ground.material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
-      varying vec2 vFootprint;`).replace("#include <project_vertex>", `#include <project_vertex>
-      vFootprint = (modelMatrix * vec4(transformed,1.0)).xz / vec2(5.5,2.55);`);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec2 vFootprint;`).replace("#include <opaque_fragment>", `
-      float radius = length(vFootprint);
-      float shade = (.71 + .19*(1.0-smoothstep(.10,.65,radius))) * (1.0-smoothstep(.68,1.05,radius));
-      outgoingLight *= mix(vec3(1.0),vec3(.045,.071,.105),shade);
-      #include <opaque_fragment>`);
-  };
-  ground.rotation.x = -Math.PI/2;
-  scene.add(ground);
-
-  // A shallow, wind-softened tread trail fades out behind the stationary crawler.
-  const trail = canvasMap(768, 64, g => {
-    const data = g.createImageData(768, 64);
-    for (let x = 0; x < 768; x++) {
-      const fade = (1 - x / 768) ** 1.35;
-      const wander = 1.8 * Math.sin(x * .038) + 1.2 * Math.sin(x * .089);
-      for (let y = 0; y < 64; y++) {
-        const edge = Math.max(0, 1 - ((y - 32 - wander) / 29) ** 4);
-        const distance = (x + 1.15 * Math.cos(y * .12) + .8 * Math.sin(x * .06)) / 11.6;
-        const bars = Math.max(0, Math.cos(2 * Math.PI * distance)) ** 2;
-        const worn = .6 + .23 * Math.sin(x * .16 + y * .06) + .16 * Math.sin(x * .07 - y * .13);
-        const i = 4 * (y * 768 + x);
-        data.data[i] = 95; data.data[i+1] = 111; data.data[i+2] = 127;
-        data.data[i+3] = 255 * fade * edge * (.035 + .30 * bars * worn);
-      }
-    }
-    g.putImageData(data, 0, 0);
-  });
-  const trailMat = new MeshBasicMaterial({ map: trail, transparent: true, depthWrite: false });
-  for (const side of [-1,1]) {
-    const rut = new Mesh(new PlaneGeometry(17, .69), trailMat);
-    rut.rotation.x = -Math.PI/2;
-    rut.position.set(10.65,.009,side*1.54);
-    scene.add(rut);
-  }
-  return ground.material;
 }
 
 // The original export splits its paint, raw steel and tyres on one shared surface.
@@ -129,7 +62,7 @@ function release(root: Scene | Group, shared: Texture | null) {
   const environment = root instanceof Scene ? root.environment : null;
   const textures = new Set<Texture>(), materials = new Set<Material>();
   root.traverse(o => {
-    if (!(o instanceof Mesh)) return;
+    if (!(o instanceof Mesh || o instanceof Points)) return;
     o.geometry.dispose();
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
   });
@@ -140,18 +73,19 @@ function release(root: Scene | Group, shared: Texture | null) {
   textures.forEach(t => t.dispose());
 }
 
-export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null, request: () => void, restoreFocus: () => void) {
+export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request: () => void, restoreFocus: () => void) {
+  const interior=prairie.parent!, deckOffset=prairie.position.clone();
   const dialog = document.createElement("dialog");
   dialog.className = "crawler-exterior";
   dialog.setAttribute("aria-label", "Kharkovchanka on the frozen North Texas prairie");
   dialog.innerHTML = `<div class="crawler-orbit" tabindex="0" aria-label="Rotate the exterior using the arrow keys, or drag. Use plus or minus to zoom."></div>
     <p class="crawler-credit"><a href="/period.html" target="_blank" rel="noopener">Expedition cutaway</a> · <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3" target="_blank" rel="noreferrer">Kharkovchanka by Snupp</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
-    <div class="crawler-bar"><span role="status"></span><button type="button" hidden>Retry</button><button type="button">Back inside</button></div>`;
+    <div class="crawler-bar"><span role="status"></span><button type="button" hidden>Retry</button><button type="button">Walk outside</button><button type="button">Back inside</button></div>`;
   document.body.append(dialog);
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
-  const [retry, back] = dialog.querySelectorAll("button");
-  const camera = new PerspectiveCamera(38, 1, .1, 240);
+  const [retry, toggle, back] = dialog.querySelectorAll("button");
+  const camera = new PerspectiveCamera(38, 1, .08, 14000);
   let controls: OrbitControls | undefined, world: Scene | undefined;
   let weatherReady: Promise<void> | undefined;
   let readyToDraw = false;
@@ -159,6 +93,39 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
   let oldAspect = 0;
   let session = 0;
 
+  let walking = false, yaw = 0, pitch = 0;
+  const feet = new Vector3(), orbitEye = new Vector3();
+  const canStand = (x:number,z:number) => Math.hypot(x,z) <= 21 &&
+    (Math.abs(x) >= dimensions.length/2+.32 || Math.abs(z) >= dimensions.innerHalfWidth+.52);
+  const walk = cabinWalk(()=>dialog.open && readyToDraw && walking, request, canStand, dialog);
+  dialog.append(walk.pad);
+  let pointer:number|undefined, lastX=0, lastY=0;
+  function face(){
+    camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+1.66;
+    camera.rotation.set(pitch,yaw,0,'YXZ');
+  }
+  function mode(onFoot:boolean){
+    if(!controls)return;
+    walking=onFoot;controls.enabled=!walking;walk.clear();walk.pad.hidden=!walking;
+    if(walking){orbitEye.copy(camera.position);face();}
+    else{camera.position.copy(orbitEye);controls.update();}
+    toggle.textContent=walking?'Orbit view':'Walk outside';
+    surface.setAttribute('aria-label',walking?'Walk on the prairie. Drag to look around.':'Orbit the crawler. Drag to rotate.');
+    if(readyToDraw)status.textContent=walking?'WASD or arrows to walk ? drag to look':'Drag to orbit ? scroll or pinch to zoom';
+    surface.focus({preventScroll:true});request();
+  }
+  toggle.onclick=()=>mode(!walking);
+  surface.addEventListener('pointerdown',e=>{
+    if(!walking || pointer!==undefined)return;
+    pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;surface.setPointerCapture(e.pointerId);
+  });
+  surface.addEventListener('pointermove',e=>{
+    if(!walking || e.pointerId!==pointer)return;
+    yaw-=(e.clientX-lastX)*.004;
+    pitch=Math.max(-1.25,Math.min(1.25,pitch-(e.clientY-lastY)*.004));
+    lastX=e.clientX;lastY=e.clientY;face();request();
+  });
+  surface.addEventListener('lostpointercapture',()=>{pointer=undefined;});
   function fit() {
     if (!controls) return;
     const aspect = renderer.domElement.clientWidth / Math.max(1,renderer.domElement.clientHeight);
@@ -167,10 +134,11 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
     const distanceScale = (a: number) => 1/Math.min(1,a/1.29);
     const offset = camera.position.clone().sub(controls.target);
     offset.multiplyScalar(oldAspect ? distanceScale(aspect)/distanceScale(oldAspect) : distanceScale(aspect));
-    camera.position.copy(controls.target).add(offset);
+    if (!walking) camera.position.copy(controls.target).add(offset);
+    else if(oldAspect) orbitEye.sub(controls.target).multiplyScalar(distanceScale(aspect)/distanceScale(oldAspect)).add(controls.target);
     camera.aspect = oldAspect = aspect;
     camera.updateProjectionMatrix();
-    controls.update();
+    if(!walking)controls.update();
   }
 
   async function load() {
@@ -219,7 +187,8 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
       await renderer.compileAsync(scene, camera);
       if (!dialog.open || id !== session) return;
       readyToDraw = true;
-      status.textContent = "Drag to orbit · scroll or pinch to zoom";
+      toggle.disabled=false;
+      status.textContent = walking ? "WASD or arrows to walk ? drag to look" : "Drag to orbit ? scroll or pinch to zoom";
       request();
     } catch {
       if (!dialog.open || id !== session) return;
@@ -258,6 +227,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
       map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     }
     if (snow) snow.colorSpace = SRGBColorSpace;
+    prairie.userData.snowPrint(snow);
     ground.map = snow;
     ground.normalMap = normal;
     ground.normalScale.set(.59,.59);
@@ -269,15 +239,19 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
   function close() {
     if (!dialog.open) return;
     session++;
+    walk.clear(); pointer=undefined; walking=false; walk.pad.hidden=true;
     dialog.close();
     controls?.dispose();
     controls = undefined;
     if (world) {
-      release(world, horizon);
+      prairie.userData.snowPrint(null);
+      interior.add(prairie); prairie.position.copy(deckOffset);
+      release(world, null);
       world.environment?.dispose();
     }
     world = undefined;
-    snowMaterial = undefined;
+    snowMaterial?.map?.dispose(); snowMaterial?.normalMap?.dispose();
+    snowMaterial?.dispose(); snowMaterial = undefined;
     weatherReady = undefined;
     readyToDraw = false;
     restoreFocus();
@@ -289,7 +263,7 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
   dialog.addEventListener("keydown", e => {
     e.stopPropagation();
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
-    if (!controls || e.target !== surface) return;
+    if (!controls || walking || e.target !== surface) return;
     const delta = camera.position.clone().sub(controls.target);
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") delta.applyAxisAngle(camera.up, e.key === "ArrowLeft" ? -.15 : .15);
     else if (["+", "=", "-", "ArrowUp", "ArrowDown"].includes(e.key)) {
@@ -301,19 +275,17 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
 
   return {
     get active() { return dialog.open; },
-    open(night: boolean) {
+    open(night: boolean, onFoot=false) {
       if (dialog.open) return;
       world = new Scene();
       const air = new Color(night ? "#434f68" : "#a5b1c0");
       world.background = air;
-      const sky = northTexasSky(horizon);
-      sky.blend(night ? 1 : 0);
-      world.add(sky.mesh);
+      world.add(prairie);prairie.visible=true;prairie.position.set(0,0,0);
       world.fog = new Fog(air, 14, 83);
       world.add(new HemisphereLight(night ? "#adc3e2" : "#e6efff", "#a5b2c3", night ? 1.02 : 1.47));
       const sun = new DirectionalLight(night ? "#c2d5ff" : "#ffe0c4", night ? .95 : 2.15);
       sun.position.set(-5,6,3); world.add(sun);
-      snowMaterial = snowfield(world, night);
+      snowMaterial = new MeshStandardMaterial({color:night?"#8796b1":"#c5d1dc",roughness:.93});
       weatherReady = loadWeather(world, snowMaterial, night);
       dialog.showModal();
       surface.focus({preventScroll:true});
@@ -324,14 +296,20 @@ export function crawlerExterior(renderer: WebGLRenderer, horizon: Texture | null
       controls.target.set(0,2.15,0);
       camera.position.copy(viewpoint).multiplyScalar(12.3).add(controls.target);
       oldAspect = 0; fit();
+      // Step clear of the boarding ladder, looking forward along the port flank.
+      feet.set(3.55,0,4.15);yaw=1.09;pitch=.04;
+      orbitEye.copy(camera.position);toggle.disabled=true;mode(onFoot);
       controls.addEventListener("change", request);
       void load();
       request();
     },
-    draw() {
-      if (!world || !readyToDraw) return;
+    draw(now:number) {
+      if (!world || !readyToDraw) return false;
+      const moving=walk.step(now,feet,0,yaw,delta=>{yaw+=delta;});
+      if(walking)face();
       fit();
       renderer.render(world,camera);
+      return moving;
     },
   };
 }

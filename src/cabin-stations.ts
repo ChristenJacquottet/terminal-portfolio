@@ -75,6 +75,12 @@ export function cabinStations(
     new Box3(new Vector3(...stations[key].min), new Vector3(...stations[key].max)).translate(deck.position),
   );
   const envelopes = keys.map((key) => [...stations[key].min, ...stations[key].max] as Envelope);
+  deck.updateWorldMatrix(true,true);
+  const previews = deck.getObjectByName('Sightline previews')!.children.map(mesh => {
+    const box = new Box3().setFromObject(mesh);
+    box.min.sub(deck.position); box.max.sub(deck.position);
+    return { mesh, bounds: [...box.min.toArray(), ...box.max.toArray()] as Envelope };
+  });
   const eye = new Vector3();
   const frustum = new Frustum(),
     matrix = new Matrix4();
@@ -129,7 +135,7 @@ export function cabinStations(
       };
     },
     visible(camera: PerspectiveCamera, stream: boolean) {
-      if (!stream && !engine) return;
+
       camera.updateMatrixWorld();
       eye.copy(camera.position).sub(deck.position);
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -137,7 +143,6 @@ export function cabinStations(
         const box = volumes[i],
           visible =
             frustum.intersectsBox(box) &&
-            box.distanceToPoint(camera.position) < 3.6 &&
             !behindPanel(envelopes[i], eye, true);
         const group = loaded.get(key);
         if (group) {
@@ -152,6 +157,10 @@ export function cabinStations(
         }
       });
       engine?.update(camera, stream);
+      for (const {mesh, bounds} of previews) {
+        const replaced = mesh.name.startsWith('bay-') ? loaded.has(mesh.name.slice(4) as CabinStation) : mesh.userData.replaced;
+        mesh.visible = !replaced && !behindPanel(bounds, eye, true);
+      }
     },
   };
 }

@@ -1,3 +1,4 @@
+import { loadSkyMap, prepareCabinGPU } from "./cabin-compression";
 import { horizonUrl, northTexasSky } from "./north-texas-sky";
 import { cabinSwatches, applySurfaces } from './expedition-surfaces';
 import * as T from 'three';
@@ -160,7 +161,7 @@ const scene=new T.Scene();
 const bg=new T.Color('#d7dbd2');
 scene.background=bg;
 const ortho=new T.OrthographicCamera(-6,6,4,-4,.05,90);
-const eye=new T.PerspectiveCamera(72,1,.03,80);
+const eye=new T.PerspectiveCamera(72,1,.03,14000);
 let renderer:T.WebGLRenderer;
 try {renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});}
 catch (error) {status.textContent='This 3D view requires WebGL 2. Enable hardware acceleration and reload.';throw error;}
@@ -220,12 +221,12 @@ function updateHorizon(){
   if(texasSky){texasSky.mesh.visible=show;return;}
   if(!show||texasLoading)return;
   texasLoading=true;
-  new T.TextureLoader().load(horizonUrl(true),texture=>{
+  void prepareCabinGPU(renderer).then(()=>loadSkyMap(horizonUrl)).then(texture=>{
     texture.colorSpace=T.SRGBColorSpace;
     texasSky=northTexasSky(texture);
     texasSky.mesh.visible=active.kind==='eye' && state.value!=='expedition';
     scene.add(texasSky.mesh);requestDraw();
-  },undefined,()=>{texasLoading=false;});
+  }).catch(()=>{texasLoading=false;});
 }
 let updateSalvage:ReturnType<typeof salvageFittings>|undefined;
 let shopSurfaces:ReturnType<typeof realismSurfaces>|undefined;

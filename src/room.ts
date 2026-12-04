@@ -1,9 +1,11 @@
+import { texasPrairie } from "./texas-prairie";
+import { loadSkyMap } from "./cabin-compression";
 import { horizonUrl } from "./north-texas-sky";
 import { radioCardUrl } from "./radio-switchgear";
 import { compactTouch } from "./device";
 // Furniture and lighting shared by the terminal and the radio cabin.
 import {
-  Box3, BoxGeometry, Cache, Color, DirectionalLight, Group, ImageLoader, Mesh,
+  Box3, BoxGeometry, Camera, Cache, Color, DirectionalLight, Group, ImageLoader, Mesh,
   MeshStandardMaterial, Object3D, PointLight, RepeatWrapping, SRGBColorSpace,
   TextureLoader, Vector3, type BufferGeometry, type Scene, type Texture,
 } from "three";
@@ -11,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { cabinSwatches, applySurfaces } from "./expedition-surfaces";
 import { buildCabin, cabinLoader } from "./cabin";
 
-export type RoomAssets = { radioCard: Texture; liner:Group; horizon: Texture | null; tiles: Record<string,Texture> };
+export type RoomAssets = { radioCard: Texture; liner:Group; previews:Group; prairie:ReturnType<typeof texasPrairie>; horizon: Texture | null; tiles: Record<string,Texture> };
 
 /** What the props need to know about the room. Desk top is y = 0; the wall faces +z. */
 export type Room = {
@@ -25,6 +27,7 @@ export type Room = {
   desk: { minX: number; maxX: number; backZ: number; frontZ: number };
   /** The portholes (a hotspot). */
   windowFrame: Object3D;
+  seesWeather(camera: Camera):boolean;
   /** Texas dusk or night watch: the sky outside and the light it lets in. */
   setTime(time: Time): void;
   /** Part way between them: 0 is dusk, 1 is night. The exterior and its light dim together. */
@@ -44,7 +47,6 @@ const surface = (name: string) =>
   `/textures/${HALF || name === "oak_nor_gl" || name === "oak_rough" ? "half/" : ""}${name}.webp`;
 
 export const ROOM_TEXTURES = [
-  horizonUrl(HALF),
   surface("oak_diff"),
   surface("oak_nor_gl"),
   surface("oak_rough"),
@@ -52,15 +54,18 @@ export const ROOM_TEXTURES = [
   surface("cabin-surfaces"),
 ] as const;
 
-export async function loadRoom(): Promise<RoomAssets> {
+export async function loadRoom(gpuReady:Promise<void>): Promise<RoomAssets> {
   Cache.enabled = true;
   const images = new ImageLoader();
-  const [liner, horizon, surfaceAtlas, radioCard] = await Promise.all([
+  const [liner, previews, horizon, surfaceAtlas, radioCard, prairie] = await Promise.all([
     cabinLoader.loadAsync('/models/playable/liner.glb').then(g=>g.scene),
-    new TextureLoader().loadAsync(ROOM_TEXTURES[0]).catch(() => null),
+    cabinLoader.loadAsync('/models/playable/sightlines.glb').then(g=>g.scene),
+    gpuReady.then(()=>loadSkyMap(horizonUrl)).catch(() => null),
     new TextureLoader().loadAsync(surface("cabin-surfaces")).catch(() => null),
     new TextureLoader().loadAsync(radioCardUrl),
-    ...ROOM_TEXTURES.slice(1, -1).map(url => images.loadAsync(url).catch(() => null)),
+    // Build the shared landscape while the liner, sky and desk are in flight.
+    Promise.resolve().then(texasPrairie),
+    ...ROOM_TEXTURES.slice(0, -1).map(url => images.loadAsync(url).catch(() => null)),
   ] as const);
   if (horizon) horizon.colorSpace = SRGBColorSpace;
   if (surfaceAtlas) {
@@ -70,7 +75,7 @@ export async function loadRoom(): Promise<RoomAssets> {
   const tiles = surfaceAtlas?.image ? cabinSwatches(surfaceAtlas.image,4) : {};
   surfaceAtlas?.dispose();
   applySurfaces(liner,tiles);
-  return { liner, horizon, tiles, radioCard };
+  return { liner, previews, prairie, horizon, tiles, radioCard };
 }
 
 const boxGeo = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
@@ -140,7 +145,10 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
   const floorY = deskBox.min.y;
   const wallZ = deskBox.min.z - 0.03;
 
-  const cabin = buildCabin(scene, floorY, wallZ, assets.horizon, assets.liner, assets.radioCard);
+  const cabin = buildCabin(scene, floorY, wallZ, assets.horizon, assets.liner, assets.radioCard, assets.prairie);
+  assets.previews.name = 'Sightline previews';
+  assets.previews.traverse(o => { o.userData.deck = true; o.raycast = () => {}; });
+  cabin.deck.add(assets.previews);
   const { x: cx, y: cy, radius } = cabin;
   const win = { x0: cx - radius, x1: cx + radius, y0: cy - radius, y1: cy + radius };
 
@@ -177,7 +185,7 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
 
 
   return {
-    deck:cabin.deck,
+    deck:cabin.deck, seesWeather:cabin.seesWeather,
     windowCenter: new Vector3(cx, cy, wallZ),
     wallZ,
     floorY,

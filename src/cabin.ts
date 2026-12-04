@@ -1,6 +1,6 @@
 // Register the measured expedition deck to the live Apple II, whose desktop is y = 0.
 import {
-  CircleGeometry,
+  Box3, Camera, CircleGeometry, Frustum, Matrix4,
   DoubleSide,
   Group,
   Mesh,
@@ -11,6 +11,8 @@ import {
   type Scene,
   type Texture,
 } from 'three';
+import { behindPanel, type Envelope } from "./period-sightlines";
+import type { texasPrairie } from "./texas-prairie";
 import { northTexasSky } from './north-texas-sky';
 import { radioSwitchgear } from './radio-switchgear';
 import { hull } from './hull-layout';
@@ -48,7 +50,7 @@ function practicals(deck: Group) {
   deck.add(bench, bench.target);
 }
 
-export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture) {
+export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture, prairie:ReturnType<typeof texasPrairie>) {
   const deck = new Group();
   deck.name = 'Solo winter cabin';
   deck.position.copy(deckOrigin(floorY, wallZ));
@@ -60,7 +62,16 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
   frame.name = 'window';
   frame.userData.hotspot = { kind: 'time', label: 'the porthole' };
   const pane = new CircleGeometry(hull.portRadius - 0.007, 48);
-  const glass = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide });
+  const glass = new MeshBasicMaterial({color:0xd9e5ed, transparent:true, opacity:.32, depthWrite:false, side:DoubleSide});
+  glass.onBeforeCompile = shader => {
+    shader.vertexShader='varying vec2 paneUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n paneUV=uv;');
+    shader.fragmentShader='varying vec2 paneUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec2 p=paneUV-.5;
+      float angle=atan(p.y,p.x);
+      float edge=.45+.012*sin(angle*15.)+.008*cos(angle*27.);
+      diffuseColor.a*=smoothstep(edge,.502,length(p))*(.64+.22*cos(angle*53.));
+    `);
+  };
   for (const x of hull.ports)
     for (const sign of [-1, 1]) {
       const disc = new Mesh(pane, glass);
@@ -68,11 +79,28 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
       frame.add(disc);
     }
   deck.add(frame);
-  const sky = northTexasSky(horizon);
+  const sky = northTexasSky(horizon,prairie);
+  sky.mesh.position.copy(deck.position);
+  sky.mesh.position.y -= hull.deck;
   scene.add(sky.mesh);
+  const apertures:Envelope[]=[];
+  const rad=hull.portRadius;
+  for(const x of hull.ports)for(const z of [-hull.innerHalfWidth,hull.innerHalfWidth])
+    apertures.push([x-rad,y-rad,z-.02,x+rad,y+rad,z+.02]);
+  apertures.push([-4.12,1.12,-1.91,-3.60,1.94,1.91]);
+  const boxes=apertures.map(([x,y,z,X,Y,Z])=>new Box3(new Vector3(x,y,z),new Vector3(X,Y,Z)).translate(deck.position));
+  const visibility=new Frustum(),projection=new Matrix4(),localEye=new Vector3();
+  function seesWeather(cam:Camera){
+    cam.updateMatrixWorld();
+    visibility.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    localEye.copy(cam.position).sub(deck.position);
+    sky.mesh.visible=boxes.some((box,i)=>visibility.intersectsBox(box) && !behindPanel(apertures[i],localEye,true));
+    return sky.mesh.visible;
+  }
+
   return {
     deck,
-    frame,
+    frame, seesWeather,
     x: deskDatumX + hull.ports[0],
     y: floorY + y,
     radius: hull.portRadius,
