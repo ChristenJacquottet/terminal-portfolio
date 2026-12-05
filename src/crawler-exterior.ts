@@ -1,10 +1,10 @@
 import { cabinWalk } from "./cabin-walk";
-import { snowHeight } from "./texas-prairie";
+import { snowHeight, type texasPrairie } from "./texas-prairie";
 import { compactTouch } from "./device";
 import { loadPrairieReflections } from "./post";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
-  Box3, Color, DirectionalLight, EquirectangularReflectionMapping, Fog, Group,
+  Box3, DirectionalLight, EquirectangularReflectionMapping, Group,
   HemisphereLight, Mesh, Points, MeshStandardMaterial, PerspectiveCamera,
   RepeatWrapping, Scene, SRGBColorSpace, Texture, TextureLoader, Vector3,
   type Material, type WebGLRenderer,
@@ -23,7 +23,6 @@ function bindPackedSnow(scene: Scene, ground: MeshStandardMaterial) {
   packed.material.map = ground.map;
   packed.material.normalMap = ground.normalMap;
   packed.material.normalScale.copy(ground.normalScale);
-  packed.material.onBeforeCompile = ground.onBeforeCompile;
   packed.material.needsUpdate = true;
 }
 
@@ -38,22 +37,29 @@ function bindWindshield(scene: Scene) {
 
 // The original export splits its paint, raw steel and tyres on one shared surface.
 // A small repeatable deposit of dry snow leaves the blade edges readable on a snow floor.
-function addTrackDust(hull: Group) {
+function addTrackDust(hull: Group, night: boolean) {
   hull.traverse(part => {
     if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial)) return;
     part.material.onBeforeCompile = shader => {
+      shader.uniforms.cabinGlow = {value:night ? 1. : .42};
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>
         varying vec3 vTrackRoom;`).replace("#include <project_vertex>", `#include <project_vertex>
         vTrackRoom = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec3 vTrackRoom;`).replace("#include <map_fragment>", `#include <map_fragment>
+        uniform float cabinGlow; varying vec3 vTrackRoom;`).replace("#include <map_fragment>", `#include <map_fragment>
         float skirt = 1.0 - smoothstep(0.29, 1.19, vTrackRoom.y);
         float ledge = smoothstep(.06, .72, normalize(cross(dFdx(vTrackRoom), dFdy(vTrackRoom))).y);
         float crust = .50 + .25*sin(21.*vTrackRoom.x + 9.*vTrackRoom.z) + .18*cos(33.*vTrackRoom.z);
         float dust = skirt * (.16 + .76 * ledge * crust);
         vec3 powderedSurface = vec3(.52,.57,.60);
         diffuseColor.rgb = mix(diffuseColor.rgb, powderedSurface, dust);`).replace("#include <metalness_fragment>", `#include <metalness_fragment>
-        metalnessFactor *= (1.0 - dust);`);
+        metalnessFactor *= (1.0 - dust);`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        float cx=vTrackRoom.z<0. ? -1.985 : 1.585;
+        float port=length(vTrackRoom.xy-vec2(cx,3.51));
+        float lit=(1.-smoothstep(.165,.21,port))*smoothstep(1.83,1.9,abs(vTrackRoom.z));
+        totalEmissiveRadiance += cabinGlow*lit*(.52+.25*cos(9.*port)+.13*sin(31.*vTrackRoom.y))*vec3(1.,.332,.069);
+        totalEmissiveRadiance *= 1.+cabinGlow;
+      `);
     };
   });
 }
@@ -73,7 +79,8 @@ function release(root: Scene | Group, shared: Texture | null) {
   textures.forEach(t => t.dispose());
 }
 
-export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request: () => void, restoreFocus: () => void) {
+export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeof texasPrairie>, request: () => void, restoreFocus: () => void) {
+  const prairie=field.root;
   const interior=prairie.parent!, deckOffset=prairie.position.clone();
   const dialog = document.createElement("dialog");
   dialog.className = "crawler-exterior";
@@ -169,7 +176,7 @@ export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request
       box.setFromObject(hull, true);
       const center = box.getCenter(new Vector3());
       hull.position.set(-center.x,-box.min.y,-center.z);
-      addTrackDust(hull);
+      addTrackDust(hull, field.air.uniforms.uNight.value > .5);
       scene.add(hull);
       if (aftHatch.status === "fulfilled") {
         scene.add(aftHatch.value.scene);
@@ -184,6 +191,13 @@ export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request
       // versions before their lighting arrives forces a synchronous link on each.
       await weatherReady;
       if (!dialog.open || id !== session) return;
+      for (const part of scene.children) {
+        if (part === prairie) continue;
+        part.traverse(mesh => {
+          if (mesh instanceof Mesh) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+            field.air.patch(m);
+        });
+      }
       await renderer.compileAsync(scene, camera);
       if (!dialog.open || id !== session) return;
       readyToDraw = true;
@@ -245,6 +259,7 @@ export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request
     controls = undefined;
     if (world) {
       prairie.userData.snowPrint(null);
+      field.exteriorLight.value=0;
       interior.add(prairie); prairie.position.copy(deckOffset);
       release(world, null);
       world.environment?.dispose();
@@ -278,14 +293,15 @@ export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request
     open(night: boolean, onFoot=false) {
       if (dialog.open) return;
       world = new Scene();
-      const air = new Color(night ? "#434f68" : "#a5b1c0");
-      world.background = air;
+      world.background = field.air.uniforms.uFogScatter.value;
       world.add(prairie);prairie.visible=true;prairie.position.set(0,0,0);
-      world.fog = new Fog(air, 14, 83);
-      world.add(new HemisphereLight(night ? "#adc3e2" : "#e6efff", "#a5b2c3", night ? 1.02 : 1.47));
-      const sun = new DirectionalLight(night ? "#c2d5ff" : "#ffe0c4", night ? .95 : 2.15);
+      field.exteriorLight.value=1;
+      field.blend(night ? 1 : 0);
+      field.air.update(0);
+      world.add(new HemisphereLight(night ? "#adc3e2" : "#e6efff", "#a5b2c3", night ? .43 : .95));
+      const sun = new DirectionalLight(night ? "#c2d5ff" : "#ffe0c4", night ? .47 : 1.40);
       sun.position.set(-5,6,3); world.add(sun);
-      snowMaterial = new MeshStandardMaterial({color:night?"#8796b1":"#c5d1dc",roughness:.93});
+      snowMaterial = new MeshStandardMaterial({color:night?"#526580":"#afbbca",roughness:.93});
       weatherReady = loadWeather(world, snowMaterial, night);
       dialog.showModal();
       surface.focus({preventScroll:true});
@@ -308,6 +324,7 @@ export function crawlerExterior(renderer: WebGLRenderer, prairie: Group, request
       const moving=walk.step(now,feet,0,yaw,delta=>{yaw+=delta;});
       if(walking)face();
       fit();
+      field.air.update(0,now);
       renderer.render(world,camera);
       return moving;
     },

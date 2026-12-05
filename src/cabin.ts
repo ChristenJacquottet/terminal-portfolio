@@ -95,6 +95,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
     visibility.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     localEye.copy(cam.position).sub(deck.position);
     sky.mesh.visible=boxes.some((box,i)=>visibility.intersectsBox(box) && !behindPanel(apertures[i],localEye,true));
+    if (sky.mesh.visible) sky.tick();
     return sky.mesh.visible;
   }
 

@@ -1,3 +1,6 @@
+import { prairieGlow } from "./prairie-glow";
+import { prairieAtmos } from "./prairie-atmos";
+import { blizzard } from "./prairie-blizzard";
 import {
   BoxGeometry,
   BufferGeometry,
@@ -9,8 +12,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  Points,
-  ShaderMaterial,
   Vector3,
   type Texture,
   type ColorRepresentation,
@@ -53,46 +54,64 @@ export function texasPrairie() {
   const pos: number[] = [],
     rgb: number[] = [],
     indices: number[] = [];
-  // Non-uniform grid preserves track-scale relief at the hatch and covers the
-  // full horizon without tessellating kilometres of almost flat ground.
-  const axis = (i: number) => {
-    const a = Math.abs(i);
-    return (
-      Math.sign(i) *
-      (a <= 35 ? a * 0.32 : 11.2 + Math.expm1((a - 35) * 0.245) * 3.8)
-    );
-  };
-  const side = 135,
+  // Keep the original 32 cm terrain samples across the tracks. Concentric strips
+  // outside that square avoid carrying the dense track grid out to the horizon.
+  const half = 35,
+    side = 2 * half + 1,
     tint = new Color();
+  function vertex(x: number, z: number) {
+    const r = Math.hypot(x, z),
+      h = snowHeight(x, z);
+    pos.push(x, h, z);
+    const slope = (snowHeight(x + 0.15, z + 0.12) - h) / 0.19;
+    const shelter = Math.exp(-((x / 4.9) ** 4 + (z / 2.35) ** 4));
+    const tracks =
+      x > 3 && x < 25
+        ? Math.exp(-((Math.abs(z) - 1.52) ** 2) / 0.1) * (1 - (x - 3) / 22)
+        : 0;
+    const light =
+      0.75 +
+      slope * 0.75 +
+      0.075 * Math.sin(x * 0.37 + z * 0.11) -
+      shelter * 0.65 -
+      tracks * (0.2 + 0.16 * Math.cos(x * 20));
+    tint
+      .copy(shadow)
+      .lerp(snow, Math.min(1, Math.max(0, light)))
+      .lerp(horizon, 1 - Math.exp(-r / 620));
+    rgb.push(tint.r, tint.g, tint.b);
+    return pos.length / 3 - 1;
+  }
   for (let j = 0; j < side; j++)
     for (let i = 0; i < side; i++) {
-      const x = axis(i - 67),
-        z = axis(j - 67),
-        r = Math.hypot(x, z),
-        h = snowHeight(x, z);
-      pos.push(x, h, z);
-      const slope = (snowHeight(x + 0.15, z + 0.12) - h) / 0.19;
-      const shelter = Math.exp(-((x / 4.9) ** 4 + (z / 2.35) ** 4));
-      const tracks =
-        x > 3 && x < 25
-          ? Math.exp(-((Math.abs(z) - 1.52) ** 2) / 0.1) * (1 - (x - 3) / 22)
-          : 0;
-      const light =
-        0.75 +
-        slope * 0.75 +
-        0.075 * Math.sin(x * 0.37 + z * 0.11) -
-        shelter * 0.65 -
-        tracks * (0.2 + 0.16 * Math.cos(x * 20));
-      tint
-        .copy(shadow)
-        .lerp(snow, Math.min(1, Math.max(0, light)))
-        .lerp(horizon, 1 - Math.exp(-r / 620));
-      rgb.push(tint.r, tint.g, tint.b);
-      if (i && j) {
-        const d = j * side + i;
+      const d = vertex((i - half) * 0.32, (j - half) * 0.32);
+      if (i && j)
         indices.push(d - side - 1, d - 1, d, d - side - 1, d, d - side);
-      }
     }
+  const edge: [number, number][] = [];
+  for (let n = 0; n < side - 1; n++) edge.push([n, 0]);
+  for (let n = 0; n < side - 1; n++) edge.push([side - 1, n]);
+  for (let n = side - 1; n > 0; n--) edge.push([n, side - 1]);
+  for (let n = side - 1; n > 0; n--) edge.push([0, n]);
+  let previousRing = edge.map(([i, j]) => j * side + i);
+  for (let ring = 1; ring <= 16; ring++) {
+    const radius = 11.2 + 2.5 * Math.expm1(ring * 0.52);
+    const next = edge.map(([i, j]) =>
+      vertex((radius * (i - half)) / half, (radius * (j - half)) / half),
+    );
+    for (let i = 0; i < next.length; i++) {
+      const j = (i + 1) % next.length;
+      indices.push(
+        previousRing[i],
+        previousRing[j],
+        next[i],
+        previousRing[j],
+        next[j],
+        next[i],
+      );
+    }
+    previousRing = next;
+  }
   const terrain = new BufferGeometry();
   terrain.setAttribute("position", new Float32BufferAttribute(pos, 3));
   terrain.setAttribute("color", new Float32BufferAttribute(rgb, 3));
@@ -126,6 +145,9 @@ export function texasPrairie() {
       }
       float wave=field.x*13.+field.y*26.+sin(field.x*1.9)+sin(field.y*.7);
       diffuseColor.rgb*=1.+.018*cos(wave)*(1.-smoothstep(.4,2.5,fwidth(wave)));
+      // Ambient contact darkens the snow immediately beneath each track belt.
+      vec2 off = max(abs(vec2(field.x,abs(field.y)-1.53))-vec2(3.4,.30),0.);
+      diffuseColor.rgb *= 1.-.65*exp(-dot(off,off)*4.);
     `,
       );
   };
@@ -418,81 +440,32 @@ export function texasPrairie() {
     `,
       );
   };
-  city(478, 224, 412, 2.4, 249, 3, "#dfd4ba");
-  const spireMat = batch("Distant Spire light");
   for (const g of [cube, unitTube, crown, ball]) g.dispose();
 
-  const weather = snowWeather(random);
+  const air = prairieAtmos();
+  for (const material of [groundMat, fieldMat, cityMat]) air.patch(material);
+  const spire = new Vector3(478,224,-depth-412).applyAxisAngle(new Vector3(0,1,0),-bearing);
+  const glow = prairieGlow(air,spire);
+  root.add(glow.mesh);
+  const weather = blizzard(air, random);
   root.add(weather);
   root.traverse((o) => {
     o.userData.backdrop = true;
     o.raycast = () => {};
   });
-  const night = new Color("#596e91"),
-    day = new Color("#ffffff");
+  const night = new Color("#344763"),
+    day = new Color("#a6b4c7");
   root.userData.snowPrint = (map: Texture | null) => {
     snowPrint.value = map;
     hasPrint.value = map ? 1 : 0;
   };
   return {
-    root,
+    root, air, exteriorLight: glow.outside,
     blend(k: number) {
       groundMat.color.copy(day).lerp(night, k);
       fieldMat.color.copy(groundMat.color);
       cityMat.color.copy(groundMat.color);
-      spireMat.color.copy(day).lerp(new Color("#acb3bb"), k);
-      weather.material.uniforms.night.value = k;
+      air.blend(k);
     },
   };
-}
-
-function snowWeather(random: () => number) {
-  const geometry = new BufferGeometry(),
-    seeds = [];
-  for (let i = 0; i < 1350; i++) seeds.push(random(), random(), random());
-  geometry.setAttribute("position", new Float32BufferAttribute(seeds, 3));
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  const material = new ShaderMaterial({
-    uniforms: {
-      time: { value: 0 },
-      night: { value: 0 },
-      height: { value: 720 },
-    },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `uniform float time,height; varying float ground,fade,seed;
-      void main(){
-        seed=position.y; ground=step(.69,seed);
-        float gust=.5+.5*sin(time*.38+position.z*2.3);
-        float wind=time*1.55-1.9*cos(time*.38+position.z*2.3);
-        vec3 p=vec3(mod(position.x*52.+wind*mix(1.,1.55,ground),52.)-26.,
-          mix(mod(position.y*22.-time*.58,8.),.08+.26*position.x,ground),
-          mod(position.z*50.+time*.35,50.)-25.);
-        float clearHull=max(abs(p.x)-4.52,abs(p.z)-2.18);
-        fade=mix(.58,1.,gust)*smoothstep(0.,.42,clearHull)*(1.-smoothstep(19.,25.,max(abs(p.x),abs(p.z))));
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp(height*mix(.015,.46,ground)/max(.4,-mv.z),1.,110.);
-      }`,
-    fragmentShader: `uniform float night; varying float ground,fade,seed;
-      void main(){
-        vec2 p=gl_PointCoord-.5;
-        float snow=1.-smoothstep(.07,.32,length(vec2(p.x*.7+p.y,p.y*.61-p.x*.42)*vec2(1.,2.5)));
-        float drift=exp(-9.*p.x*p.x-105.*p.y*p.y)*(1.-smoothstep(.32,.50,abs(p.x)));
-        float alpha=fade*mix(.46*snow,.11*drift,ground);
-        if(alpha<.008) discard;
-        gl_FragColor=vec4(mix(vec3(.87,.92,.97),vec3(.56,.64,.75),night),alpha);
-        #include <colorspace_fragment>
-      }`,
-  });
-  const snow = new Points(geometry, material);
-  snow.name = "Flurries and blowing snow";
-  snow.frustumCulled = false;
-  snow.onBeforeRender = (r) => {
-    material.uniforms.time.value = reduce.matches
-      ? 0
-      : performance.now() * 0.001;
-    material.uniforms.height.value = r.domElement.height;
-  };
-  return snow;
 }

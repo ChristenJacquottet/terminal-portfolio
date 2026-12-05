@@ -1098,7 +1098,7 @@ export async function createDesk(opts: {
   }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
   const stats = { frames: 0, shadowFrames: 0, capped: 0 };
-  let weatherTimer=0;
+
   const frame = (now: number) => {
     // At most ~60 frames a second. ProMotion and other 120/144 Hz displays call rAF twice as often,
     // and every additional frame redraws the whole cabin.
@@ -1163,17 +1163,10 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size) requestAnimationFrame(frame);
-    else {
-      running = false;
-      // Snow moves independently of the input-driven camera. Never wake the
-      // terminal, a hidden tab, or a reduced-motion view for a weather frame.
-      if (!document.hidden && !host.hidden && !seated && !reduced() && !weatherTimer && weatherVisible)
-        weatherTimer = window.setTimeout(() => {
-          weatherTimer = 0;
-          if (!document.hidden && !host.hidden && !seated && !reduced()) request();
-        }, 65);
-    }
+    const stormMoving = weatherVisible && !document.hidden && !host.hidden && !seated && !reduced();
+    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || stormMoving) {
+      requestAnimationFrame(frame);
+    } else running = false;
   };
 
   /**
@@ -1622,7 +1615,7 @@ export async function createDesk(opts: {
         import("./crawler-exterior"),
         wheel && animate(360, t => { wheel.rotation.z = -.5 * Math.PI * ease(t); }),
       ]);
-      outside ??= crawlerExterior(renderer, scene.getObjectByName("Trinity snow prairie") as Group, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
+      outside ??= crawlerExterior(renderer, assets.prairie, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
       if (!transitioning && !seated && canWalkOnSupply()) {
         touch.leave();
         deskBays.update(camera, false, true);
@@ -1947,7 +1940,7 @@ export async function createDesk(opts: {
       showCaption();
       if (warmLens) { (window.requestIdleCallback ?? window.setTimeout)(warmLens); warmLens = undefined; }
       void quarters.loadPreviews().catch(err => console.warn("Sightline preview unavailable", err));
-      void touch.warm(6000); // the coffee's still warm
+      if (!reduced()) void touch.warm(6000); // the coffee's still warm
       (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
 
     },

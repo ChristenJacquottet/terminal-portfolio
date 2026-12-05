@@ -263,6 +263,7 @@ function requestDraw(){
         }else mesh.visible=!!structures.get('port-bay')?.getObjectByName('Salvaged '+surface)?.visible;
       }
     }
+    if (texasSky?.mesh.visible) texasSky.tick();
     renderer.render(scene,camera);sharing.project();drawMeasures();
   });
 }
