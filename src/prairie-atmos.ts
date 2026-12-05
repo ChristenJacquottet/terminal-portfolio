@@ -58,12 +58,12 @@ export function prairieAtmos() {
     const dt = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
     last = now;
     if (!reduce.matches) {
-      wind += (8 + 8.5 * gustAt(seconds + dt * 0.5)) * dt;
+      wind += (5 + 3 * gustAt(seconds + dt * 0.5)) * dt;
       seconds += dt;
     }
     const gust = reduce.matches ? 0.45 : gustAt(seconds);
     uniforms.uGust.value = gust;
-    uniforms.uFogSigma.value = (3 / 180) * (1 + 0.85 * gust);
+    uniforms.uFogSigma.value = 3 / (900 - 250 * gust);
     uniforms.uFogBase.value = base;
     uniforms.time.value = reduce.matches ? 0 : seconds;
     uniforms.uWindOff.value = reduce.matches ? 3.7 : wind;
@@ -71,7 +71,7 @@ export function prairieAtmos() {
   update(0);
   // Preserve existing paint, contact and cloud shaders as well as their cache identity.
   const patched = new WeakSet<Material>();
-  function patch(mat: Material, mode: "surface" | "sky" = "surface") {
+  function patch(mat: Material, mode: "surface" | "sky" | "skyline" = "surface") {
     if (patched.has(mat)) return;
     patched.add(mat);
     const original = mat.onBeforeCompile,
@@ -91,6 +91,7 @@ export function prairieAtmos() {
           `#include <begin_vertex>\n prairiePoint = ${point};`,
         );
       let shade = `float tr = transmittance(cameraPosition,prairiePoint);
+        ${mode === "skyline" ? "tr=max(tr,mix(.33,.64,smoothstep(2.,120.,prairiePoint.y-uFogBase)));" : ""}
         gl_FragColor.rgb = mix(airlight(normalize(prairiePoint-cameraPosition)),gl_FragColor.rgb,tr);`;
       if (mode === "sky")
         shade = `

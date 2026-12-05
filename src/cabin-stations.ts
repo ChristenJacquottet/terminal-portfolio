@@ -113,6 +113,9 @@ export function cabinStations(
   const loaded = new Map<CabinStation, Group>(),
     pending = new Map<CabinStation, Promise<void>>(),
     retry = new Map<CabinStation, number>();
+  // Solid partition coverage depends on the eye position. A seated head turn
+  // changes the frustum, but the same wall still blocks the same fittings.
+  const occlusionEye = new Map<CabinStation, Vector3>();
   const parts = new Map<CabinStation, { mesh: Mesh; bounds: Envelope }[]>();
   function load(key: CabinStation) {
     const current = pending.get(key);
@@ -164,9 +167,13 @@ export function cabinStations(
         const group = loaded.get(key);
         if (group) {
           group.visible = visible;
-          if (visible) for (const {mesh, bounds} of parts.get(key)!) {
-            if (behindPanel(bounds, eye, true)) mesh.layers.disable(0);
-            else mesh.layers.enable(0);
+          if (visible && !occlusionEye.get(key)?.equals(eye)) {
+            for (const {mesh, bounds} of parts.get(key)!) {
+              if (behindPanel(bounds, eye, true)) mesh.layers.disable(0);
+              else mesh.layers.enable(0);
+            }
+            if (!occlusionEye.has(key)) occlusionEye.set(key, new Vector3());
+            occlusionEye.get(key)!.copy(eye);
           }
         }
         else if (stream && visible && performance.now() >= (retry.get(key) ?? 0) && !pending.has(key)) {

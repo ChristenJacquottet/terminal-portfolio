@@ -443,12 +443,14 @@ export function texasPrairie() {
   for (const g of [cube, unitTube, crown, ball]) g.dispose();
 
   const air = prairieAtmos();
-  for (const material of [groundMat, fieldMat, cityMat]) air.patch(material);
+  air.patch(groundMat);
+  air.patch(fieldMat);
+  air.patch(cityMat, "skyline");
   const spire = new Vector3(478,224,-depth-412).applyAxisAngle(new Vector3(0,1,0),-bearing);
   const glow = prairieGlow(air,spire);
   root.add(glow.mesh);
   const weather = blizzard(air, random);
-  root.add(weather);
+  root.add(weather.group);
   root.traverse((o) => {
     o.userData.backdrop = true;
     o.raycast = () => {};
@@ -460,7 +462,11 @@ export function texasPrairie() {
     hasPrint.value = map ? 1 : 0;
   };
   return {
-    root, air, exteriorLight: glow.outside,
+    root, air, flakes: weather.flakes,
+    setOutside(outside: boolean) {
+      glow.outside.value = outside ? 1 : 0;
+      weather.setOutside(outside);
+    },
     blend(k: number) {
       groundMat.color.copy(day).lerp(night, k);
       fieldMat.color.copy(groundMat.color);

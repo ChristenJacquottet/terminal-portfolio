@@ -45,7 +45,7 @@ function field(count: number, random: () => number) {
 
 const flakeVertex = /* glsl */ `
   uniform vec2 viewport;
-  uniform float uMinPx;
+  uniform float uMinPx, indoors;
   varying vec2 shape;
   varying float coverage, cap;
   varying vec3 tint;
@@ -63,8 +63,8 @@ const flakeVertex = /* glsl */ `
   }
   void main() {
     vec3 origin = modelMatrix[3].xyz, eye = cameraPosition-origin;
-    bool farLayer = gl_InstanceID%10 >= 7;
-    float width = farLayer ? 54. : 18., height = farLayer ? 24. : 9.;
+    bool farLayer = indoors < .5 && gl_InstanceID%10 >= 7;
+    float width = farLayer ? 54. : mix(18.,11.,indoors), height = farLayer ? 24. : mix(9.,6.,indoors);
     float flutter = seed.w*6.283+time*(1.3+seed.x);
     vec2 eddy = vec2(-flow.y,flow.x)*sin(flutter)*(.1+.32*uGust);
     vec2 xz = wrapField(seed.xz,eye.xz,flow*uWindOff + eddy,width);
@@ -75,10 +75,10 @@ const flakeVertex = /* glsl */ `
     float dist = length(p-eye);
     float edge = max(abs(xz.x-eye.x),abs(xz.y-eye.z));
     coverage = farLayer ? smoothstep(10.,16.,dist)*(1.-smoothstep(23.,27.,edge)) :
-                          1.-smoothstep(8.,9.,edge);
+                          1.-smoothstep(width*.43,width*.5,edge);
     coverage *= smoothstep(.04,.35,y)*(1.-smoothstep(height-.6,height,y));
 
-    vec2 heading = flow*(8.+8.5*uGust)+vec2(-flow.y,flow.x)*cos(flutter)*(.3+uGust);
+    vec2 heading = flow*(5.+3.*uGust)+vec2(-flow.y,flow.x)*cos(flutter)*(.3+uGust);
     vec3 velocity = vec3(heading.x,-fall,heading.y);
     if (sheltered(p,p-velocity*.015) || mv.z > -.18 || coverage < .001) {
       gl_Position=vec4(2.,2.,2.,1.);
@@ -87,12 +87,12 @@ const flakeVertex = /* glsl */ `
     vec4 clip = projectionMatrix*mv;
     vec4 trail = projectionMatrix*(mv-modelViewMatrix*vec4(velocity*.015,0.));
     vec2 delta = (clip.xy/clip.w-trail.xy/max(.08,trail.w))*.5*viewport;
-    float len = min(36.,length(delta));
+    float len = min(14.,length(delta));
     vec2 dir = length(delta)>.001 ? normalize(delta) : vec2(0.,1.);
     float jitter=(seed.w-.5)*.1745;
     dir=normalize(dir+vec2(-dir.y,dir.x)*jitter);
     float footprint = (.0016+.0034*seed.y)*viewport.y*projectionMatrix[1][1]/clip.w;
-    float blur = 12.*(1.-smoothstep(.18,1.2,dist));
+    float blur = 5.*(1.-smoothstep(.18,1.2,dist));
     float diameter = max(uMinPx,footprint+blur);
     float radius = diameter*.5;
     cap = len/diameter;
@@ -100,7 +100,7 @@ const flakeVertex = /* glsl */ `
     vec2 offset = dir*(shape.x*radius-len*.5) + vec2(-dir.y,dir.x)*shape.y*radius;
     gl_Position=clip;
     gl_Position.xy+=offset*(2./viewport)*clip.w;
-    coverage*=min(1.,max(.13,footprint)/diameter)*mix(.55,.95,seed.z);
+    coverage*=min(1.,max(.13,footprint)/diameter)*mix(.42,.78,seed.z);
     float head = cone(p,-1.)+cone(p,1.);
     float spill = portGlow(p,vec3(-1.985,3.51,-2.02))+portGlow(p,vec3(1.585,3.51,2.02))
                 + portGlow(p,vec3(-3.82,3.53,.15));
@@ -140,17 +140,17 @@ const driftVertex = /* glsl */ `
   void main(){
     vec3 eye = cameraPosition-modelMatrix[3].xyz;
     vec2 center=wrapField(seed.xz,eye.xz,flow*(uWindOff*.57),42.);
-    float halfLength=mix(1.75,4.25,seed.y);
+    float halfLength=mix(1.15,2.8,seed.y);
     vec2 xz=center+flow*(position.x*halfLength);
     float bank=sin(seed.w*29.+time*.87+position.x*1.3)*.5+.5;
-    float thickness=(.14+.32*seed.w)*(.8+.4*uGust);
+    float thickness=(.085+.18*seed.w)*(.8+.4*uGust);
     float y=ground(xz)+.035+bank*.10 + position.y*thickness;
     local=vec3(xz.x,y,xz.y);
     uvw=position.xy;
     phase=seed.z*89.+time*1.7;
     strength=transmittance(cameraPosition,modelMatrix[3].xyz+local)
             *(1.-smoothstep(16.,20.8,max(abs(center.x-eye.x),abs(center.y-eye.z))))
-            *mix(.19,.40,uGust)*(.55+.45*seed.x);
+            *mix(.13,.25,uGust)*(.55+.45*seed.x);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(local,1.);
   }
 `;
@@ -173,6 +173,7 @@ const driftFragment = /* glsl */ `
 export function blizzard(air: PrairieAtmos, random: () => number) {
   const group = new Group(),
     touch = compactTouch();
+  const indoors = { value: 1 };
   const viewport = { value: new Vector2() };
   function layer(
     name: string,
@@ -181,7 +182,7 @@ export function blizzard(air: PrairieAtmos, random: () => number) {
     fragment: string,
   ) {
     const mat = new ShaderMaterial({
-      uniforms: { ...air.uniforms, viewport, uMinPx: { value: 1.6 } },
+      uniforms: { ...air.uniforms, indoors, viewport, uMinPx: { value: 1.6 } },
       vertexShader: airShader + wind + vertex,
       fragmentShader: fragment,
       transparent: true,
@@ -197,13 +198,19 @@ export function blizzard(air: PrairieAtmos, random: () => number) {
   }
   const flakes = layer(
     "Flurries and blowing snow",
-    touch ? 3000 : 7500,
+    touch ? 600 : 1500,
     flakeVertex,
     flakeFragment,
   );
   flakes.onBeforeRender = (r) => {
     r.getDrawingBufferSize(viewport.value);
   };
-  layer("Ground spindrift", touch ? 160 : 380, driftVertex, driftFragment);
-  return group;
+  const drift = layer("Ground spindrift", touch ? 25 : 60, driftVertex, driftFragment);
+  function setOutside(outside: boolean) {
+    indoors.value = outside ? 0 : 1;
+    flakes.geometry.instanceCount = outside ? (touch ? 600 : 1500) : 500;
+    drift.visible = outside;
+  }
+  setOutside(false);
+  return { group, flakes, setOutside };
 }

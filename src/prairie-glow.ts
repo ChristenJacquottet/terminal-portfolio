@@ -62,7 +62,7 @@ export function prairieGlow(air: PrairieAtmos, spire: Vector3) {
         if(kind<.5) mv.xy+=corner*size;
         gl_Position=projectionMatrix*mv;
         uvHalo=corner; sourceType=kind;
-        power=facing*transmittance(cameraPosition,center);
+        power=facing*max(kind<.5 ? .46 : 0.,transmittance(cameraPosition,center));
       }`,
     fragmentShader: `
       uniform float uNight;
@@ -72,7 +72,7 @@ export function prairieGlow(air: PrairieAtmos, spire: Vector3) {
         float halo=exp(-5.*r2)*(1.-smoothstep(.6,1.,r2));
         float core=sourceType<.5 ? exp(-120.*uvHalo.x*uvHalo.x)*exp(-2.*uvHalo.y*uvHalo.y) : exp(-70.*r2);
         vec3 hdr=sourceType<1.5 ? vec3(1.,.80,.58) : vec3(1.,.332,.069);
-        gl_FragColor=vec4(hdr*(sourceType>1.5 ? .065*halo : .18*halo+2.8*core)*power*mix(.55,1.,uNight),1.);
+        gl_FragColor=vec4(hdr*(sourceType>1.5 ? .023*halo : .18*halo+2.8*core)*power*mix(.55,1.,uNight),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

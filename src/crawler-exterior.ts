@@ -57,8 +57,8 @@ function addTrackDust(hull: Group, night: boolean) {
         float cx=vTrackRoom.z<0. ? -1.985 : 1.585;
         float port=length(vTrackRoom.xy-vec2(cx,3.51));
         float lit=(1.-smoothstep(.165,.21,port))*smoothstep(1.83,1.9,abs(vTrackRoom.z));
-        totalEmissiveRadiance += cabinGlow*lit*(.52+.25*cos(9.*port)+.13*sin(31.*vTrackRoom.y))*vec3(1.,.332,.069);
-        totalEmissiveRadiance *= 1.+cabinGlow;
+        totalEmissiveRadiance += cabinGlow*lit*(.09+.07*cos(10.*port)+.022*sin(31.*vTrackRoom.y))*
+          (.7+.3*smoothstep(-.12,.12,vTrackRoom.x-cx))*vec3(1.,.50,.24);
       `);
     };
   });
@@ -259,7 +259,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     controls = undefined;
     if (world) {
       prairie.userData.snowPrint(null);
-      field.exteriorLight.value=0;
+      field.setOutside(false);
       interior.add(prairie); prairie.position.copy(deckOffset);
       release(world, null);
       world.environment?.dispose();
@@ -295,7 +295,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       world = new Scene();
       world.background = field.air.uniforms.uFogScatter.value;
       world.add(prairie);prairie.visible=true;prairie.position.set(0,0,0);
-      field.exteriorLight.value=1;
+      field.setOutside(true);
       field.blend(night ? 1 : 0);
       field.air.update(0);
       world.add(new HemisphereLight(night ? "#adc3e2" : "#e6efff", "#a5b2c3", night ? .43 : .95));

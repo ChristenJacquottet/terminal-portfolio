@@ -4,6 +4,7 @@ import { packedModel } from "./cabin-packs";
 import { prefetchTranscoder, prepareCabinGPU, usePackedModels } from './cabin-compression';
 import { cabinLoader } from './cabin';
 import { headphoneConnection } from "./headphones";
+import { portWeatherCache } from "./port-weather-cache";
 import { compactTouch } from "./device";
 // The desk scene: the computer on a desk in a room, with the live terminal mounted on the monitor.
 // Loaded on demand by `exit`, so the terminal itself never pays for three.js.
@@ -1064,7 +1065,8 @@ export async function createDesk(opts: {
 
   // Render on demand only.
   const fanPosition = new Vector3();
-  let running = false;
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let running = false, pendingDraw = false;
   let tween: ((now: number) => boolean) | null = null;
   /** Props in motion (interact.ts): each returns false when it's done. */
   let inspectCasters = true;
@@ -1075,29 +1077,98 @@ export async function createDesk(opts: {
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
   let lastMotionFrame = 0;
-  let sampledFrames = 0;
-  let slowFrames = 0;
-  let fastFrames = 0;
-  let navigationRatio = nativeRatio;
-  function sampleNavigation(elapsed: number, drawMs: number) {
+  const weatherCache = portWeatherCache(renderer, assets.prairie.flakes);
+  let weatherOnly = false;
+  let weatherTimer = 0, weatherFrame = 0, weatherDue = 0;
+  let slowFrames = 0, fastFrames = 0, weatherPaused = false;
+  function sampleBudget(drawMs: number, interval = 0) {
     if (editing) return;
-    const ratio = renderer.getPixelRatio();
-    // A 30 Hz display with a cheap draw can keep its native resolution.
-    const slow = elapsed > 45 || (elapsed > 29 && drawMs > 20);
-    fastFrames = elapsed < 37 && drawMs < 12 ? fastFrames + 1 : 0;
-    if (ratio < nativeRatio && fastFrames >= 120) {
-      renderer.setPixelRatio(Math.min(nativeRatio, ratio < 1 ? 1 : nativeRatio));
-      fastFrames = sampledFrames = slowFrames = 0;
-      return;
+    // Submission time catches a busy main thread. Consecutive missed refreshes
+    // also catch a saturated GPU without a synchronous readback.
+    const slow = drawMs >= 23 || interval > 35;
+    slowFrames = slow ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames >= 3) {
+      weatherPaused = true;
+      weatherCache.release();
+      fastFrames = slowFrames = 0;
+      const ratio = renderer.getPixelRatio();
+      if (ratio > .75) {
+        renderer.setPixelRatio(Math.max(.75, ratio - .25));
+        request(); // resizing clears the default framebuffer
+      }
+    } else if (interval > 0) {
+      fastFrames = !slow && interval < 24 && drawMs < 12 ? fastFrames + 1 : 0;
+      if (fastFrames >= 180) {
+        fastFrames = 0;
+        weatherPaused = false;
+        weatherGpuMs = 0;
+        if (renderer.getPixelRatio() < nativeRatio) {
+          renderer.setPixelRatio(Math.min(nativeRatio, renderer.getPixelRatio() + .25));
+          weatherCache.release();
+          request();
+        }
+      }
     }
-    sampledFrames++;
-    if (slow) slowFrames++;
-    if (sampledFrames < 16) return;
-    if (slowFrames >= 12 && ratio > 0.75) renderer.setPixelRatio(ratio > 1 ? 1 : 0.75);
-    sampledFrames = slowFrames = 0;
+  }
+  function idleAllowed() {
+    return !weatherPaused && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
+  }
+  const weatherGL = renderer.getContext() as WebGL2RenderingContext;
+  let gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
+  let weatherQuery: WebGLQuery | null = null, weatherGpuMs = 0;
+  function beginWeatherSample() {
+    if (!gpuTimer) return false;
+    if (weatherQuery && weatherGL.getQueryParameter(weatherQuery, weatherGL.QUERY_RESULT_AVAILABLE)) {
+      weatherGpuMs = weatherGL.getParameter(gpuTimer.GPU_DISJOINT_EXT) ? 0 :
+        weatherGL.getQueryParameter(weatherQuery, weatherGL.QUERY_RESULT) / 1e6;
+      weatherGL.deleteQuery(weatherQuery);
+      weatherQuery = null;
+    }
+    // Sample steady draws. Allocating a cache after a move is a one-frame cost.
+    if (weatherQuery || (weatherCache.supported && !weatherCache.valid) || stats.weatherFrames % 6 !== 0) return false;
+    weatherQuery = weatherGL.createQuery();
+    if (!weatherQuery) return false;
+    weatherGL.beginQuery(gpuTimer.TIME_ELAPSED_EXT, weatherQuery);
+    return true;
+  }
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
+    weatherQuery = null; weatherGpuMs = 0;
+  });
+  function scheduleWeather(now: number) {
+    if (!idleAllowed() || running || weatherTimer || weatherFrame) return;
+    weatherDue = Math.max(now + 20, weatherDue + 50);
+    weatherTimer = window.setTimeout(() => {
+      weatherTimer = 0;
+      weatherFrame = requestAnimationFrame(t => {
+        weatherFrame = 0;
+        if (!idleAllowed() || running) return;
+        const start = performance.now();
+        assets.prairie.air.update(assets.prairie.root.position.y, t);
+        const timing = beginWeatherSample();
+        weatherOnly = true;
+        try {
+          if (weatherCache.supported && !weatherCache.valid) {
+            assets.prairie.flakes.visible = false;
+            try {
+              renderer.render(scene, camera);
+              weatherCache.capture();
+            } finally { assets.prairie.flakes.visible = true; }
+          }
+          if (weatherCache.valid) weatherCache.draw(camera);
+          else renderer.render(scene, camera);
+        } finally {
+          weatherOnly = false;
+          if (timing) weatherGL.endQuery(gpuTimer.TIME_ELAPSED_EXT);
+        }
+        sampleBudget(Math.max(performance.now() - start, weatherGpuMs));
+        stats.weatherFrames++;
+        scheduleWeather(t);
+      });
+    }, Math.max(0, weatherDue - performance.now() - FRAME_MS / 2));
   }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
-  const stats = { frames: 0, shadowFrames: 0, capped: 0 };
+  const stats = { frames: 0, shadowFrames: 0, capped: 0, weatherFrames: 0 };
 
   const frame = (now: number) => {
     // At most ~60 frames a second. ProMotion and other 120/144 Hz displays call rAF twice as often,
@@ -1111,6 +1182,7 @@ export async function createDesk(opts: {
       return;
     }
     nextDraw = Math.max(nextDraw + FRAME_MS, now + FRAME_MS / 2);
+    const started = performance.now();
     const tweening = tween ? tween(now) : false;
     if (!tweening) tween = null;
     if (motions.size || editing) inspectCasters = true;
@@ -1123,19 +1195,7 @@ export async function createDesk(opts: {
     });
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
-    if ((striding || moving) && !transitioning && !seated && !outside?.active && !document.hidden) {
-      if (!lastMotionFrame && renderer.getPixelRatio() !== navigationRatio) renderer.setPixelRatio(navigationRatio);
-      if (lastMotionFrame) sampleNavigation(elapsed, frameMs);
-      navigationRatio = renderer.getPixelRatio();
-      lastMotionFrame = now;
-    } else {
-      lastMotionFrame = sampledFrames = slowFrames = fastFrames = 0;
-      // Render the stationary inspection frame at full resolution. Remember the
-      // device's moving budget for the next walk instead of measuring it again.
-      if (!moving && !striding && !tweening && !outside?.active && !host.hidden && renderer.getPixelRatio() < nativeRatio) {
-        renderer.setPixelRatio(nativeRatio);
-      }
-    }
+    weatherCache.invalidate();
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     let weatherVisible=!!outside?.active;
     const outsideMoving = outside?.active && outside.draw(now);
@@ -1149,7 +1209,10 @@ export async function createDesk(opts: {
         const lookingAway = Math.abs(look.yaw) > .24 || Math.abs(look.pitch) > .24;
         deskBays.update(camera, !!(walking || station || lookingAway) && !motions.size);
       }
-      quarters.visible(camera, exploring && !transitioning && !seated && canWalkOnSupply());
+      // Sightline previews already cover a seated turn. Start expensive bay uploads
+      // when the head settles, or on entry to the walking/station view.
+      const streamBays = exploring && (walking || !!station || (!moving && !activePointers.size));
+      quarters.visible(camera, streamBays && !transitioning && !seated && canWalkOnSupply());
       updateLens?.();
       renderer.render(scene, camera);
       css.render(terminalScene, camera);
@@ -1163,10 +1226,21 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    const stormMoving = weatherVisible && !document.hidden && !host.hidden && !seated && !reduced();
-    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || stormMoving) {
+    const navigating = !transitioning && !seated && !host.hidden && !document.hidden &&
+      (striding || moving || outside?.active);
+    if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
+    lastMotionFrame = navigating ? now : 0;
+    const outsideWeather = outside?.active && !reduced() && !document.hidden;
+    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
+      pendingDraw = false;
       requestAnimationFrame(frame);
-    } else running = false;
+    } else {
+      running = false;
+      if (weatherVisible && idleAllowed()) {
+        weatherDue = now;
+        scheduleWeather(now);
+      } else weatherCache.release();
+    }
   };
 
   /**
@@ -1230,7 +1304,7 @@ export async function createDesk(opts: {
   // Three has already updated world transforms at this point, and has yet
   // to draw shadows. Orbiting outside never needs a walk through cabin props.
   scene.onBeforeRender = () => {
-    if (renderer.getRenderTarget()) return;
+    if (renderer.getRenderTarget() || weatherOnly) return;
     if (inspectCasters || renderer.shadowMap.needsUpdate) {
       if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
       inspectCasters = false;
@@ -1244,6 +1318,7 @@ export async function createDesk(opts: {
   const unlitShadows = new Set<object>();
   const renderShadows = renderer.shadowMap.render;
   renderer.shadowMap.render = function (this: typeof renderer.shadowMap, lights, s, c) {
+    if (weatherOnly) return;
     let any = this.needsUpdate;
     for (const light of lights as SpotLight[]) {
       light.shadow.autoUpdate = false;
@@ -1279,7 +1354,9 @@ export async function createDesk(opts: {
       request();
     });
   function request() {
-    if (running) return;
+    if (weatherTimer) { clearTimeout(weatherTimer); weatherTimer = 0; }
+    if (weatherFrame) { cancelAnimationFrame(weatherFrame); weatherFrame = 0; }
+    if (running) { pendingDraw = true; return; }
     running = true;
     requestAnimationFrame(frame);
   }
@@ -1292,13 +1369,16 @@ export async function createDesk(opts: {
   }
   relight();
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",request);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !host.hidden && !seated) request();
+  });
   window.addEventListener("resize", () => {
     if (!host.hidden) resize();
   });
   // The heartbeat: about once a second while the desk is in view, the lab's activity lights
   // re-roll and one frame is drawn. Nothing else runs between frames.
   window.setInterval(() => {
-    if (outside?.active || host.hidden || seated || transitioning || darken || document.hidden || reduced() || !pulses.size || running || frameMs > 40) return;
+    if (outside?.active || host.hidden || seated || transitioning || darken || document.hidden || reduced() || weatherPaused || !pulses.size || running || frameMs > 40) return;
     for (const pulse of pulses) pulse();
     request();
   }, 1100);
@@ -1620,6 +1700,7 @@ export async function createDesk(opts: {
         touch.leave();
         deskBays.update(camera, false, true);
         quarters.park();
+        weatherCache.release();
         outside.open(time === "night", !!wheel);
       }
     } catch {
@@ -1716,7 +1797,6 @@ export async function createDesk(opts: {
   // The canvas is on top, so clicks on the glass are found by ray: a click (not a drag) sits you down.
   const canvas = renderer.domElement;
   canvas.tabIndex = -1;
-  const activePointers = new Map<number, { x: number; y: number }>();
   let down: { id: number; x: number; y: number } | null = null;
   let gestureMoved = false;
   let pinchDist = 0;
@@ -1766,7 +1846,11 @@ export async function createDesk(opts: {
     const tol = e.pointerType === "touch" ? 10 : 6;
     const click = down?.id === e.pointerId && !gestureMoved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < tol;
     down = null;
-    if (!click || seated || transitioning || editing) return;
+    if (!click) {
+      if (gestureMoved && !activePointers.size && !seated) request();
+      return;
+    }
+    if (seated || transitioning || editing) return;
     const target = touch.pick(e, vw, vh);
     if (target?.object === root) {
       if (restoreStrip) return;
@@ -2292,8 +2376,11 @@ export async function createDesk(opts: {
         const focalPixels = canvas.height * camera.projectionMatrix.elements[5] * .5;
         const diameter = 2 * lens.radius * object.matrixWorld.getMaxScaleOnAxis() * focalPixels / Math.max(.01, -center.z);
         lensView.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-        if (!object.layers.test(camera.layers) || !lensView.intersectsObject(object)) object.material = distant;
-        else if (diameter > canvas.height * .09) object.material = glass;
+        // Transmission draws the entire opaque cabin again. Reserve refraction
+        // for the actual close inspection; the seated optic uses its coated reflection.
+        const close = center.lengthSq() < .40 * .40 && diameter > canvas.height * .14;
+        object.material = close && center.z < 0 && object.layers.test(camera.layers) &&
+          lensView.intersectsObject(object) ? glass : distant;
       };
     });
     deskBays.register(root, true);
