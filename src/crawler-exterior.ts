@@ -1,3 +1,5 @@
+import { audio } from "./audio";
+import { setFieldOutside } from "./cabin-acoustics";
 import { cabinWalk } from "./cabin-walk";
 import { snowHeight, type texasPrairie } from "./texas-prairie";
 import { compactTouch } from "./device";
@@ -92,6 +94,9 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
   const [retry, toggle, back] = dialog.querySelectorAll("button");
+  // Move the desk's existing mute control into the modal top layer while outdoors.
+  const soundButton = document.querySelector<HTMLButtonElement>("#desk .sound-toggle");
+  const soundParent = soundButton?.parentElement;
   const camera = new PerspectiveCamera(38, 1, .08, 14000);
   let controls: OrbitControls | undefined, world: Scene | undefined;
   let weatherReady: Promise<void> | undefined;
@@ -104,7 +109,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const feet = new Vector3(), orbitEye = new Vector3();
   const canStand = (x:number,z:number) => Math.hypot(x,z) <= 21 &&
     (Math.abs(x) >= dimensions.length/2+.32 || Math.abs(z) >= dimensions.innerHalfWidth+.52);
-  const walk = cabinWalk(()=>dialog.open && readyToDraw && walking, request, canStand, dialog);
+  const walk = cabinWalk(()=>dialog.open && readyToDraw && walking, request, canStand, dialog, "snow-step");
   dialog.append(walk.pad);
   let pointer:number|undefined, lastX=0, lastY=0;
   function face(){
@@ -255,6 +260,9 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     session++;
     walk.clear(); pointer=undefined; walking=false; walk.pad.hidden=true;
     dialog.close();
+    if (soundButton) soundParent?.append(soundButton);
+    setFieldOutside(false);
+    audio.play("hatch-seal", {pan: -.16});
     controls?.dispose();
     controls = undefined;
     if (world) {
@@ -303,7 +311,9 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       sun.position.set(-5,6,3); world.add(sun);
       snowMaterial = new MeshStandardMaterial({color:night?"#526580":"#afbbca",roughness:.93});
       weatherReady = loadWeather(world, snowMaterial, night);
+      if (soundButton) dialog.append(soundButton);
       dialog.showModal();
+      setFieldOutside(true);
       surface.focus({preventScroll:true});
       controls = new OrbitControls(camera,surface);
       controls.enablePan = false;

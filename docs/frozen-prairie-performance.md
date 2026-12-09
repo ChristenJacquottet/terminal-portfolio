@@ -12,6 +12,22 @@ The sky plate is 4096 × 2048. Its packed copy stores the upper 1056 rows at sou
 
 The desktop bench pack fell from 6,724,492 to 3,995,368 bytes. The handset bench is 2,495,872 bytes. Eligible colour and response maps use ETC1S and normals use UASTC. Secondary normal maps top out at 384 px on desktop and 256 px in the handset pack. The established Apple II, oak top and Walkman assets keep their original sampling where they ship separately.
 
+## Spatial audio measurements
+
+Compared the production build to `b7de29d` in 60 Hz Chromium Headless Shell on the same RTX 4090, with sound unlocked. Desktop used 1440 × 900 at DPR 1.5. Touch used 390 × 844 at DPR 3 on the desktop GPU. The stress profile used DPR 3 and a 4× CPU throttle. The table reports frames submitted during real input. Cold exit is the median of three fresh local browser contexts per profile, timed to the opening controls.
+
+| Profile | Cold exit, before → after | First desk drag, FPS | Repeat drag, FPS | Cabin walk, FPS | Prairie walk, FPS | Orbit drag, FPS | Highest active p95, before → after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Desktop | 1.57 → 1.55 s | 59.4 → 59.9 | 60.1 → 60.0 | 60.1 → 60.0 | 60.1 → 60.1 | 60.0 → 60.0 | 22.0 → 21.7 ms |
+| Emulated touch | 1.29 → 1.34 s | 59.0 → 59.4 | 60.0 → 60.1 | 59.9 → 59.8 | 60.0 → 60.0 | 60.1 → 60.1 | 17.9 → 17.8 ms |
+| 4× CPU | — | 59.5 → 59.3 | 60.0 → 59.8 | 60.1 → 60.2 | 60.0 → 59.9 | 60.1 → 60.1 | 25.1 → 24.6 ms |
+
+The ten new MP3s total 497,561 bytes. The terminal entry fell from 29,313 to 29,211 bytes. An untouched terminal and a direct cabin entry both made zero audio requests before a gesture. With audio unlocked during entry, all six cold runs recorded their first field request after the measured opening gate. The touch cold-exit median was 48 ms slower, with overlapping ranges across runs. Stationary desk frames retained their two-draw median.
+
+The interaction checks measured digital silence at the master output after mute, a 450 ms hatch wind ramp, the terminal low-pass and duck, changing machine levels at the grow and utility stations, and power isolation at the breaker. Mouse and touch visitors used the same mute control outdoors. Rotation and orbit produced no footsteps. The test clicked the installed shortwave receiver and boarding wheel and auditioned all ten cues individually.
+
+Run `python scripts/check-field-audio.py <preview-url>` for the audio graph and interaction checks. Use `scripts/benchmark-cabin.py` with `--cold-only --check-audio-gate` for the cold-start assertion, and `scripts/benchmark-prairie-pacing.py` for frame pacing. [Audio credits and generation prompts](../public/audio/CREDITS.md)
+
 ## Lightweight winter flurries
 
 The indoor view uses 500 nearby flakes. Outside, desktop draws 1,500 flakes and 60 low wisps, and touch draws 600 and 25. Wind varies from 5 to 8 m/s and streaks stop at 14 drawing-buffer pixels. Ground-level visibility ranges from 650 m in a gust to 900 m in calm air. A separate contrast floor preserves the silhouette of downtown 3.6 km away and its narrow Spire light.

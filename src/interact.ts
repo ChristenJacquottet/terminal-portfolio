@@ -822,7 +822,7 @@ export function createInteractions(o: {
         return;
       case "exterior":
         leave();
-        if (!stay) void o.openExterior(object);
+        if (!stay) { sfx("hatch-open", object); void o.openExterior(object); }
         return;
       case "routeChart":
         leave();
@@ -833,7 +833,7 @@ export function createInteractions(o: {
         if (!stay) void o.desk()?.frame(object, { dir: object.userData.plateDirection ?? object.getWorldDirection(new Vector3()), fill: .84 * Math.min(1, camera.aspect), ms: 480 });
         return;
       case "radioLog":
-        sfx("switch", object, 0.48);
+        sfx("shortwave-carrier", object);
         if (!stay) void o.sitDownAndRun("cat ~/watch.log");
         return;
       case "time":

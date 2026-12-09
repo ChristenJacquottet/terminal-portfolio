@@ -5,6 +5,7 @@
 // henryjeff/portfolio-website (src/Application/Audio/AudioSources.ts),
 // Copyright (c) 2022–2024 Henry Heffernan (MIT License).
 
+import { acoustics, beds, type FieldBed } from "./cabin-acoustics";
 import type { Cue } from "./audio";
 
 type LoopName = "room" | "hum";
@@ -45,7 +46,7 @@ const inflight = new Map<string, Promise<AudioBuffer | null>>();
 let deskWarmed = false;
 
 const wantLoop: Record<LoopName, boolean> = { room: false, hum: false };
-let stopRoom: (() => void) | null = null;
+
 let stopHum: (() => void) | null = null;
 
 let wantMusic = false;
@@ -249,6 +250,11 @@ export function attach(
     buildNoise(c);
     applyInside(true);
   }
+  acoustics.changed = () => {
+    syncField();
+    if (acoustics.outside) endHum();
+    else if (wantLoop.hum && !stopHum) startHum();
+  };
   if (!muted) {
     syncLoops();
     if (wantMusic) void startMusic();
@@ -394,6 +400,7 @@ function panned(c: AudioContext, into: AudioNode, pan: number): AudioNode {
 
 export function playCue(cue: Cue, vol: number, rate: number, pan = 0) {
   if (muted || !ctx || !cueBus) return;
+  if (Object.prototype.hasOwnProperty.call(impacts, cue)) { fieldImpact(cue, vol, rate, pan); return; }
   const c = ctx;
   // Typing is never dead centre: the keys spread a little, left to right, with the hands.
   const spread = cue === "key" || cue === "keySpace" || cue === "keyReturn" ? (Math.random() * 2 - 1) * 0.14 : 0;
@@ -709,53 +716,107 @@ function fadeStop(gain: GainNode, nodes: AudioScheduledSourceNode[], ms = 340) {
   }, ms + 40);
 }
 
-function startRoom() {
-  if (stopRoom || !wantLoop.room || muted || !ctx || !ambFilter || !pinkBuf) return;
+// These four decoded beds share the screen-distance filter. Only the wind pair stays
+// running through an open hatch, so its 450 ms crossfade is independent of download time.
+const voices = new Map<FieldBed, { source: AudioBufferSourceNode; level: GainNode; panner: StereoPannerNode; gain: number; pan: number }>();
+const loadingBeds = new Set<FieldBed>();
+const impacts: Record<string, number> = {
+  "hatch-open": .55, "hatch-seal": .5, "rack-breaker": .49,
+  "shortwave-carrier": .32, "deck-step": .24, "snow-step": .34,
+};
+let muteEpoch = 0;
+let warmedField = false;
+
+function removeBed(id: FieldBed) {
+  const v = voices.get(id);
+  if (!v) return;
+  voices.delete(id);
+  v.source.stop();
+  v.source.disconnect();
+  v.level.disconnect();
+  v.panner.disconnect();
+}
+
+function syncField() {
+  if (!ctx || !ambFilter) return;
   const c = ctx;
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(0.0001, c.currentTime);
-  gain.gain.linearRampToValueAtTime(0.115, c.currentTime + 1.8);
-  gain.connect(ambFilter);
-  const port = c.createStereoPanner();
-  port.pan.value = -0.48;
-  port.connect(gain);
-  const wind = c.createBufferSource();
-  wind.buffer = pinkBuf;
-  wind.loop = true;
-  const seal = c.createBiquadFilter();
-  seal.type = "bandpass";
-  seal.frequency.value = 470;
-  seal.Q.value = 0.62;
-  wind.connect(seal);
-  seal.connect(port);
-  wind.start();
-
-  let timer = 0;
-  function drift() {
-    timer = window.setTimeout(() => {
-      if (document.visibilityState === "visible") {
-        const gust = Math.random();
-        seal.frequency.setTargetAtTime(280 + gust * 580, c.currentTime, 1.3);
-        if (gust > 0.6) {
-          // A short scatter of windblown grains against the metal lip.
-          for (let i = 0; i < 4; i++) nb(c, port, pinkBuf, 0.06, 0.11, 1850 + Math.random() * 600, 1.5, i * 0.13);
+  for (const id of beds) {
+    const wind = id === "hull-wind" || id === "prairie-wind";
+    const solo = acoustics.audition;
+    const active = !muted && (solo ? solo === id : wantLoop.room && (wind || (wantLoop.hum && !acoustics.outside)));
+    if (!active) { removeBed(id); continue; }
+    let voice = voices.get(id);
+    if (!voice) {
+      const url = "/audio/" + id + ".mp3";
+      const buffer = decoded.get(url);
+      if (!buffer) {
+        if (!loadingBeds.has(id)) {
+          loadingBeds.add(id);
+          void loadBuf(url).then(b => { loadingBeds.delete(id); if (b) syncField(); });
         }
+        continue;
       }
-      drift();
-    }, 4200 + Math.random() * 7800);
+      const source = c.createBufferSource(), panner = c.createStereoPanner(), level = c.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      level.gain.value = 0;
+      source.connect(panner).connect(level).connect(ambFilter);
+      if (id !== "prairie-wind" && verbSend) level.connect(verbSend);
+      source.start();
+      voice = { source, panner, level, gain: -1, pan: 0 };
+      voices.set(id, voice);
+    }
+    let gain: number, pan: number;
+    if (wind) {
+      const open = id === "prairie-wind";
+      // The open-prairie recording has quieter average energy and sharper peaks.
+      // Balance the two so the pressure lifts slightly as the gasket opens.
+      gain = solo || open === acoustics.outside ? (open ? .57 : .15) : 0;
+      pan = open ? .05 : -.28;
+    } else {
+      const loc = acoustics.sources[id];
+      gain = (id === "utility-pump" ? .22 : .29) * (solo ? 1 : loc.presence);
+      pan = solo ? 0 : loc.pan;
+    }
+    if (voice.gain !== gain) {
+      const param = voice.level.gain;
+      const t = c.currentTime;
+      if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(t);
+      else { const current = param.value; param.cancelScheduledValues(t); param.setValueAtTime(current, t); }
+      param.linearRampToValueAtTime(gain, t + (wind ? .45 : .12));
+      voice.gain = gain;
+    }
+    if (voice.pan !== pan) {
+      voice.panner.pan.setTargetAtTime(pan, c.currentTime, .07);
+      voice.pan = pan;
+    }
   }
-  drift();
-  stopRoom = () => {
-    clearTimeout(timer);
-    fadeStop(gain, [wind], 350);
-  };
+  if (wantLoop.room && !muted && !warmedField) {
+    warmedField = true;
+    for (const id of Object.keys(impacts)) void loadBuf("/audio/" + id + ".mp3");
+  }
 }
 
-function endRoom() {
-  const fn = stopRoom;
-  stopRoom = null;
-  fn?.();
+function fieldImpact(cue: string, vol: number, rate: number, pan: number) {
+  const epoch = muteEpoch, requested = performance.now();
+  void loadBuf("/audio/" + cue + ".mp3").then(buffer => {
+    if (!buffer || !ctx || !ambFilter || muted || epoch !== muteEpoch) return;
+    const step = cue === "deck-step" || cue === "snow-step";
+    if (step && performance.now() - requested > 180) return; // No delayed pile-up of boots on a slow link.
+    const src = ctx.createBufferSource(), panner = ctx.createStereoPanner(), level = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate * jitter(step ? 95 : 18);
+    panner.pan.value = pan;
+    level.gain.value = vol * impacts[cue] * (step ? .85 + Math.random() * .15 : 1);
+    src.connect(panner).connect(level).connect(ambFilter);
+    if (cue !== "snow-step" && verbSend) level.connect(verbSend);
+    src.onended = () => { src.disconnect(); panner.disconnect(); level.disconnect(); activeImpacts.delete(src); };
+    activeImpacts.add(src);
+    src.start();
+  });
 }
+
+const activeImpacts = new Set<AudioBufferSourceNode>();
 
 let rackPan = 0.65;
 let rackPresence = 0.35;
@@ -772,7 +833,7 @@ export function setRackMix(pan: number, presence: number) {
 }
 
 function startHum() {
-  if (stopHum || !wantLoop.hum || muted || !ctx || !ambFilter || !brownBuf) return;
+  if (acoustics.outside || stopHum || !wantLoop.hum || muted || !ctx || !ambFilter || !brownBuf) return;
   const now = ctx.currentTime;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0.0001, now);
@@ -846,8 +907,7 @@ function endHum() {
 function syncLoops() {
   if (muted || !ctx) return;
   if (wantLoop.room || wantLoop.hum) warmDesk();
-  if (wantLoop.room) startRoom();
-  else endRoom();
+  syncField();
   if (wantLoop.hum) startHum();
   else endHum();
 }
@@ -906,11 +966,7 @@ function endMusic() {
 
 export function setLoop(name: LoopName, on: boolean) {
   wantLoop[name] = on;
-  if (!on) return name === "room" ? endRoom() : endHum();
-  if (muted || !ctx) return;
-  warmDesk();
-  if (name === "room") startRoom();
-  else startHum();
+  syncLoops();
 }
 
 export async function setMusic(on: boolean): Promise<void> {
@@ -930,8 +986,10 @@ export function updateMuted(m: boolean) {
   if (!ctx || !masterBus) return;
   if (muted) {
     masterBus.gain.cancelScheduledValues(ctx.currentTime);
-    masterBus.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
-    endRoom();
+    masterBus.gain.setValueAtTime(0, ctx.currentTime);
+    muteEpoch++;
+    for (const src of activeImpacts) src.stop();
+    syncField();
     endHum();
     endMusic();
   } else {

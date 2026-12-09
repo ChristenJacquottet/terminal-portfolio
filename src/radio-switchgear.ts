@@ -33,8 +33,11 @@ export function radioSwitchgear(cardTexture: Texture) {
     block(0.012, 0.027, 0.012, 0.218, 1.56, z, rubber);
   }
   // A latching isolator with a labelled faceplate and a strain-relieved feed.
-  block(0.126, 0.108, 0.044, -1.027, 1.055, -1.896, enamel);
+  const isolator = block(0.126, 0.108, 0.044, -1.027, 1.055, -1.896, enamel);
   const handle = block(0.026, 0.05, 0.02, -1.027, 1.049, -1.861, rubber);
+  const action = { kind: 'powerstrip', label: 'Air-gap breaker', hint: 'throw the isolation switch' };
+  isolator.userData.hotspot = handle.userData.hotspot = action;
+  handle.name = 'isolation-handle';
   handle.rotation.x = -0.28;
   const points = [
     [-1.027, 0.999, -1.895],

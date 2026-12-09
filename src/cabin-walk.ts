@@ -1,3 +1,4 @@
+import { audio } from "./audio";
 import type { Vector3 } from 'three';
 import { deskDatumX, starboardDatum } from './cabin';
 import grid from './playable-walk-grid.json';
@@ -18,10 +19,10 @@ const keys: Record<string, Motion> = {
   ArrowUp: "forward", ArrowDown: "back", ArrowLeft: "turnLeft", ArrowRight: "turnRight",
 };
 
-export function cabinWalk(enabled: () => boolean, request: () => void, canStand = clearToStand, dialog?: HTMLElement) {
+export function cabinWalk(enabled: () => boolean, request: () => void, canStand = clearToStand, dialog?: HTMLElement, surface: "deck-step" | "snow-step" = "deck-step") {
   const held = new Map<string, Motion>();
-  let previous = 0;
-  const clear = () => { held.clear(); previous = 0; };
+  let previous = 0, toNextFoot = .32, foot = 1;
+  const clear = () => { held.clear(); previous = 0; toNextFoot = .32; };
   const hold = (id: string, motion: Motion) => {
     if (!held.size) previous = performance.now();
     held.set(id, motion);
@@ -76,9 +77,16 @@ export function cabinWalk(enabled: () => boolean, request: () => void, canStand 
       const dx = (side * Math.cos(yaw) - forward * Math.sin(yaw)) * stride;
       const dz = (-forward * Math.cos(yaw) - side * Math.sin(yaw)) * stride;
       // Resolve each axis independently to slide along a bulkhead when moving diagonally.
+      const startX = head.x, startZ = head.z;
       for (let i = 0; i < steps; i++) {
         if (canStand(head.x + dx, head.z - wall)) head.x += dx;
         if (canStand(head.x, head.z + dz - wall)) head.z += dz;
+      }
+      toNextFoot -= Math.hypot(head.x - startX, head.z - startZ);
+      if (toNextFoot <= 0) {
+        foot *= -1;
+        audio.play(surface, {pan: foot * .12});
+        toNextFoot += .68;
       }
       return true;
     },

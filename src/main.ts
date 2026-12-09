@@ -76,15 +76,15 @@ function stepBack() {
         await boot(false);
       },
       sound: {
-        play: (cue, o) => audio.play(cue, o),
-        music: (on) => audio.music(on),
-        loop: (name, on) => audio.loop(name, on),
-        setInside: (t) => audio.setInside(t),
+        play: audio.play,
+        music: audio.music,
+        loop: audio.loop,
+        setInside: audio.setInside,
         setRackMix: audio.setRackMix,
         mount: (parent) => void mountSoundToggle(parent),
         muted: () => audio.muted,
-        onChange: (fn) => audio.onChange(fn),
-        setMuted: (m) => audio.setMuted(m),
+        onChange: audio.onChange,
+        setMuted: audio.setMuted,
       },
     }),
   );

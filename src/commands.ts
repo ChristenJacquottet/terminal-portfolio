@@ -410,7 +410,7 @@ export const COMMANDS: Record<string, Command> = {
       [s("crawler exterior             ", "dim"), link("Kharkovchanka by Snupp", "https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3"), s(" · CC BY 4.0")],
       [s("crawler materials and cargo  ", "dim"), link("Poly Haven", "https://polyhaven.com"), s(" and "), link("ambientCG", "https://ambientcg.com"), s(" · CC0. "), link("Cargo credits", "/models/relay-cargo.LICENSE.txt")],
       [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, card, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],
-      [s("sound                        ", "dim"), s("synthesised in Web Audio + CC0 foley ("), link("Wikimedia Commons", "https://commons.wikimedia.org"), s(" / PDSounds) and "), link("“Synth Wave”", "https://opengameart.org/content/synth-wave"), s(" by Alex McCulloch (CC0)")],
+      [s("sound                        ", "dim"), s("Web Audio synthesis, CC0 desk foley and ElevenLabs field sounds. "), link("Recording credits & prompts", "/audio/CREDITS.md")],
       [s("                             ", "dim"), s("distance low-pass curve adapted from "), link("portfolio-website", "https://github.com/henryjeff/portfolio-website"), s(" by Henry Heffernan (MIT)")],
       [s("fonts                        ", "dim"), s("IBM Plex Mono, VT323 (SIL Open Font License)")],
       [s("first version                ", "dim"), link("WebShell", "https://github.com/nasan016/webshell"), s(" by Nathaniel Macapinlac (MIT)")],

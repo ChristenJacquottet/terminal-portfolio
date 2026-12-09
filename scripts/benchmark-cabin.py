@@ -63,6 +63,13 @@ def run(browser, args, touch):
         return {exitMs: first ? performance.now()-first.startTime : null,
                 interactiveMs:window.deskInteractiveAt-start, navigationMs:performance.now()}}""")
     report = {"device":device, "viewport":[width,height], **timing, "stations":{}, "errors":errors}
+    if args.check_audio_gate:
+        page.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.endsWith('/audio/hull-wind.mp3'))")
+        first = page.evaluate(r"""()=>Math.min(...performance.getEntriesByType('resource')
+          .filter(e=>/\/audio\/(hull-wind|prairie-wind|utility-pump|grow-ballast|deck-step|snow-step|hatch-open|hatch-seal|rack-breaker|shortwave-carrier)\.mp3$/.test(e.name))
+          .map(e=>e.startTime)) - window.deskInteractiveAt""")
+        assert first >= 0, first
+        report["firstFieldRequestAfterControlsMs"] = round(first, 1)
     if args.cold_only:
         print(device, timing, flush=True)
         (args.out/f"{device}-cold.json").write_text(json.dumps(report,indent=2))
@@ -106,6 +113,7 @@ if __name__ == "__main__":
     cli.add_argument("url")
     cli.add_argument("out", type=Path)
     cli.add_argument("--cold-only", action="store_true", help="Measure a fresh exit without touring the cabin")
+    cli.add_argument("--check-audio-gate", action="store_true", help="Verify that field audio starts after the opening desk is usable")
     cli.add_argument("--chromium", help="Use an installed Chrome or Chromium executable")
     cli.add_argument("--device", choices=("desktop","touch","both"), default="both")
     args = cli.parse_args()

@@ -1,5 +1,5 @@
 // Public sound API for the terminal and the 1983 desk.
-// The AudioContext is created lazily on the first pointerdown/keydown; the Web Audio synth/DSP
+// The AudioContext is created lazily on the first pointer release or keydown; the Web Audio synth/DSP
 // chunk (`./audio-engine`) is split out so the initial terminal bundle stays tiny, and no audio
 // files are downloaded until after unlock.
 
@@ -57,13 +57,15 @@ let engine: Engine | null = null;
 let enginePromise: Promise<Engine> | null = null;
 const listeners = new Set<(muted: boolean) => void>();
 
+function attachEngine(m: Engine) {
+  if (ctx) m.attach(ctx, { muted, inside, room: wantRoom, hum: wantHum, music: wantMusic });
+}
+
 function loadEngine(): Promise<Engine> {
   enginePromise ??= import("./audio-engine").then((m) => {
     engine = m;
     m.setRackMix(rackPan, rackPresence);
-    if (ctx) {
-      m.attach(ctx, { muted, inside, room: wantRoom, hum: wantHum, music: wantMusic });
-    }
+    attachEngine(m);
     return m;
   });
   return enginePromise;
@@ -76,7 +78,7 @@ function ensureContext(): AudioContext | null {
     if (!AC) return null;
     ctx = new AC();
     if (engine) {
-      engine.attach(ctx, { muted, inside, room: wantRoom, hum: wantHum, music: wantMusic });
+      attachEngine(engine);
     } else {
       void loadEngine();
     }
@@ -95,7 +97,7 @@ function onGesture(e: Event) {
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
+  window.addEventListener("pointerup", onGesture, { capture: true, passive: true });
   window.addEventListener("keydown", onGesture, { capture: true, passive: true });
 }
 

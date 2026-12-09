@@ -64,6 +64,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { locateMachine } from "./cabin-acoustics";
 import { cabinWalk, clearToStand } from "./cabin-walk";
 import { cabinStations, stations, type CabinStation } from "./cabin-stations";
 import { bus } from "./bus";
@@ -1065,6 +1066,8 @@ export async function createDesk(opts: {
 
   // Render on demand only.
   const fanPosition = new Vector3();
+  const utilityMotor = room.deck.position.clone().add(new Vector3(3.89, .70, -.15));
+  const growBallast = room.deck.position.clone().add(new Vector3(-.56, 1.42, 1.46));
   const activePointers = new Map<number, { x: number; y: number }>();
   let running = false, pendingDraw = false;
   let tween: ((now: number) => boolean) | null = null;
@@ -1222,6 +1225,12 @@ export async function createDesk(opts: {
         const distance = Math.max(0.01, fanPosition.length());
         const facing = Math.max(0, -fanPosition.z / distance);
         opts.sound.setRackMix(0.9 * fanPosition.x / distance, facing * Math.min(1, 1.15 / distance));
+      }
+      if (opts.sound && !opts.sound.muted()) {
+        fanPosition.copy(utilityMotor).applyMatrix4(camera.matrixWorldInverse);
+        locateMachine("utility-pump", fanPosition.x, fanPosition.lengthSq());
+        fanPosition.copy(growBallast).applyMatrix4(camera.matrixWorldInverse);
+        locateMachine("grow-ballast", fanPosition.x, fanPosition.lengthSq());
       }
       frameMs = performance.now() - t0;
       stats.frames++;
@@ -1747,7 +1756,7 @@ export async function createDesk(opts: {
   function setMonitorFocus(focused: boolean) {
     const changed = monitorFocused !== focused;
     monitorFocused = focused;
-    if (changed) fitTube();
+    if (changed) { fitTube(); opts.sound?.setInside(seated ? 1 : focused ? .75 : 0); }
     updateHint();
   }
   function updateHint() {
@@ -2007,8 +2016,6 @@ export async function createDesk(opts: {
       // sound opens up as you lean back.
       release();
       moveScreen(holder);
-      opts.sound?.loop("room", true);
-      opts.sound?.loop("hum", true);
       opts.sound?.setInside(0);
       await fly(widePose, 1050, 1, easeOut, deskFov);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
@@ -2021,6 +2028,12 @@ export async function createDesk(opts: {
       if (credit && loaded) credit.hidden = false;
       if (soundToggle) soundToggle.hidden = false;
       setTransitioning(false);
+      // The first wind and equipment decodes may run together. Start them after
+      // the opening gate, when the camera has landed and the controls are usable.
+      requestAnimationFrame(() => {
+        opts.sound?.loop("room", true);
+        opts.sound?.loop("hum", !darken);
+      });
       showCaption();
       if (warmLens) { (window.requestIdleCallback ?? window.setTimeout)(warmLens); warmLens = undefined; }
       void quarters.loadPreviews().catch(err => console.warn("Sightline preview unavailable", err));
@@ -2145,6 +2158,8 @@ export async function createDesk(opts: {
   };
   const setStripPower = (on: boolean) => {
 
+    const isolator = room.deck.getObjectByName("isolation-handle");
+    if (isolator) isolator.rotation.x = on ? -.28 : .52;
     const bulb = props.get("powerstrip")?.getObjectByName("standby-bulb");
     const pilot = bulb?.children.find((o) => (o as PointLight).isPointLight) as PointLight | undefined;
     if (!on) {
