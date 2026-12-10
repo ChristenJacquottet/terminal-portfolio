@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const out = join(root, "public/audio");
 const cues = [
   ["hull-wind", 14, true, "From inside a parked insulated steel polar tractor on a frozen Texas plain. Deep soft wind pressure swells beyond the wall, with a few tiny dry ice grains ticking the round window. Quiet even room tone, no engine, voices or music."],
-  ["prairie-wind", 15, true, "Standing outdoors on an empty frozen Texas prairie. Open crosswind with fine dry powder skittering along the crust, broad gentle gusts and a thin bright hiss. No structures whistling, footsteps, voices or music."],
+  ["prairie-wind", 15, true, "Field recording on flat, treeless frozen prairie. Continuous soft broadband winter wind, slowly varying in volume. Fine dry snow powder skitters across hard crust with a faint irregular sandy hiss. Open air, unpitched and even. No whistling, howling, tonal gusts, resonant pitches, vocal-like formants, voices or music."],
   ["utility-pump", 7, true, "Close recording of a small salvaged battery inverter and slow water filter pump inside a plywood locker. Soft low electric whirr with a faint uneven impeller pulse. Steady running, intimate, no switches or music."],
   ["grow-ballast", 7, true, "Close recording of one old fluorescent grow light ballast, a warm thin mains buzz with faint harmonic flutter in a quiet steel cabin. Constant level, no switching, splashing or music."],
   ["hatch-open", 1.6, false, "One stiff iron boarding handwheel makes a short grinding turn, a latch drops, and a cold rubber door gasket peels free. Close, weighty, restrained mechanical foley, no footsteps."],
@@ -39,7 +39,7 @@ try {
     let stream;
     try {
       stream = await client.textToSoundEffects.convert({text, loop, durationSeconds: seconds,
-        modelId, promptInfluence: .55, outputFormat: "mp3_44100_128"}, {maxRetries: 0});
+        modelId, promptInfluence: id === "prairie-wind" ? .8 : .55, outputFormat: "mp3_44100_128"}, {maxRetries: 0});
     } catch (error) {
       // SDK diagnostics can include request metadata. Report only service status and error code.
       const detail = error.body?.detail;
@@ -52,13 +52,20 @@ try {
       ? `[0:a]atrim=duration=${seconds},asplit[a][b];[a]atrim=start=0.12,asetpts=PTS-STARTPTS[main];[b]atrim=end=0.12[head];[main][head]acrossfade=d=0.12`
       : `silenceremove=start_periods=1:start_duration=0.003:start_threshold=-48dB:start_silence=0.008,atrim=duration=${seconds},areverse,silenceremove=start_periods=1:start_duration=0.003:start_threshold=-55dB:start_silence=0.035,areverse`;
     execFileSync("ffmpeg", ["-v","error","-y","-i",raw,"-filter_complex",edit,"-ac","1",pcm]);
-    // ffmpeg reports peak statistics on stderr.
-    const { stderr } = spawnSync("ffmpeg", ["-hide_banner","-i",pcm,"-af","volumedetect","-f","null","-"], {encoding:"utf8"});
+    // The outdoor bed plays at higher gain than the insulated hull. Match perceived level across takes.
+    const meter = id === "prairie-wind" ? "ebur128=framelog=verbose,volumedetect" : "volumedetect";
+    const { stderr } = spawnSync("ffmpeg", ["-hide_banner","-i",pcm,"-af",meter,"-f","null","-"], {encoding:"utf8"});
     const peak = Number(stderr.match(/max_volume: ([-\d.]+) dB/)?.[1]);
     if (!Number.isFinite(peak) || peak < -75) throw Error(id + ": empty take");
+    let gainDb = -3 - peak;
+    if (id === "prairie-wind") {
+      const loudness = Number(stderr.match(/Integrated loudness:\s+I:\s*([-\d.]+) LUFS/)?.[1]);
+      if (!Number.isFinite(loudness)) throw Error(id + ": missing loudness measurement");
+      gainDb = Math.min(gainDb, -26 - loudness);
+    }
     const stage = file + "." + process.pid + ".part";
     try {
-      execFileSync("ffmpeg", ["-v","error","-y","-i",pcm,"-af",`volume=${-3-peak}dB`,"-ar","44100","-c:a","libmp3lame","-b:a","80k","-map_metadata","-1","-f","mp3",stage]);
+      execFileSync("ffmpeg", ["-v","error","-y","-i",pcm,"-af",`volume=${gainDb}dB`,"-ar","44100","-c:a","libmp3lame","-b:a","80k","-map_metadata","-1","-f","mp3",stage]);
       renameSync(stage, file);
     } finally {
       rmSync(stage, {force:true});

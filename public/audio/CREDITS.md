@@ -29,7 +29,7 @@ Generated with ElevenLabs Sound Effects v3 for this project. Mono MP3 at 80 kbps
 | File | Generation prompt |
 |---|---|
 | `hull-wind.mp3` | From inside a parked insulated steel polar tractor on a frozen Texas plain. Deep soft wind pressure swells beyond the wall, with a few tiny dry ice grains ticking the round window. Quiet even room tone, no engine, voices or music. |
-| `prairie-wind.mp3` | Standing outdoors on an empty frozen Texas prairie. Open crosswind with fine dry powder skittering along the crust, broad gentle gusts and a thin bright hiss. No structures whistling, footsteps, voices or music. |
+| `prairie-wind.mp3` | Field recording on flat, treeless frozen prairie. Continuous soft broadband winter wind, slowly varying in volume. Fine dry snow powder skitters across hard crust with a faint irregular sandy hiss. Open air, unpitched and even. No whistling, howling, tonal gusts, resonant pitches, vocal-like formants, voices or music. |
 | `utility-pump.mp3` | Close recording of a small salvaged battery inverter and slow water filter pump inside a plywood locker. Soft low electric whirr with a faint uneven impeller pulse. Steady running, intimate, no switches or music. |
 | `grow-ballast.mp3` | Close recording of one old fluorescent grow light ballast, a warm thin mains buzz with faint harmonic flutter in a quiet steel cabin. Constant level, no switching, splashing or music. |
 | `hatch-open.mp3` | One stiff iron boarding handwheel makes a short grinding turn, a latch drops, and a cold rubber door gasket peels free. Close, weighty, restrained mechanical foley, no footsteps. |
