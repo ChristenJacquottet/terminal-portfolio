@@ -60,7 +60,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
   const y = hull.portHeight - hull.deck;
   const frame = new Group();
   frame.name = 'window';
-  frame.userData.hotspot = { kind: 'time', label: 'the porthole' };
+  frame.userData.hotspot = { kind: 'time', label: 'The porthole' };
   const pane = new CircleGeometry(hull.portRadius - 0.007, 48);
   const glass = new MeshBasicMaterial({color:0xd9e5ed, transparent:true, opacity:.32, depthWrite:false, side:DoubleSide});
   glass.onBeforeCompile = shader => {

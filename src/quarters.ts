@@ -122,16 +122,16 @@ export function playableQuarters(
   const plates = (root: Group) => {
     root.traverse((o) => {
       if (o.name.startsWith('repair-log__')) {
-        o.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read the watch log' };
+        o.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read watch log' };
       }
       if (o.name.startsWith('airlock-checklist__') || o.name.startsWith('repair-galley-note__') || o.name.startsWith('core-charge-note__')) {
         const galley = o.name.startsWith('repair-galley-note__');
         o.userData.plateDirection = galley ? new Vector3(0,0,1) : new Vector3(-1,0,0);
-        const label = galley ? 'Irving pantry note' : o.name.startsWith('core-') ? 'Cold battery reminder' : 'Hatch reminder';
-        o.userData.hotspot = { kind: 'cabinPlate', label, hint: 'read the note' };
+        const label = galley ? 'Irving pantry note' : o.name.startsWith('core-') ? 'Cold battery note' : 'Hatch reminder';
+        o.userData.hotspot = { kind: 'cabinPlate', label, hint: 'read note' };
       }
       if (o.name.startsWith('route-sheet__'))
-        o.userData.hotspot = { kind: 'routeChart', label: 'North Texas route chart', hint: 'read the map' };
+        o.userData.hotspot = { kind: 'routeChart', label: 'DFW route chart', hint: 'read map' };
     });
   };
 

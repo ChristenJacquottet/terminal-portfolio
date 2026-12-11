@@ -650,9 +650,11 @@ export async function createDesk(opts: {
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  // Start at full detail. Sustained slow navigation can reduce just the 3D drawing buffer.
-  const nativeRatio = Math.min(window.devicePixelRatio, isPhone ? 1.25 : 1.5);
-  renderer.setPixelRatio(nativeRatio);
+  // Start at crisp native detail when stationary; adapt gently during active movement on laptops.
+  const sharpRatio = () => Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 2);
+  const motionCap = () => Math.min(sharpRatio(), isPhone ? 1.25 : 1.5);
+  let motionRatio = motionCap();
+  renderer.setPixelRatio(sharpRatio());
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -932,6 +934,8 @@ export async function createDesk(opts: {
     camera.aspect = vw / vh;
     if (!transitioning && !seated && !monitorFocused) camera.fov = walking ? walkFov() : framedNow ? FOV : deskFov();
     camera.updateProjectionMatrix();
+    motionRatio = Math.min(motionRatio, motionCap());
+    applyPixelRatio(sharpRatio());
     renderer.setSize(vw, vh);
     css.setSize(vw, vh);
     fitTube();
@@ -1104,38 +1108,65 @@ export async function createDesk(opts: {
   const weatherCache = portWeatherCache(renderer, assets.prairie.flakes);
   let weatherOnly = false;
   let weatherTimer = 0, weatherFrame = 0, weatherDue = 0;
-  let slowFrames = 0, fastFrames = 0, weatherPaused = false;
+  let settleSharpTimer = 0, sharpPending = false;
+  let slowFrames = 0, severeFrames = 0, fastFrames = 0, weatherPaused = false;
+  function applyPixelRatio(next: number) {
+    if (Math.abs(renderer.getPixelRatio() - next) <= 0.005) return false;
+    weatherCache.release();
+    renderer.setPixelRatio(next);
+    return true;
+  }
+  function clearSettleSharp() {
+    if (settleSharpTimer) {
+      clearTimeout(settleSharpTimer);
+      settleSharpTimer = 0;
+    }
+  }
+  function scheduleSharpRestore() {
+    if (editing || settleSharpTimer || sharpPending || seated || host.hidden || document.hidden) return;
+    if (Math.abs(renderer.getPixelRatio() - sharpRatio()) <= 0.005) return;
+    settleSharpTimer = window.setTimeout(() => {
+      settleSharpTimer = 0;
+      if (editing || seated || host.hidden || document.hidden || activePointers.size) return;
+      if (Math.abs(renderer.getPixelRatio() - sharpRatio()) <= 0.005) return;
+      sharpPending = true;
+      request();
+    }, 180);
+  }
   function sampleBudget(drawMs: number, interval = 0) {
     if (editing) return;
     // Submission time catches a busy main thread. Consecutive missed refreshes
     // also catch a saturated GPU without a synchronous readback.
-    const slow = drawMs >= 23 || interval > 35;
+    const slow = drawMs >= 22 || interval > 34;
+    const severe = drawMs >= 38 || interval > 52;
     slowFrames = slow ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    severeFrames = severe ? severeFrames + 1 : Math.max(0, severeFrames - 1);
     if (slowFrames >= 3) {
       weatherPaused = true;
       weatherCache.release();
       fastFrames = slowFrames = 0;
-      const ratio = renderer.getPixelRatio();
-      if (ratio > .75) {
-        renderer.setPixelRatio(Math.max(.75, ratio - .25));
-        request(); // resizing clears the default framebuffer
+      const floor = isPhone || severeFrames >= 2 ? 0.85 : 1.0;
+      if (severeFrames >= 2) severeFrames = 0;
+      if (motionRatio > floor) {
+        motionRatio = Math.max(floor, Math.round((motionRatio - 0.25) * 100) / 100);
+        if (renderer.getPixelRatio() > motionRatio + 0.005) pendingDraw = true;
       }
     } else if (interval > 0) {
-      fastFrames = !slow && interval < 24 && drawMs < 12 ? fastFrames + 1 : 0;
-      if (fastFrames >= 180) {
+      fastFrames = !slow && interval < 24 && drawMs < 13 ? fastFrames + 1 : 0;
+      if (fastFrames >= 60) {
         fastFrames = 0;
         weatherPaused = false;
         weatherGpuMs = 0;
-        if (renderer.getPixelRatio() < nativeRatio) {
-          renderer.setPixelRatio(Math.min(nativeRatio, renderer.getPixelRatio() + .25));
-          weatherCache.release();
-          request();
+        const cap = motionCap();
+        if (motionRatio < cap) {
+          motionRatio = Math.min(cap, Math.round((motionRatio + 0.25) * 100) / 100);
+          if (renderer.getPixelRatio() < motionRatio - 0.005) pendingDraw = true;
         }
       }
     }
   }
   function idleAllowed() {
-    return !weatherPaused && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
+    return !weatherPaused && !settleSharpTimer && !sharpPending && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
   }
   const weatherGL = renderer.getContext() as WebGL2RenderingContext;
   let gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
@@ -1219,6 +1250,19 @@ export async function createDesk(opts: {
     });
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
+    const lookDelta = look.active
+      ? Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean)
+      : 0;
+    const inMotion = !editing && !seated && !host.hidden && !document.hidden &&
+      (striding || (moving && (!look.active || lookDelta > 0.004)) || tweening || activePointers.size > 0 || Boolean(outside?.active && outside.moving));
+    if (inMotion) {
+      clearSettleSharp();
+      sharpPending = false;
+      applyPixelRatio(motionRatio);
+    } else if (sharpPending) {
+      sharpPending = false;
+      applyPixelRatio(sharpRatio());
+    }
     weatherCache.invalidate();
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     let weatherVisible=!!outside?.active;
@@ -1231,7 +1275,7 @@ export async function createDesk(opts: {
       const exploring = walking || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
       if (!editing) {
         const lookingAway = Math.abs(look.yaw) > .24 || Math.abs(look.pitch) > .24;
-        deskBays.update(camera, (walking || lookingAway) && !motions.size);
+        deskBays.update(camera, walking || (lookingAway && !motions.size));
       }
       // Sightline previews already cover a seated turn. Start expensive bay uploads
       // when the head settles, or on entry to the walking/station view.
@@ -1239,7 +1283,7 @@ export async function createDesk(opts: {
       quarters.visible(camera, streamBays && !transitioning && !seated && canWalkOnSupply());
       updateLens?.();
       renderer.render(scene, camera);
-      css.render(terminalScene, camera);
+      if (!restoreStrip) css.render(terminalScene, camera);
       const server = props.get("server");
       if (server && opts.sound) {
         camera.worldToLocal(server.getWorldPosition(fanPosition));
@@ -1257,9 +1301,11 @@ export async function createDesk(opts: {
       stats.frames++;
     }
     const navigating = !transitioning && !seated && !host.hidden && !document.hidden &&
-      (striding || moving || outside?.active);
+      (striding || moving || Boolean(outside?.active && (outsideMoving || outside.moving)));
     if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
     lastMotionFrame = navigating ? now : 0;
+    const stillMotion = inMotion || Boolean(outsideMoving);
+    if (!stillMotion) scheduleSharpRestore();
     const outsideWeather = outside?.active && !reduced() && !document.hidden;
     if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
       pendingDraw = false;
@@ -1445,6 +1491,11 @@ export async function createDesk(opts: {
     chair.rotation.y = turn + CHAIR.swivel * swing;
   }
   /** Rolls it there over `ms`, with the casters heard from where the chair is. */
+  function setChairLazyShadow(lazy: boolean) {
+    props.get("chair")?.traverse((o) => {
+      if ((o as Mesh).isMesh) o.userData.lazyShadow = lazy;
+    });
+  }
   function moveChair(to: number, ms: number) {
     const from = chairRig.out;
     if (from === to) return Promise.resolve();
@@ -1455,11 +1506,16 @@ export async function createDesk(opts: {
       const distance = Math.max(0.01, fanPosition.length());
       opts.sound.play("chairRoll", { pan: 0.7 * fanPosition.x / distance, volume: Math.min(0.85, 1.3 / (0.4 + distance)) });
     }
+    // Defer the full-room shadow redraw until the chair comes to rest.
+    setChairLazyShadow(true);
     return animate(ms, (t) => {
       if (id === chairRig.run) poseChair(from + (to - from) * (to > from ? easeOutCubic(t) : smooth(t)));
     }).then(() => {
-      if (id === chairRig.run) poseChair(to);
-      relight();
+      if (id === chairRig.run) {
+        poseChair(to);
+        setChairLazyShadow(false);
+        relight();
+      }
     });
   }
 

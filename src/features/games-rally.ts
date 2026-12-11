@@ -31,7 +31,7 @@ const line = () => `rally: ${rally} · best ${Math.max(best, rally)}`;
 function show() {
   // the chip, if it's showing the ball right now
   const chip = document.querySelector<HTMLElement>(".prop-label");
-  if (chip && !chip.hidden && chip.querySelector("b")?.textContent === "tennis ball") {
+  if (chip && !chip.hidden && chip.querySelector("b")?.textContent?.toLowerCase() === "tennis ball") {
     let span = chip.querySelector("span");
     if (!span) chip.append((span = document.createElement("span")));
     span.textContent = hint();
@@ -150,13 +150,13 @@ async function fly() {
 const rallyFeature: Feature = {
   name: "games-rally",
   hotspots: {
-    ball: { kind: "games-rally", label: "tennis ball", hint: "keep it up" },
-    racquet: { kind: "games-rally", label: "a wooden racquet", hint: "tennis at Taylor" },
+    ball: { kind: "games-rally", label: "Tennis ball", hint: "keep it up", tooltip: true },
+    racquet: { kind: "games-rally", label: "a wooden racquet", hint: "tennis at Taylor", tooltip: false },
   },
   label(object, spot) {
     if (spot.kind !== "games-rally") return null;
-    if (object.name === "ball") return ["tennis ball", hint()];
-    return ["a wooden racquet", best ? `tennis at Taylor · best rally ${best}` : "tennis at Taylor · hit the ball"];
+    if (object.name === "ball") return ["Tennis ball", hint()];
+    return ["a wooden racquet", best ? `best rally ${best}` : "hit the ball"];
   },
   actions: {
     async "games-rally"({ object, animate }) {

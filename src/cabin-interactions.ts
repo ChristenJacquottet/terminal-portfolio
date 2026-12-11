@@ -89,6 +89,8 @@ type Spec = {
   say?: string[] | (() => string);
   /** Needs the cabin supply; the string is the caption while it is dead. */
   powered?: string;
+  /** Show the floating hover tooltip (stateful switches, utilities, and live instruments only). */
+  tooltip?: boolean;
   /** Replaces the default cue, caption and motion. */
   act?: (ctx: ActionCtx, part: Part) => void | Promise<void>;
   /**
@@ -426,7 +428,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     place(part, glow);
     fix(part, glow, on[key]);
   };
-  const switched = (key: keyof typeof on) => () => (on[key] ? 'switch it off' : 'switch it on');
+  const switched = (key: keyof typeof on) => () => (on[key] ? 'switch off' : 'switch on');
 
   // ── the grow trays: the crops are instanced, so a rustle moves instances, not a mesh ──
   const leaf = new Matrix4();
@@ -489,16 +491,16 @@ export function cabinInteractions(deck: Group, request: () => void) {
       cue: 'gaugeTap', move: { kind: 'tap', axis: 'x' },
       say: ['Dash gauges · oil 0 psi · coolant 14 °F · cold since Sunday', 'Block heater · 600 W off the bank · three hours to a safe crank',
         'Fuel · main tank 61 % · two cans in the airlock', 'Engine hours · 1,412 · mechanical injection, nothing to query'] },
-    { id: 'hf-scanner', label: 'HF scanner', hint: 'listen, passive only',
+    { id: 'hf-scanner', label: 'HF scanner', hint: 'listen · passive', tooltip: true,
       at: [{ bay: 'wheelhouse', from: ['cab-kit'], boxes: [[-3.67, 0.78, -1.91, -3.4, 0.95, -1.62]] }],
       cue: 'hfSweep', volume: 0.8, move: { kind: 'tap', axis: 'y' }, powered: 'HF scanner · dark · it rides the same 24 V bus',
       say: ['HF scanner · 7.180 MHz · squelch closed · nothing tonight', 'HF scanner · voice only · the transmit lead is cut and taped',
         'HF scanner · 4.6 MHz · one long tone on the hour, then gone'] },
-    { id: 'cab-torch', label: 'Cab torch', hint: switched('torch'),
+    { id: 'cab-torch', label: 'Cab torch', hint: switched('torch'), tooltip: true,
       at: [{ bay: 'wheelhouse', from: ['cab-kit'], boxes: [[-3.22, 0.84, 1.81, -2.985, 0.905, 1.89]] }],
       act: battery('torch', 'Cab torch · on · two D cells, the last good pair', 'Cab torch · off · back in its cradle'),
       mounted: glowing('torch', (_, glow) => { glow.position.set(-3.2055, 0.873, 1.846); glow.rotation.y = -Math.PI / 2; }, 0.021, true) },
-    { id: 'headlamp', label: 'Headlamp', hint: switched('headlamp'),
+    { id: 'headlamp', label: 'Headlamp', hint: switched('headlamp'), tooltip: true,
       at: [{ fitting: 'headlamp' }],
       act: battery('headlamp', 'Headlamp · on · red filter first, white only inside', 'Headlamp · off · hung back by the door'),
       mounted: glowing('headlamp', (part, glow) => {
@@ -542,7 +544,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     { id: 'holster', label: 'Holster', hint: 'check the snap',
       at: [{ fitting: 'holster', pivot: 'top' }], cue: 'fabric', volume: 0.8, move: { kind: 'swing', axis: 'x', amount: 0.04 },
       say: ['Holster · flap snapped · within reach of the pillow', 'Holster · oiled Sunday · not drawn since Gainesville'] },
-    { id: 'cot-torch', label: 'Cot torch', hint: switched('cot'),
+    { id: 'cot-torch', label: 'Cot torch', hint: switched('cot'), tooltip: true,
       at: [{ bay: 'berths', from: ['repair-cot'], boxes: [[-1.67, 0.79, 1.24, -1.58, 1.085, 1.33]] }],
       act: battery('cot', 'Cot torch · on · enough to read the page by', 'Cot torch · off · clipped where a hand finds it'),
       mounted: glowing('cot', (_, glow) => { glow.position.set(-1.626, 1.0725, 1.285); glow.rotation.x = -Math.PI / 2; }, 0.024, true) },
@@ -551,7 +553,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       say: ['Under-cot spares · fuel filters, belts, one injector · all of it Soviet thread', 'Under-cot tray · sheet steel · slides out an inch and binds'] },
 
     // Grow rack and bench
-    { id: 'grow-tubes', label: 'Grow-rack tubes', hint: switched('grow'),
+    { id: 'grow-tubes', label: 'Grow-rack tubes', hint: switched('grow'), tooltip: true,
       // the tubes and the two reflector hoods they hang in
       at: [{ bay: 'garden', from: ['Tube glass', 'Enamel and rubber', 'Galvanized sheet and ferrules'],
         boxes: [[-1.32, 0.985, 1.42, 0.2, 1.11, 1.66], [-1.32, 1.6, 1.42, 0.2, 1.73, 1.66]] }],
@@ -563,7 +565,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       mounted: () => void (on.grow || growLevel(0)) },
     { id: 'grow-trays', label: 'Grow trays', hint: 'brush the leaves',
       at: [{ bay: 'garden', from: ['Port grow rack'] }], act: rustle },
-    { id: 'bench-lamp', label: 'Bench task lamp', hint: switched('bench'),
+    { id: 'bench-lamp', label: 'Bench task lamp', hint: switched('bench'), tooltip: true,
       at: [{ fitting: 'robotics', from: ['Robotics diffuser', 'Robotics glass', 'Robotics metal', 'Robotics paint'],
         boxes: [[0.125, 0.878, 0.525, 0.225, 0.955, 0.61], [0.15, 0.93, 0.53, 0.22, 1.25, 0.64], [-0.1, 1.06, 0.48, 0.2, 1.26, 0.66]] }],
       powered: 'Bench task lamp · dark · same circuit as the rack',
@@ -572,7 +574,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         cueOn: 'lampOn', cueOff: 'switch',
       }),
       mounted: () => void (on.bench || benchLevel(0)) },
-    { id: 'bench-radio', label: 'Bench radio', hint: 'sweep the band',
+    { id: 'bench-radio', label: 'Bench radio', hint: 'sweep band', tooltip: true,
       at: [{ fitting: 'radio' }], powered: 'Bench radio · dead · breaker is open',
       act: async (ctx, part) => {
         ctx.sfx('hfSweep', part.holder);
@@ -609,7 +611,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       say: ['Trowel · for the trays · and for the steps when they ice'] },
 
     // Mess and route table
-    { id: 'mess-lamp', label: 'Mess clamp lamp', hint: switched('mess'),
+    { id: 'mess-lamp', label: 'Mess clamp lamp', hint: switched('mess'), tooltip: true,
       at: [{ bay: 'mess', from: ['mess-kit', 'reading-bulb'], boxes: [[0.72, 0.68, 1.44, 1.04, 1.26, 1.56]] }],
       powered: 'Mess clamp lamp · dark · breaker is open',
       act: toggle('mess', messLevel, {
@@ -663,7 +665,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       at: [{ fitting: 'galley-kit', from: ['pot_2_camping_pot_1_0'] }],
       cue: 'jugSlosh', volume: 0.7, move: { kind: 'rock', axis: 'x', amount: 0.05 },
       say: ['Melt pot · snow in, a third of it water out', 'Melt pot · skim it, boil it, then the filters'] },
-    { id: 'stove', label: 'Stove burner', hint: () => (on.burner ? 'shut the ring off' : !supply() ? 'breaker is open' : !on.gas ? 'valve is shut' : 'light the ring'),
+    { id: 'stove', label: 'Stove burner', hint: () => (on.burner ? 'shut ring off' : !supply() ? 'breaker open' : !on.gas ? 'valve shut' : 'light ring'), tooltip: true,
       at: [{ bay: 'galley', from: ['galley'], boxes: [[0.35, 0.84, -1.885, 1.24, 0.915, -1.355], [0.49, 0.71, -1.38, 1.11, 0.78, -1.325]] }],
       act: async (ctx, part) => {
         const ring = glowOf(part);
@@ -701,7 +703,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         ring.position.set(0.8, 0.8835, -1.62);
         fix(part, ring, on.burner);
       } },
-    { id: 'gas-bottle', label: 'Gas bottle', hint: () => (on.gas ? 'shut the valve' : 'open the valve'),
+    { id: 'gas-bottle', label: 'Gas bottle', hint: () => (on.gas ? 'shut valve' : 'open valve'), tooltip: true,
       at: [{ bay: 'galley', from: ['galley'], boxes: [[0.32, 0, -1.215, 0.635, 0.63, -0.955]] }],
       act: async (ctx, part) => {
         on.gas = !on.gas;
@@ -734,7 +736,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       say: ['Brush and scrubber · sand and a cup of water does the pan'] },
 
     // Life-support locker
-    { id: 'batteries', label: 'Battery bank', hint: 'read the monitor',
+    { id: 'batteries', label: 'Battery bank', hint: 'read monitor', tooltip: true,
       at: [{ fitting: 'utility-batteries' }],
       act: async (ctx, part) => {
         ctx.sfx('relay', part.holder, 0.8);
@@ -747,11 +749,11 @@ export function cabinInteractions(deck: Group, request: () => void) {
             'LiFePO4 8S · 24 V · 200 Ah · pulled from a Lewisville solar shed'][i % 3]);
         await move(ctx, part, { kind: 'tap', axis: 'x' });
       } },
-    { id: 'main-dc', label: 'Main DC panel', hint: 'read the load',
+    { id: 'main-dc', label: 'Main DC panel', hint: 'read load', tooltip: true,
       at: [{ bay: 'utility', from: ['core-power'], boxes: [[3.76, 0.6, 0.27, 4.2, 1.02, 0.56]] }],
       cue: 'relay', volume: 0.7, move: { kind: 'tap', axis: 'x' },
       say: () => (supply() ? `Main DC · 24 V bus · ${load()} W out · fuse cool` : 'Main DC · breaker open · 9 W standby on pilot and pad') },
-    { id: 'water-pump', label: 'Water pump', hint: () => (on.pump ? 'shut it down' : 'run it'),
+    { id: 'water-pump', label: 'Water pump', hint: () => (on.pump ? 'shut down' : 'run pump'), tooltip: true,
       at: [{ bay: 'utility', from: ['core-water'], boxes: [[3.915, 0.92, 0.005, 4.13, 1.105, 0.135]] }],
       powered: 'Water pump · stopped · no 24 V with the breaker open',
       act: async (ctx, part) => {
@@ -886,6 +888,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       kind: 'cabin',
       id: spec.id,
       label: spec.label,
+      tooltip: Boolean(spec.tooltip),
       // chrome-caption.ts reads `hint` for the ambient strip: keep it live as well
       get hint() {
         return spot.read()[1];
@@ -936,6 +939,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
           const part: Part = { spec, holder: frame, pivot: frame, from: root };
           frame.userData.hotspot = {
             kind: 'cabin', id: spec.id, label: spec.label, hint: spec.hint as string,
+            tooltip: Boolean(spec.tooltip),
             read: () => [spec.label, spec.hint as string],
             act: (ctx) => void ctx.once(frame, async () => spec.act!(ctx, part)),
           } satisfies CabinHotspot;

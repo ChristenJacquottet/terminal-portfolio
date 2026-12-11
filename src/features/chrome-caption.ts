@@ -29,8 +29,8 @@ function ofKind(root: Object3D, kind: string) {
 const present = (desk: DeskApi, names: string[]) => names.filter((n) => desk.props.has(n)).length;
 const LAB = ["server", "switch", "nas", "crt", "picluster", "ups", "thinkpad", "macbook", "c64"];
 const PEGS = ["pliers", "screwdrivers", "cutters", "tape", "cableloop", "rule"];
-/** A story paper: "Printout" on the left, its project (from its hint, "RAG Crawler · read it") on the right. */
-const paper = (thing: string) => (_: DeskApi, o: Object3D): Caption => [thing, (spotOf(o)?.hint ?? "").replace(/ · read it$/, "")];
+/** A story paper: "Printout" on the left, its project title on the right. */
+const paper = (thing: string) => (_: DeskApi, o: Object3D): Caption => [thing, spotOf(o)?.label ?? ""];
 
 /** Every prop by name (props.ts `put`, lab, the window), in my words. */
 const CAPTIONS: Record<string, Say> = {

@@ -63,7 +63,7 @@ async function backup(desk: DeskApi, nas: Object3D, sfx: (cue: string, at?: Obje
 
 const nas: Feature = {
   name: "consequences-nas",
-  hotspots: { nas: { kind: "nas", label: "the NAS", hint: "run a backup" } },
+  hotspots: { nas: { kind: "nas", label: "The NAS", hint: "run backup" } },
   actions: {
     nas({ object, desk, sfx, motions, once }) {
       const d = desk();
@@ -75,8 +75,8 @@ const nas: Feature = {
   },
   label(object) {
     if (object.name !== "nas") return null;
-    if (progress >= 0) return ["the NAS", `backing up · ${Math.floor(progress * 100)}%`];
-    if (doneAt && performance.now() - doneAt < 60000) return ["the NAS", "backed up just now"];
+    if (progress >= 0) return ["The NAS", `backing up · ${Math.floor(progress * 100)}%`];
+    if (doneAt && performance.now() - doneAt < 60000) return ["The NAS", "backed up"];
     return null;
   },
   // The QNAP model has no lights: a status LED and a disk LED on its front, by the top left.

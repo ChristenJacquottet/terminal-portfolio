@@ -159,7 +159,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     (Math.abs(x) >= dimensions.length/2+.32 || Math.abs(z) >= dimensions.innerHalfWidth+.52);
   const walk = cabinWalk(()=>dialog.open && readyToDraw && walking && !passage, request, canStand, dialog, "snow-step");
   dialog.append(walk.pad);
-  let pointer:number|undefined, lastX=0, lastY=0;
+  let pointer:number|undefined, lastX=0, lastY=0, lastMoveAt=0;
+  function noteMove() { lastMoveAt = performance.now(); }
   function face(){
     camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+1.66+lift;
     camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -216,7 +217,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       if(!walking || passage || e.pointerId!==pointer)return;
       yaw-=(e.clientX-lastX)*.004;
       pitch=Math.max(-1.25,Math.min(1.25,pitch-(e.clientY-lastY)*.004));
-      lastX=e.clientX;lastY=e.clientY;face();request();
+      lastX=e.clientX;lastY=e.clientY;noteMove();face();request();
       return;
     }
     // Hovering: the same tag the cabin's props wear, over the pointer.
@@ -225,7 +226,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     tag.hidden = !over;
     if (over) {
       const x = Math.min(Math.max(10, e.clientX - tag.offsetWidth/2), innerWidth - tag.offsetWidth - 10);
-      tag.style.translate = `${Math.round(x)}px ${Math.round(Math.max(56, e.clientY - tag.offsetHeight - 22))}px`;
+      tag.style.translate = `${Math.round(x)}px ${Math.round(Math.max(56, e.clientY - tag.offsetHeight - 16))}px`;
       tag.style.setProperty('--tail', `${Math.round(Math.min(Math.max(14, e.clientX - x), tag.offsetWidth - 14))}px`);
     }
   });
@@ -453,6 +454,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
 
   return {
     get active() { return dialog.open; },
+    get moving() { return Boolean(passage || pointer !== undefined || performance.now() - lastMoveAt < 180); },
     /** Opens onto the prairie, on foot: the default out here. Orbit is a button away. */
     open(night: boolean) {
       if (dialog.open) return;
@@ -484,7 +486,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       // Clear of the boarding ladder, looking forward along the port flank.
       feet.set(LANDING.x,0,LANDING.z);yaw=LANDING.yaw;pitch=LANDING.pitch;
       orbitEye.copy(camera.position);onFootButton.disabled=orbitButton.disabled=true;mode(true);
-      controls.addEventListener("change", request);
+      controls.addEventListener("change", () => { noteMove(); request(); });
       void load();
       request();
     },
@@ -492,6 +494,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       if (!world || !readyToDraw) return false;
       const treading=tread(now);
       const moving=walk.step(now,feet,0,yaw,delta=>{yaw+=delta;}) || treading;
+      if (moving) noteMove();
       if(walking)face();
       fit();
       field.air.update(0,now);
