@@ -252,6 +252,62 @@ for z in (-.91, 1.045):
     draw_rings('Travel_scoop',outside,[(.151,.157,.159)]*(4*len(outside)))
 
 
+# 2032 field repairs share the scoop's vertex-colour batch. All coordinates
+# below are registered to the grounded donor mesh, not the interior desk origin.
+c = 'Travel_scoop'
+graphite = (.14,.16,.17)
+dull_zinc = (.52,.53,.50)
+# Gasket and compression straps line up with the splice bolts inside the radio room.
+for edge in (-1.985-.452, -1.985+.452):
+    key_box(c,edge,2.989,-1.989,.021,1.824,.019,graphite)
+    for y in (2.44,3.75):
+        key_box(c,edge,y,-2.004,.151,.045,.017,dull_zinc)
+        for dx in (-.051,.051):
+            rod(2,[(-2.013,.012,.012),(-2.021,.011,.011)],(edge+dx,y),COAL)
+for y in (2.082,3.896):
+    key_box(c,-1.985,y,-1.989,.920,.020,.019,graphite)
+
+# One second-hand panel on four short angle brackets. The centre roof hatch
+# starts aft of the panel. The outer sheet here measures y=4.225 m.
+px,pz=.49,-1.12
+for x in (px-.64,px+.64):
+    for z in (pz-.32,pz+.32):
+        key_box(c,x,4.233,z,.155,.020,.079,dull_zinc)
+        key_box(c,x,4.268,z,.034,.075,.055,COAL)
+key_box(c,px,4.315,pz,1.54,.041,.86,dull_zinc)
+key_box(c,px,4.339,pz,1.507,.010,.829,graphite)
+for i in range(8):
+    for j in range(4):
+        x=px+(i-3.5)*.185
+        z=pz+(j-1.5)*.201
+        ink=(.17+.012*((i+j)%3),.225,.263+.012*(j%2))
+        key_box(c,x,4.345,z,.180,.005,.196,ink)
+    key_box(c,x,4.349,pz,.004,.002,.798,(.47,.49,.49))
+
+# Telescoping receive whip on a reused pipe flange, with a side-mounted
+# insulator and strain relief. Both leads skirt the access hatch and meet
+# a packed gland directly over the aft drying locker.
+mx,mz=2.77,1.36
+key_box(c,mx,4.239,mz,.20,.030,.17,COAL)
+for start,height,radius,col in [(4.245,4.45,.046,COAL),(4.43,4.94,.027,dull_zinc),
+                                (4.92,5.37,.015,METAL),(5.35,5.71,.008,SOLE)]:
+    rod(1,[(start,radius,radius),(height,radius*.85,radius*.85)],(mz,mx),col)
+for y in (4.38,4.90,5.33):
+    rod(1,[(y,.037,.037),(y+.026,.037,.037)],(mz,mx),WEB)
+for dx in (-.073,.073):
+    for dz in (-.056,.056):
+        rod(1,[(4.249,.013,.013),(4.267,.012,.012)],(mz+dz,mx+dx),METAL)
+socket=(3.93,4.25,.34)
+trace(c,[(mx,4.43,mz),(mx+.06,4.36,mz+.02),(mx+.16,4.255,mz),
+         (3.77,4.245,1.32),(3.91,4.246,1.21),socket],(0,1,0),.014,graphite)
+trace(c,[(1.22,4.315,-1.33),(1.34,4.249,-1.40),(2.42,4.243,-1.39),
+         (3.77,4.245,-1.38),(3.94,4.246,-1.25),(3.95,4.246,.16),socket],
+      (0,1,0),.012,COAL)
+for x,z in [(1.53,-1.40),(2.48,-1.39),(3.54,-1.38),(3.4,1.34)]:
+    key_box(c,x,4.255,z,.031,.012,.057,dull_zinc)
+key_box(c,socket[0],4.246,socket[2],.14,.043,.13,graphite)
+key_box(c,socket[0],4.272,socket[2],.116,.014,.105,dull_zinc)
+
 for name,(points,faces,colors,smooth_flags) in BINS.items():
     mesh=bpy.data.meshes.new(name); mesh.from_pydata(points,[],faces); mesh.update()
     obj=bpy.data.objects.new(name,mesh); bpy.context.collection.objects.link(obj)

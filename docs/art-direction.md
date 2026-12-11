@@ -43,7 +43,7 @@ c-na.dev's props come from different makers and still look like one room. The me
 
 ## Sound
 
-Mechanical and quiet: key clicks, the disk drive, switches, the tape. Synthesised in the browser or CC0. Off until the visitor's first click, one `sound on|off` command and a mute button, ducked and muffled when you're inside the screen. Every cue sits in the room (a short synthesised reverb, less of it inside the screen) and comes from where its prop is on screen. Loops move: the hum swells slowly, the rack's fan is a little unsteady, the Walkman has wow and flutter. Nothing is a dry sample in the middle of the head.
+Mechanical and quiet: key clicks, the disk drive, switches, the tape. Browser synthesis and CC0 desk recordings sit alongside bespoke ElevenLabs cabin and prairie foley. Off until the visitor's first click, one `sound on|off` command and a mute button, ducked and muffled when you're inside the screen. Every cue sits in the room (a short synthesised reverb, less of it inside the screen) and comes from where its prop is on screen. Loops move: the hum swells slowly, the rack's fan is a little unsteady, the Walkman has wow and flutter. Nothing is a dry sample in the middle of the head.
 
 ## What the references taught us
 
@@ -54,7 +54,7 @@ Distilled from the research in `research/` (local only, not in the repo): a tear
 - **Coherence is a method, not one artist.** Mixed-source models look like one set when they share a palette, roughness bands and value structure (scripts/restyle.py), touch each other, and avoid photogrammetry noise. Prefer clean modelled props with separate moving parts; drop scans.
 - **Every navigation prop leads somewhere real.** Floppies open projects, the phone and answering machine get you in touch, the headphones switch the sound. Toys get small physical motions. Hover always says what a click does.
 - **Keep the terminal as DOM.** A texture-drawn terminal (Edward's approach) is seamless but blurry, unselectable and invisible to screen readers. Our CSS3D screen wins; the seam is fixed with the glass-shaped hand-off and one continuous camera move.
-- **Sound is quiet and mechanical**, with the room's sound ducked and muffled inside the screen (Henry's distance curve, MIT, credited). No audio from those sites is reusable; ours is synthesised or CC0.
+- **Sound is quiet and mechanical**, with the room's sound ducked and muffled inside the screen (Henry's distance curve, MIT, credited). No audio from those sites is reusable; our field recordings and their generation prompts are credited in `public/audio/CREDITS.md`.
 - **Licences are checked at the source**, every time: a model's page can claim CC BY for a game rip (our old phone was a Team Fortress 2 asset).
 - **Labels claim only what's true.** Props are period stand-ins, not things I owned; a label says what an object means to me, not that it's mine, unless it is.
 

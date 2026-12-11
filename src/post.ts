@@ -1,3 +1,4 @@
+import { readBootResponse } from "./cabin-boot";
 // The desk's finishing pass: the scene drawn once into an HDR target, then ambient occlusion (things
 // sit in their contact), a soft bloom on what glows, and the tone map and grade, in one composite.
 // Desktop only (phones keep the plain path), and like everything else it runs only when a frame is
@@ -344,16 +345,41 @@ export function postSupported(renderer: WebGLRenderer) {
 }
 
 /** The default desk capture is already filtered into Three's cube-UV roughness levels. */
-export async function loadDeskReflections(time: "dusk" | "night", priority: "auto" | "low" = "auto") {
-  const response = await fetch(`/textures/desk-${time}.bin`, { priority } as RequestInit);
-  if (!response.ok || !response.body) throw new Error("Missing desk reflection map");
-  const data = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+export function loadDeskReflections(time: "dusk" | "night" | "studio", priority: "auto" | "low" = "auto") {
+  return loadFilteredReflections(`/textures/desk-${time}.bin`, 256, priority, time === "studio");
+}
+
+export function loadPrairieReflections(directory: string) {
+  return loadFilteredReflections(directory + "prairie-reflections.bin", 128);
+}
+
+async function loadFilteredReflections(url: string, expectedHeight: number, priority: "auto" | "low" = "auto", studio = false) {
+  const response = await fetch(url, { priority } as RequestInit);
+  if (!response.ok || !response.body) throw new Error("Missing reflection map");
+  const stream = /desk-(dusk|studio)\.bin$/.test(url) ? readBootResponse(response,"reflection",url).body! : response.body;
+  const data = await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const header = new DataView(data);
   const width = header.getUint32(0, true), height = header.getUint32(4, true);
-  if (width !== 336 || height !== 256 || data.byteLength !== 8 + width * height * 8) {
-    throw new Error("Invalid desk reflection map");
+  let pixels: Uint16Array;
+  if (studio) {
+    const count = width*height;
+    if (width !== 768 || height !== 1024 || data.byteLength !== 8+count*2+count/8) {
+      throw new Error("Invalid studio reflection map");
+    }
+    const delta = new Uint16Array(data, 8, count);
+    const mask = new Uint8Array(data, 8+count*2);
+    pixels = new Uint16Array(count*4);
+    let value = 0;
+    for (let i=0; i<count; i++) {
+      value = (delta[i] + (i % width ? value : 0)) & 65535;
+      pixels[4*i] = pixels[4*i+1] = pixels[4*i+2] = value;
+      pixels[4*i+3] = mask[i>>3] & (1 << (i%8)) ? 0x3c00 : 0;
+    }
+  } else {
+    if (width !== 336 || height !== expectedHeight || data.byteLength !== 8+width*height*8) throw new Error("Invalid reflection map");
+    pixels = new Uint16Array(data, 8);
   }
-  const texture = new DataTexture(new Uint16Array(data, 8), width, height, RGBAFormat, HalfFloatType);
+  const texture = new DataTexture(pixels, width, height, RGBAFormat, HalfFloatType);
   texture.mapping = CubeUVReflectionMapping;
   texture.colorSpace = LinearSRGBColorSpace;
   texture.minFilter = texture.magFilter = LinearFilter;

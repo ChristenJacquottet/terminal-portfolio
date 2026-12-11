@@ -38,7 +38,7 @@ PAINT = {
     "Seat back pressing",
     "Folding radio shelf",
 }
-LEATHER = {"Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
+LEATHER = {"Mess cushion", "Mess bolster", "Mess welt", "Seat cushion", "Back pad", "Hide rain flap", "Seat welt"}
 
 
 def part(name, rings, color, smooth=False, tile=(0, 1), cap=True, ring_colors=None):
@@ -373,6 +373,54 @@ def hanging_spoons():
         part("Spoon bowl", rings, "#c0c8c3", smooth=True)
 
 
+def kettle(k,z):
+    # Raised shoulder and dark rolled bead catch the light separately from the lid.
+    turned(
+        "Kettle body",
+        k,
+        z,
+        [
+            (1.201, 0.083),
+            (1.207, 0.106),
+            (1.223, 0.118),
+            (1.245, 0.126),
+            (1.325, 0.125),
+            (1.356, 0.118),
+            (1.383, 0.094),
+            (1.393, 0.076),
+            (1.398, 0.076),
+        ],
+        "#be8150",
+        32,
+    )
+    turned(
+        "Rolled black enamel lip", k, z, [(1.393, 0.073), (1.395, 0.079), (1.401, 0.08), (1.404, 0.075)], IRON
+    )
+    turned("Domed lid", k, z, [(1.402, 0.076), (1.411, 0.066), (1.418, 0.047), (1.421, 0.019)], "#c69965")
+    turned("Bakelite lid pull", k, z, [(1.421, 0.01), (1.43, 0.01), (1.434, 0.021), (1.445, 0.019)], DARK, 16)
+    # The spout sweeps outward, then flares to an open mouth.
+    path = [
+        (k - 0.096, 1.262, z),
+        (k - 0.139, 1.28, z),
+        (k - 0.163, 1.31, z),
+        (k - 0.178, 1.35, z),
+        (k - 0.191, 1.374, z),
+        (k - 0.201, 1.381, z),
+    ]
+    tube("Drawn spout", path, [0.039, 0.036, 0.028, 0.020, 0.019, 0.024], "#be8150", 18, False)
+    tube("Spout throat", [path[-2], path[-1]], [0.015, 0.019], DARK, 18, False)
+    for s in [-1, 1]:
+        px = k + s * 0.113
+        tube("Riveted bail lug", [(px, 1.327, z), (px + s * 0.008, 1.327, z)], 0.018, IRON, 14)
+    arc = [
+        (k + 0.122 * cos(i * pi / 16), 1.327 + 0.205 * sin(i * pi / 16), z + 0.023 * sin(i * pi / 16))
+        for i in range(17)
+    ]
+    tube("Wire bail", arc, 0.006, STEEL)
+    tube("Turned wooden handgrip", arc[6:11], [0.011, 0.016, 0.017, 0.016, 0.011], "#76523a", 12)
+    turned("Kettle lining", k, z, [(1.253, 0.1263), (1.257, 0.1263)], "#c7aa78", 32)
+
+
 def galley():
     hanging_spoons()
     x, z = -0.39, 3.16
@@ -484,51 +532,7 @@ def galley():
             0.0065,
             STEEL,
         )
-    # Raised shoulder and dark rolled bead catch the light separately from the lid.
-    k = x + 0.11
-    turned(
-        "Kettle body",
-        k,
-        z,
-        [
-            (1.201, 0.083),
-            (1.207, 0.106),
-            (1.223, 0.118),
-            (1.245, 0.126),
-            (1.325, 0.125),
-            (1.356, 0.118),
-            (1.383, 0.094),
-            (1.393, 0.076),
-            (1.398, 0.076),
-        ],
-        "#be8150",
-        32,
-    )
-    turned(
-        "Rolled black enamel lip", k, z, [(1.393, 0.073), (1.395, 0.079), (1.401, 0.08), (1.404, 0.075)], IRON
-    )
-    turned("Domed lid", k, z, [(1.402, 0.076), (1.411, 0.066), (1.418, 0.047), (1.421, 0.019)], "#c69965")
-    turned("Bakelite lid pull", k, z, [(1.421, 0.01), (1.43, 0.01), (1.434, 0.021), (1.445, 0.019)], DARK, 16)
-    # The spout sweeps outward, then flares to an open mouth.
-    path = [
-        (k - 0.096, 1.262, z),
-        (k - 0.139, 1.28, z),
-        (k - 0.163, 1.31, z),
-        (k - 0.178, 1.35, z),
-        (k - 0.191, 1.374, z),
-        (k - 0.201, 1.381, z),
-    ]
-    tube("Drawn spout", path, [0.039, 0.036, 0.028, 0.020, 0.019, 0.024], "#be8150", 18, False)
-    tube("Spout throat", [path[-2], path[-1]], [0.015, 0.019], DARK, 18, False)
-    for s in [-1, 1]:
-        px = k + s * 0.113
-        tube("Riveted bail lug", [(px, 1.327, z), (px + s * 0.008, 1.327, z)], 0.018, IRON, 14)
-    arc = [
-        (k + 0.122 * cos(i * pi / 16), 1.327 + 0.205 * sin(i * pi / 16), z + 0.023 * sin(i * pi / 16))
-        for i in range(17)
-    ]
-    tube("Wire bail", arc, 0.006, STEEL)
-    tube("Turned wooden handgrip", arc[6:11], [0.011, 0.016, 0.017, 0.016, 0.011], "#76523a", 12)
+    kettle(x + 0.11,z)
     # A shallow frying pan hangs by its folding wire handle on the wall alongside the stove.
     px = -1.815
     ys = [
@@ -611,9 +615,6 @@ def galley():
                             (-1.0658, board_top + h, 3.235 + dz)], r, "#956c4c", 6)
         turned("Heel pore", -1.176 + h*.84, 3.235 + dz*.84,
                [(heel_top+.001, r), (heel_top+.0015, r)], "#956c4c", 6)
-    # An old enamel maker ran a narrow ivory band round the lower shoulder.
-    turned("Kettle lining", k, z, [(1.253, 0.1263), (1.257, 0.1263)], "#c7aa78", 32)
-
     # Hemmed enamel lining behind the wet counter. Each shallow pressing
     # stiffens the thin sheet and gives the inventory cards a flat mounting pad.
     section = [(1.038,3.402),(1.040,3.392),(1.047,3.392),(1.047,3.413),
@@ -791,38 +792,84 @@ def galley():
         )
 
 
-for name, build in [("wheelhouse", wheelhouse), ("galley", galley)]:
-    if "--" in sys.argv and name not in sys.argv[sys.argv.index("--") + 1:]:
-        continue
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete()
-    build()
-    objects = list(bpy.context.scene.objects)
-    for finish in ["hardware", "enamel", "upholstery", "stainless"]:
-        parts = [obj for obj in objects if obj and obj.get("finish") == finish]
-        if not parts:
+def mess():
+    """Fixed L-banquette recovered from the expedition mess; coordinates in cabin metres."""
+    # Shallow crown on each seat, rolled corners and a separate cord at the sewn seam.
+    # The corner return has its own footwell; no loose dining stool occupies the passage.
+    def cushion(x, z, w, d, level, dye):
+        profile = [(0, -.025), (.014, 0), (.075, .012), (.102, -.005), (.111, -.055)]
+        press("Mess cushion", x, z, [(level+h,w+edge,d+edge,.055) for h,edge in profile], dye)
+        outline = rounded(x, z, w+.011, d+.011, .054)
+        tube("Mess welt", [(a,level+.078,b) for a,b in outline+[outline[0]]], .0043, "#a18e75", 6)
+
+    for x, z, w, d in [(2.78,3.58,1.53,.47), (3.33,2.95,.43,.78)]:
+        press("Locker plinth", x,z,[(.012,w-.045,d-.035,.013),(.064,w,d,.019),
+                                    (.330,w,d,.019),(.343,w+.018,d+.01,.02)],"#717865")
+    for x, w, dye in [(2.39,.745,"#aa8d75"),(3.16,.745,"#ad957b")]:
+        cushion(x,3.57,w,.49,.346,dye)
+        # Back bolster leans into the liner, with eased shoulder and lower return.
+        rings = [rounded(x,3.75+shift,w+edge,thick,r) for shift,edge,thick,r in
+                 [(-.035,-.02,.095,.034),(-.03,.008,.113,.043),(.02,0,.079,.03),(.023,-.04,.05,.02)]]
+        part("Mess bolster", [[(a,y,b) for a,b in rr] for rr,y in zip(rings,[.437,.52,.805,.834])], dye, True)
+        tube("Locker pull",[(x-.062,.257,3.337),(x-.062,.247,3.317),(x+.062,.247,3.317),
+                           (x+.062,.257,3.337)],.008,BRASS)
+    cushion(3.33,2.947,.455,.776,.346,"#9d8775")
+    press("Mess bolster",3.505,2.945,[(.439,.078,.76,.027),(.54,.081,.78,.03),
+                                       (.80,.065,.75,.025),(.82,.055,.72,.02)],"#a28c77")
+    # Heavy floor flange and a telescoping leg; the tabletop drops onto the bolted spider.
+    for x in [2.43,2.87]:
+        turned("Table pedestal",x,3.026,[(.012,.088),(.025,.088),(.038,.04),(.065,.031),
+                                     (.66,.029),(.711,.043),(.714,.084),(.724,.084)],STEEL)
+        for dx in [-.055,.055]:
+            turned("Anchor head",x+dx,3.026,[(.025,.008),(.031,.008)],BRASS,8)
+    # Two enamel bowls with rolled lips and unbroken inner profiles; the second watch has a cover.
+    for x,z in [(2.42,3.045),(2.89,3.11)]:
+        turned("Mess bowl",x,z,[(.773,.035),(.778,.046),(.802,.065),(.827,.079),(.834,.083),
+               (.838,.083),(.839,.077),(.83,.075),(.799,.054),(.782,.032),(.782,.001)],"#c9c2a6")
+    turned("Flask",2.83,2.89,[(.773,.044),(.782,.052),(.979,.051),(1.001,.033),
+                              (1.011,.031),(1.014,.037),(1.047,.037)],"#8a9187",24)
+    for x,z in [(2.12,3.75),(3.45,2.62)]:
+        turned("Bench anchor",x,z,[(.001,.048),(.012,.048),(.012,.022),(.023,.018)],STEEL,12)
+
+
+
+def export_fittings():
+    for name, build in [("wheelhouse", wheelhouse), ("galley", galley), ("mess", mess)]:
+        if "--" in sys.argv and name not in sys.argv[sys.argv.index("--") + 1:]:
             continue
-        # Keep Blender object references out of the loop after join removes mesh nodes.
-        objects = [obj for obj in objects if obj not in parts]
-        bpy.ops.object.select_all(action="DESELECT")
-        for obj in parts:
-            obj.select_set(True)
-        bpy.context.view_layer.objects.active = parts[0]
-        bpy.ops.object.join()
-        bpy.context.object.name = finish
-    bpy.ops.object.select_all(action="SELECT")
-    with TemporaryDirectory() as work:
-        raw = Path(work) / (name + ".glb")
-        bpy.ops.export_scene.gltf(
-            filepath=str(raw),
-            use_selection=True,
-            export_materials="NONE",
-            export_vertex_color="ACTIVE",
-            export_all_vertex_colors=True,
-            export_normals=True,
-            export_texcoords=True,
-            export_animations=False,
-        )
-        output = Path.cwd() / "public/models" / (name + "-metalwork.glb")
-        cli = Path.cwd() / "node_modules/@gltf-transform/cli/bin/cli.js"
-        run(["node", str(cli), "meshopt", str(raw), str(output), "--level", "high"], check=True)
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.ops.object.delete()
+        build()
+        objects = list(bpy.context.scene.objects)
+        for finish in ["hardware", "enamel", "upholstery", "stainless"]:
+            parts = [obj for obj in objects if obj and obj.get("finish") == finish]
+            if not parts:
+                continue
+            # Keep Blender object references out of the loop after join removes mesh nodes.
+            objects = [obj for obj in objects if obj not in parts]
+            bpy.ops.object.select_all(action="DESELECT")
+            for obj in parts:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = parts[0]
+            bpy.ops.object.join()
+            bpy.context.object.name = finish
+        bpy.ops.object.select_all(action="SELECT")
+        with TemporaryDirectory() as work:
+            raw = Path(work) / (name + ".glb")
+            bpy.ops.export_scene.gltf(
+                filepath=str(raw),
+                use_selection=True,
+                export_materials="NONE",
+                export_vertex_color="ACTIVE",
+                export_all_vertex_colors=True,
+                export_normals=True,
+                export_texcoords=True,
+                export_animations=False,
+            )
+            output = Path.cwd() / "public/models" / (name + "-metalwork.glb")
+            cli = Path.cwd() / "node_modules/@gltf-transform/cli/bin/cli.js"
+            run(["node", str(cli), "meshopt", str(raw), str(output), "--level", "high"], check=True)
+
+
+if __name__ == "__main__":
+    export_fittings()

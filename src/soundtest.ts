@@ -1,12 +1,14 @@
 // Dev-only audition panel (`?soundtest`), dynamically imported so visitors never download it.
 import { audio, type Cue } from "./audio";
+import { acoustics, beds, type FieldBed } from "./cabin-acoustics";
 
 const CUE_GROUPS: { label: string; cues: Cue[] }[] = [
   { label: "keyboard & system", cues: ["key", "keySpace", "keyReturn", "click", "switch", "boot"] },
+  { label: "2032 cabin & prairie", cues: ["deck-step", "snow-step", "rack-breaker", "shortwave-carrier", "hatch-open", "hatch-seal"] },
   { label: "disk ii", cues: ["diskInsert", "diskRead", "diskEject"] },
   { label: "surfaces", cues: ["woodKnock", "frameKnock", "ceramicSet", "glassTick", "fabric", "foliage", "cardFlick", "spoolRoll", "partsRattle", "cableBrush"] },
   { label: "home lab", cues: ["rackTap", "caseTap", "toolClink", "fanTest"] },
-  { label: "walkman & hinges", cues: ["tapeInsert", "tapeButton", "lidOpen", "lidClose"] },
+  { label: "walkman & hinges", cues: ["tapeInsert", "tapeEject", "tapeButton", "lidOpen", "lidClose"] },
   { label: "desk props", cues: ["phoneUp", "phoneDown", "paper", "tap", "clapper", "shutter", "spin", "slosh", "lampOn"] },
 ];
 
@@ -110,7 +112,7 @@ export function mountSoundTest() {
 
   panel.innerHTML = `
     <div class="soundtest-head">
-      <p class="soundtest-title">sound test <span>· 22 cues + loops</span></p>
+      <p class="soundtest-title">sound test <span>· foley & ambience</span></p>
       <div class="soundtest-row">
         <button type="button" data-mute></button>
         <button type="button" data-collapse title="minimise">–</button>
@@ -120,6 +122,7 @@ export function mountSoundTest() {
       <div class="soundtest-group">
         <p class="soundtest-label">loops & music</p>
         <div class="soundtest-row">
+          ${beds.map(id => `<button type="button" data-field-bed="${id}" aria-pressed="false">${id}</button>`).join("")}
           <button type="button" data-loop="room">loop: room</button>
           <button type="button" data-loop="hum">loop: hum</button>
           <button type="button" data-music>synthwave sample</button>
@@ -174,6 +177,17 @@ export function mountSoundTest() {
     collapseBtn.textContent = collapsed ? "–" : "+";
   });
 
+  const fieldButtons = panel.querySelectorAll<HTMLButtonElement>("[data-field-bed]");
+  for (const btn of fieldButtons) btn.onclick = () => {
+    const id = btn.dataset.fieldBed as FieldBed;
+    acoustics.audition = acoustics.audition === id ? null : id;
+    for (const b of fieldButtons) {
+      b.dataset.on = String(b.dataset.fieldBed === acoustics.audition);
+      b.setAttribute("aria-pressed", b.dataset.on);
+    }
+    acoustics.changed();
+    say(acoustics.audition ? `Auditioning ${id}` : "Ambience audition stopped.");
+  };
   const loopState = { room: false, hum: false };
   panel.querySelectorAll<HTMLButtonElement>("[data-loop]").forEach((btn) => {
     const name = btn.dataset.loop as "room" | "hum";

@@ -1,3 +1,10 @@
+import { openingSurfaces, readBootResponse, readOpeningFile, releaseOpeningFile, bootWork } from "./cabin-boot";
+import { deskResidency, deskShadowLayer } from './desk-residency';
+import { packedModel } from "./cabin-packs";
+import { prefetchTranscoder, prepareCabinGPU, usePackedModels } from './cabin-compression';
+import { cabinLoader } from './cabin';
+import { headphoneConnection } from "./headphones";
+import { portWeatherCache } from "./port-weather-cache";
 import { compactTouch } from "./device";
 // The desk scene: the computer on a desk in a room, with the live terminal mounted on the monitor.
 // Loaded on demand by `exit`, so the terminal itself never pays for three.js.
@@ -26,6 +33,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  MeshPhysicalMaterial,
   NoBlending,
   PerspectiveCamera,
   PlaneGeometry,
@@ -56,6 +64,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { locateMachine } from "./cabin-acoustics";
 import { cabinWalk, clearToStand } from "./cabin-walk";
 import { cabinStations, stations, type CabinStation } from "./cabin-stations";
 import { bus } from "./bus";
@@ -98,7 +107,6 @@ export const MODEL = {
 
 // Shared in-flight prefetches populate THREE.Cache so an `exit` mid-prefetch reuses the download.
 Cache.enabled = true;
-const binaryFlights = new Map<string, Promise<ArrayBuffer | null>>();
 const imageFlights = new Map<string, Promise<HTMLImageElement | null>>();
 const blobUrls: string[] = [];
 
@@ -106,19 +114,12 @@ function fetchBinaryCached(url: string, lowPriority: boolean): Promise<ArrayBuff
   Cache.enabled = true;
   const cached = Cache.get(`file:${url}`) as ArrayBuffer | undefined;
   if (cached) return Promise.resolve(cached);
-  const existing = binaryFlights.get(url);
-  if (existing) return existing;
-  const job = fetch(url, (lowPriority ? { priority: "low" } : {}) as RequestInit)
-    .then(async (res) => {
-      if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const buf = await res.arrayBuffer();
-      Cache.add(`file:${url}`, buf);
+  return readOpeningFile(url === MODEL.url ? "apple" : "bench",url,lowPriority)
+    .then(buf => {
+      Cache.add(`file:${url}`,buf);
+      releaseOpeningFile(url);
       return buf;
-    })
-    .catch(() => null)
-    .finally(() => binaryFlights.delete(url));
-  binaryFlights.set(url, job);
-  return job;
+    }).catch(() => null);
 }
 
 function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageElement | null> {
@@ -130,7 +131,7 @@ function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageE
   const job = fetch(url, (lowPriority ? { priority: "low" } : {}) as RequestInit)
     .then(async (res) => {
       if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const blob = await res.blob();
+      const blob = await readBootResponse(res,"surfaces",url).blob();
       const objUrl = URL.createObjectURL(blob);
       blobUrls.push(objUrl);
       const img = new Image();
@@ -145,8 +146,9 @@ function fetchImageCached(url: string, lowPriority: boolean): Promise<HTMLImageE
   return job;
 }
 
+let modelClaimed = false;
 let parsedModelJob: Promise<GLTF | null> | null = null;
-let parsedPropsJob: Promise<GLTF | null> | null = null;
+
 
 function parseGltfCached(url: string, lowPriority: boolean): Promise<GLTF | null> {
   return fetchBinaryCached(url, lowPriority).then(async (buf) => {
@@ -172,26 +174,29 @@ function loadDusk(priority: "auto" | "low" = "auto") {
 let warmJob: Promise<void> | null = null;
 
 /** Quietly warms THREE.Cache, decodes textures, and pre-parses GLBs at low priority once the terminal is idle. */
-export function prefetchDesk(onProgress?: (fraction: number) => void): Promise<void> {
+export function prefetchDesk(): Promise<void> {
   if (warmJob) return warmJob;
   MeshoptDecoder.useWorkers?.(2);
-  let doneWeight = 0;
-  const step = (w: number) => {
-    doneWeight = Math.min(1, doneWeight + w);
-    onProgress?.(doneWeight);
-  };
-  const texWeight = 0.11 / ROOM_TEXTURES.length;
-  parsedModelJob ??= parseGltfCached(MODEL.url, true);
-  parsedPropsJob ??= parseGltfCached(BENCH_URL, true);
+  openingSurfaces(ROOM_TEXTURES);
+  const appleBytes = fetchBinaryCached(MODEL.url, true);
+  // Network completion can land mid-keystroke. Let exit claim the cached bytes
+  // immediately; background parsing gets its own idle turn.
+  void appleBytes.then(buf => {
+    if (!buf) return;
+    const idle = window.requestIdleCallback ?? window.setTimeout;
+    idle(() => {
+      if (!modelClaimed) parsedModelJob ??= parseGltfCached(MODEL.url, true);
+    });
+  });
+
   warmJob = Promise.all([
     MeshoptDecoder.ready,
+    prefetchTranscoder().catch(() => null),
     loadDusk("low").catch(() => null),
-    parsedModelJob.then(() => step(0.28)),
-    parsedPropsJob.then(() => step(0.61)),
-    ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true).then(() => step(texWeight))),
-  ]).then(() => {
-    onProgress?.(1);
-  });
+    appleBytes,
+    fetchBinaryCached(packedModel(BENCH_URL), true),
+    ...ROOM_TEXTURES.map((url) => fetchImageCached(url, true)),
+  ]).then(() => {});
   return warmJob;
 }
 
@@ -207,7 +212,7 @@ export type Desk = {
 };
 
 /** One floppy per featured project, in the portfolio's order; loading one cats its file. */
-function featuredDisks(): Disk[] {
+export function featuredDisks(): Disk[] {
   return projects
     .filter((p) => p.featured && !p.archived)
     .slice(0, 8)
@@ -235,6 +240,8 @@ const PROTECTED_SUBNODES = new Set([
   "handset",
   "Empty.001_4",
   "walkman-lid",
+  "headphone-plug",
+  "headphone-lead",
   "joystick-stick", // games-arcade.ts: the stick leans with the arrow keys
 ]);
 
@@ -305,7 +312,7 @@ function toFloatClone(src: BufferGeometry): BufferGeometry {
 const batchedRoots = new WeakSet<Object3D>();
 
 /** Batches static same-material leaf meshes under `root` without touching named/interactive sub-parts. */
-function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Object3D) => boolean) {
+export function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Object3D) => boolean) {
   if (batchedRoots.has(root)) return;
   batchedRoots.add(root);
   root.traverse((o) => {
@@ -338,6 +345,30 @@ function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Obje
     }
   }
 
+  const tintBuckets = new Map<string, MeshStandardMaterial>();
+  const staticTints = ["rack", "patchleads", "drawers", "soldering", "spool", "clapper",
+    "shelf", "worldmap", "diploma", "pens", "mortarboard", "breadboard", "picluster"].includes(propName);
+  function batchTint(mesh: Mesh) {
+    const source = mesh.material as MeshStandardMaterial;
+    if (!staticTints || !source.isMeshStandardMaterial || source.transparent || source.vertexColors ||
+        source.emissive.getHex() !== 0 || Object.values(source).some(value => value?.isTexture) || mesh.geometry.hasAttribute("color") || source.onBeforeCompile !== MeshStandardMaterial.prototype.onBeforeCompile) return;
+    const {uuid, name, color, metadata, ...settings} = source.toJSON();
+    const signature = JSON.stringify(settings);
+    let tinted = tintBuckets.get(signature);
+    if (!tinted) {
+      tinted = source.clone();
+      tinted.color.setRGB(1, 1, 1);
+      tinted.vertexColors = true;
+      tintBuckets.set(signature, tinted);
+    }
+    const geometry = mesh.geometry.clone();
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) source.color.toArray(colors, i);
+    geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+    mesh.geometry = geometry;
+    mesh.material = tinted;
+  }
+
   const buckets = new Map<Material, Map<string, Mesh[]>>();
   const rel = new Matrix4();
 
@@ -356,6 +387,7 @@ function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (o: Obje
       Object.keys(mesh.geometry.morphAttributes).length === 0 &&
       mesh.matrixWorld.determinant() * rootDet > 0
     ) {
+      batchTint(mesh);
       const geo = mesh.geometry;
       const sig = `${mesh.castShadow ? 1 : 0}:${mesh.receiveShadow ? 1 : 0}:${mesh.renderOrder}:${geo.index ? 1 : 0}:${Object.keys(geo.attributes)
         .sort()
@@ -443,29 +475,13 @@ function standIn(): { root: Group; screen: Screen; tube: Mesh } {
   return { root, tube: bezel, screen: { center: new Vector3(0, 0.25, 0.108), normal: new Vector3(0, 0, 1), up: new Vector3(0, 1, 0), width: 0.29, height: 0.2175 } };
 }
 
-async function loadModel(onProgress: (f: number) => void): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
+export async function loadModel(): Promise<{ root: Group; screen: Screen; tube: Mesh } | null> {
   Cache.enabled = true;
-  let gltf: GLTF | null = null;
-  if (parsedModelJob) {
-    const job = parsedModelJob;
-    parsedModelJob = null;
-    gltf = await job;
-  } else {
-    if (binaryFlights.has(MODEL.url)) {
-      const buf = await binaryFlights.get(MODEL.url);
-      if (!buf) return null;
-    }
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    try {
-      gltf = await loader.loadAsync(MODEL.url, (e) => e.total && onProgress(e.loaded / e.total));
-    } catch {
-      return null;
-    }
-  }
+  modelClaimed = true;
+  const gltf = await (parsedModelJob ?? parseGltfCached(MODEL.url, false));
+  parsedModelJob = null;
   Cache.remove(`file:${MODEL.url}`);
   if (!gltf) return null;
-  onProgress(1);
   const model = gltf.scene;
   const root = new Group();
   root.add(model);
@@ -597,7 +613,6 @@ export async function createDesk(opts: {
   screenEl: HTMLElement;
   glow: string;
   onSitDown: () => void;
-  onProgress: (fraction: number, phase: string) => void;
   /** Types a command into the terminal (a floppy opens its project, the phone runs contact). */
   run: (command: string) => void;
   /** Clears the terminal and boots it again (the power strip). */
@@ -612,11 +627,17 @@ export async function createDesk(opts: {
     mount(parent: HTMLElement): void;
     muted(): boolean;
     setMuted(m: boolean): void;
+    onChange(fn: (muted: boolean) => void): void;
   };
 }): Promise<Desk> {
   const { host, screenEl } = opts;
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const isPhone = compactTouch();
+  const benchURL = packedModel(BENCH_URL);
+  const download = fetchBinaryCached(benchURL, false);
+  void prefetchTranscoder().catch(() => {});
+  MeshoptDecoder.useWorkers?.(2);
+  const modelJob = loadModel();
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -644,13 +665,15 @@ export async function createDesk(opts: {
   const roomReflections = !isPhone && postSupported(renderer);
   const baking = import.meta.env.DEV && new URLSearchParams(location.search).has("bake-room");
   const duskJob = roomReflections && !editing && !baking ? loadDusk().catch(() => null) : null;
-  if (!roomReflections) {
-    const pmrem = new PMREMGenerator(renderer);
-    const studio = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(studio, 0.04).texture;
-    studio.dispose();
-    pmrem.dispose();
-  }
+  const studioJob = roomReflections ? null : (baking ? Promise.resolve(null) : loadDeskReflections("studio").catch(() => null))
+    .then(texture => {
+      if (texture) { scene.environment = texture; return; }
+      const pmrem = new PMREMGenerator(renderer);
+      const studio = new RoomEnvironment();
+      scene.environment = pmrem.fromScene(studio, .04).texture;
+      studio.dispose();
+      pmrem.dispose();
+    });
 
   // Just enough fill that the shadowed faces still read: cool from above (the night), warm from the desk.
   const fill = new HemisphereLight("#6a7aa6", "#1a120b", 0.06);
@@ -677,49 +700,49 @@ export async function createDesk(opts: {
   // The computer and the room load together, so the first wide shot is never an empty void.
   const roomLoader = new GLTFLoader();
   roomLoader.setMeshoptDecoder(MeshoptDecoder);
-  MeshoptDecoder.useWorkers?.(2); // decode the models off the main thread
-  // Start the bench pack in parallel if idle prefetch hasn't pre-parsed it yet, and reuse any in-flight work.
-  const preParsedProps = parsedPropsJob;
-  parsedPropsJob = null;
-  const propsPrefetch = preParsedProps ? null : fetchBinaryCached(BENCH_URL, false);
-  const rawLoadAsync = roomLoader.loadAsync.bind(roomLoader);
+  const gpuReady = prepareCabinGPU(renderer).then(() => usePackedModels(cabinLoader));
+  // Unpack desk textures while the shell and reflections load. addProps
+  // joins this promise when the support surfaces are ready.
+  const bench = Promise.all([gpuReady,download]).then(() => cabinLoader.loadAsync(BENCH_URL));
+  void bench.catch(() => {}); // addProps handles this optional pack's failure.
   roomLoader.loadAsync = async (url, onProgress) => {
-    if (url === BENCH_URL) {
-      if (preParsedProps) {
-        const readyGltf = await preParsedProps;
-        if (readyGltf) {
-          onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
-          Cache.remove(`file:${url}`);
-          return readyGltf;
-        }
-      }
-      await propsPrefetch;
+    await gpuReady;
+    const gltf = url === BENCH_URL ? await bench : await cabinLoader.loadAsync(url, onProgress);
+    if (url === BENCH_URL) bootWork("decode",1);
+    if (url === BENCH_URL || url === "/models/fittings.glb") {
+      for (const prop of gltf.scenes) for (const map of textures(prop)) map.userData.deskOwned = true;
     }
-    const gltf = await rawLoadAsync(url, onProgress);
-    Cache.remove(`file:${url}`);
-    onProgress?.(new ProgressEvent("progress", { lengthComputable: true, loaded: 1, total: 1 }));
+    Cache.remove(`file:${packedModel(url)}`);
     return gltf;
   };
   Cache.enabled = true;
-  const roomAssets = imageFlights.size ? Promise.all([...imageFlights.values()]).then(loadRoom) : loadRoom();
+  openingSurfaces(ROOM_TEXTURES);
+  const surfaceImages = Promise.all(ROOM_TEXTURES.map(url => fetchImageCached(url,false)));
+  const roomAssets = loadRoom(gpuReady, surfaceImages);
   // Leave room in the progress bar for scene assembly and GPU preparation.
-  const loaded = await loadModel((f) => opts.onProgress(f * 0.17, "loading Apple II"));
+  const loaded = await modelJob;
   const { root, screen, tube } = loaded ?? standIn();
   root.name = "computer"; // the Apple II, for features (the caption names it)
   scene.add(root);
-  opts.onProgress(0.18, "building room");
+  bootWork("assembly",0);
   const assets = await roomAssets;
   const room = buildRoom(scene, assets, new Box3().setFromObject(root), {
     sunMapSize: isPhone ? 1024 : 2048,
   });
   // The home-lab corner, past the right end of the desk, sits in the wall's shadow from the low
   // left sun; place a soft room fill out in front of the angled rack so every shelf and tool reads.
+  // Start the small wall finish alongside the bench. Cold exit can reveal
+  // the base swatch immediately if the PBR triplet is still in transit.
+  const linerFinish=gpuReady.then(() => import('./period-weathering'))
+    .then(({finishRadioLiner})=>finishRadioLiner(assets.liner,room.deck.position))
+    .catch(error=>console.warn("Radio liner finish unavailable",error));
   const labLight = new PointLight("#ffd19c", 1.65, 4.2, 1.45);
   labLight.position.set(room.desk.maxX + 0.36, 0.62, room.wallZ + 1.05);
   scene.add(labLight);
   // The shipped lighting uses filtered room captures. The editor can capture changed geometry.
   let probe: ReturnType<typeof createRoomProbe> | undefined;
   const liveProbe = () => probe ??= createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64);
+  await studioJob;
   const bakedDusk = await duskJob;
   const authoredLighting = editing || baking;
   let bakedNight: Texture | null = null;
@@ -737,6 +760,7 @@ export async function createDesk(opts: {
   /** Dusk (the default: warm, everything reads) or the middle of the night (the window toggles it). */
   let time: Time = "dusk";
   let darken: (() => void) | null = null;
+  let registerBlackoutFittings: ((root: Object3D) => void) | null = null;
   let restoreStrip: (() => void) | null = null;
   let timeK = 0; // 0 dusk … 1 night, where the light is right now
   let screenGlow: PointLight | null = null; // made below, with the screen
@@ -864,7 +888,11 @@ export async function createDesk(opts: {
   const worldH = SCREEN_H * scale;
 
   // A near plane of 5 cm (the close-up is ~30 cm away) keeps depth precision for the flat props.
-  const quarters = cabinStations(scene, room.floorY, room.wallZ, assets.surfaceAtlas, request, () => !darken);
+  const deskBays = deskResidency(room.deck.position);
+  const quarters = cabinStations(room.deck, assets.liner, assets.tiles, () => {
+    registerBlackoutFittings?.(room.deck);
+    request();
+  }, async group => { await renderer.compileAsync(group, camera, scene); }, revealFittings);
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
@@ -872,7 +900,7 @@ export async function createDesk(opts: {
   host.append(walk.pad);
   let station: CabinStation | null = null;
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
-  const camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
+  const camera = new PerspectiveCamera(FOV, 1, 0.05, 14000);
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
   // Props flank the computer and the wall has things on it, so the wide shot frames the desk, not just the machine.
@@ -889,12 +917,13 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
+  const deskFov = () => camera.aspect < 1 ? 94 : 68;
   const stationFov = () => camera.aspect < 1 ? 72 : 61;
   const resize = () => {
     vw = window.innerWidth;
     vh = window.innerHeight;
     camera.aspect = vw / vh;
-    if ((station || walking) && !transitioning) camera.fov = stationFov();
+    if (!transitioning && !seated && !monitorFocused) camera.fov = station || walking ? stationFov() : framedNow ? FOV : deskFov();
     camera.updateProjectionMatrix();
     renderer.setSize(vw, vh);
     css.setSize(vw, vh);
@@ -962,15 +991,18 @@ export async function createDesk(opts: {
   const widePose = () => {
     const dir = new Vector3(...((savedView?.dir ?? [0.7, 0.57, 2.05]) as [number, number, number])).normalize();
     const at = savedView ? new Vector3(...(savedView.target as [number, number, number])) : target.clone();
-    // Leave some of the radio bench visible alongside the Apple II in portrait.
-    if (camera.aspect < 1) at.x = bounds.getCenter(new Vector3()).x - 0.09;
-    let distance = wideDistance() * (savedView?.k ?? 1);
-    if (camera.aspect < 1 && dir.z > 0) {
-      // A narrow screen can otherwise put the operator behind the opposite wall.
-      // Keep the chair on the aisle side of the galley, with room to lean back.
-      distance = Math.min(distance, (room.wallZ + 2.12 - at.z) / dir.z);
-    }
-    return { position: at.clone().addScaledVector(dir, distance), target: at };
+    // In portrait, sight diagonally down the oak from the navigator end. The cab
+    // frame masks the cameras if the eye moves too far back into the passage.
+    const portrait = camera.aspect < 1;
+    at.x += portrait ? .47 : .275;
+    at.y += portrait ? .092 : .05;
+    at.z -= .07;
+    const rearLimit = room.deck.position.z - (portrait ? .40 : .20);
+    const distance = Math.min(wideDistance() * (savedView?.k ?? 1), (rearLimit - at.z) / dir.z);
+    const eye = at.clone().addScaledVector(dir, distance);
+    eye.x -= portrait ? 1.14 : .28;
+    eye.y = room.floorY + 1.44;
+    return { position: eye, target: at };
   };
 
   // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
@@ -1034,35 +1066,113 @@ export async function createDesk(opts: {
 
   // Render on demand only.
   const fanPosition = new Vector3();
-  let running = false;
+  const utilityMotor = room.deck.position.clone().add(new Vector3(3.89, .70, -.15));
+  const growBallast = room.deck.position.clone().add(new Vector3(-.56, 1.42, 1.46));
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let running = false, pendingDraw = false;
   let tween: ((now: number) => boolean) | null = null;
   /** Props in motion (interact.ts): each returns false when it's done. */
+  let inspectCasters = true;
+  let updateLens: (() => void) | undefined;
+  let warmLens: (() => void) | undefined;
+  const dissolves = new Set<(now: number) => boolean>();
   const motions = new Set<(now: number) => boolean>();
   let frameMs = 0; // how long the last frame took: the heartbeat stays away from a slow machine
   let nextDraw = 0; // when the next frame is due (rAF time)
   let lastMotionFrame = 0;
-  let sampledFrames = 0;
-  let slowFrames = 0;
-  let fastFrames = 0;
-  function sampleNavigation(elapsed: number, drawMs: number) {
+  const weatherCache = portWeatherCache(renderer, assets.prairie.flakes);
+  let weatherOnly = false;
+  let weatherTimer = 0, weatherFrame = 0, weatherDue = 0;
+  let slowFrames = 0, fastFrames = 0, weatherPaused = false;
+  function sampleBudget(drawMs: number, interval = 0) {
     if (editing) return;
-    const ratio = renderer.getPixelRatio();
-    // A 30 Hz display with a cheap draw can keep its native resolution.
-    const slow = elapsed > 45 || (elapsed > 29 && drawMs > 20);
-    fastFrames = elapsed < 37 && drawMs < 12 ? fastFrames + 1 : 0;
-    if (ratio < nativeRatio && fastFrames >= 120) {
-      renderer.setPixelRatio(Math.min(nativeRatio, ratio < 1 ? 1 : nativeRatio));
-      fastFrames = sampledFrames = slowFrames = 0;
-      return;
+    // Submission time catches a busy main thread. Consecutive missed refreshes
+    // also catch a saturated GPU without a synchronous readback.
+    const slow = drawMs >= 23 || interval > 35;
+    slowFrames = slow ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames >= 3) {
+      weatherPaused = true;
+      weatherCache.release();
+      fastFrames = slowFrames = 0;
+      const ratio = renderer.getPixelRatio();
+      if (ratio > .75) {
+        renderer.setPixelRatio(Math.max(.75, ratio - .25));
+        request(); // resizing clears the default framebuffer
+      }
+    } else if (interval > 0) {
+      fastFrames = !slow && interval < 24 && drawMs < 12 ? fastFrames + 1 : 0;
+      if (fastFrames >= 180) {
+        fastFrames = 0;
+        weatherPaused = false;
+        weatherGpuMs = 0;
+        if (renderer.getPixelRatio() < nativeRatio) {
+          renderer.setPixelRatio(Math.min(nativeRatio, renderer.getPixelRatio() + .25));
+          weatherCache.release();
+          request();
+        }
+      }
     }
-    sampledFrames++;
-    if (slow) slowFrames++;
-    if (sampledFrames < 16) return;
-    if (slowFrames >= 12 && ratio > 0.75) renderer.setPixelRatio(ratio > 1 ? 1 : 0.75);
-    sampledFrames = slowFrames = 0;
+  }
+  function idleAllowed() {
+    return !weatherPaused && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
+  }
+  const weatherGL = renderer.getContext() as WebGL2RenderingContext;
+  let gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
+  let weatherQuery: WebGLQuery | null = null, weatherGpuMs = 0;
+  function beginWeatherSample() {
+    if (!gpuTimer) return false;
+    if (weatherQuery && weatherGL.getQueryParameter(weatherQuery, weatherGL.QUERY_RESULT_AVAILABLE)) {
+      weatherGpuMs = weatherGL.getParameter(gpuTimer.GPU_DISJOINT_EXT) ? 0 :
+        weatherGL.getQueryParameter(weatherQuery, weatherGL.QUERY_RESULT) / 1e6;
+      weatherGL.deleteQuery(weatherQuery);
+      weatherQuery = null;
+    }
+    // Sample steady draws. Allocating a cache after a move is a one-frame cost.
+    if (weatherQuery || (weatherCache.supported && !weatherCache.valid) || stats.weatherFrames % 6 !== 0) return false;
+    weatherQuery = weatherGL.createQuery();
+    if (!weatherQuery) return false;
+    weatherGL.beginQuery(gpuTimer.TIME_ELAPSED_EXT, weatherQuery);
+    return true;
+  }
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
+    weatherQuery = null; weatherGpuMs = 0;
+  });
+  function scheduleWeather(now: number) {
+    if (!idleAllowed() || running || weatherTimer || weatherFrame) return;
+    weatherDue = Math.max(now + 20, weatherDue + 50);
+    weatherTimer = window.setTimeout(() => {
+      weatherTimer = 0;
+      weatherFrame = requestAnimationFrame(t => {
+        weatherFrame = 0;
+        if (!idleAllowed() || running) return;
+        const start = performance.now();
+        assets.prairie.air.update(assets.prairie.root.position.y, t);
+        const timing = beginWeatherSample();
+        weatherOnly = true;
+        try {
+          if (weatherCache.supported && !weatherCache.valid) {
+            assets.prairie.flakes.visible = false;
+            try {
+              renderer.render(scene, camera);
+              weatherCache.capture();
+            } finally { assets.prairie.flakes.visible = true; }
+          }
+          if (weatherCache.valid) weatherCache.draw(camera);
+          else renderer.render(scene, camera);
+        } finally {
+          weatherOnly = false;
+          if (timing) weatherGL.endQuery(gpuTimer.TIME_ELAPSED_EXT);
+        }
+        sampleBudget(Math.max(performance.now() - start, weatherGpuMs));
+        stats.weatherFrames++;
+        scheduleWeather(t);
+      });
+    }, Math.max(0, weatherDue - performance.now() - FRAME_MS / 2));
   }
   /** Counters for devtools (`__desk.stats`): frames drawn, frames that redrew the shadow maps, frames skipped by the cap. */
-  const stats = { frames: 0, shadowFrames: 0, capped: 0 };
+  const stats = { frames: 0, shadowFrames: 0, capped: 0, weatherFrames: 0 };
+
   const frame = (now: number) => {
     // At most ~60 frames a second. ProMotion and other 120/144 Hz displays call rAF twice as often,
     // and every additional frame redraws the whole cabin.
@@ -1075,8 +1185,11 @@ export async function createDesk(opts: {
       return;
     }
     nextDraw = Math.max(nextDraw + FRAME_MS, now + FRAME_MS / 2);
+    const started = performance.now();
     const tweening = tween ? tween(now) : false;
     if (!tweening) tween = null;
+    if (motions.size || editing) inspectCasters = true;
+    for (const fade of dissolves) if (!fade(now)) dissolves.delete(fade);
     for (const m of motions) if (!m(now)) motions.delete(m);
     // An in-flight animation can change a lamp after the strip was switched off.
     darken?.();
@@ -1085,20 +1198,25 @@ export async function createDesk(opts: {
     });
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
-    if ((striding || moving) && !transitioning && !seated && !outside?.active && !document.hidden) {
-      if (lastMotionFrame) sampleNavigation(elapsed, frameMs);
-      lastMotionFrame = now;
-    } else {
-      lastMotionFrame = sampledFrames = slowFrames = 0;
-    }
+    weatherCache.invalidate();
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
-    if (outside?.active) outside.draw();
-    else if (!host.hidden) {
+    let weatherVisible=!!outside?.active;
+    const outsideMoving = outside?.active && outside.draw(now);
+    if (!outside?.active && !host.hidden) {
       const t0 = performance.now();
+      weatherVisible=room.seesWeather(camera);
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
       const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
-      if (exploring && !transitioning && !seated && canWalkOnSupply()) quarters.visible(camera);
+      if (!editing) {
+        const lookingAway = Math.abs(look.yaw) > .24 || Math.abs(look.pitch) > .24;
+        deskBays.update(camera, !!(walking || station || lookingAway) && !motions.size);
+      }
+      // Sightline previews already cover a seated turn. Start expensive bay uploads
+      // when the head settles, or on entry to the walking/station view.
+      const streamBays = exploring && (walking || !!station || (!moving && !activePointers.size));
+      quarters.visible(camera, streamBays && !transitioning && !seated && canWalkOnSupply());
+      updateLens?.();
       renderer.render(scene, camera);
       css.render(terminalScene, camera);
       const server = props.get("server");
@@ -1108,11 +1226,30 @@ export async function createDesk(opts: {
         const facing = Math.max(0, -fanPosition.z / distance);
         opts.sound.setRackMix(0.9 * fanPosition.x / distance, facing * Math.min(1, 1.15 / distance));
       }
+      if (opts.sound && !opts.sound.muted()) {
+        fanPosition.copy(utilityMotor).applyMatrix4(camera.matrixWorldInverse);
+        locateMachine("utility-pump", fanPosition.x, fanPosition.lengthSq());
+        fanPosition.copy(growBallast).applyMatrix4(camera.matrixWorldInverse);
+        locateMachine("grow-ballast", fanPosition.x, fanPosition.lengthSq());
+      }
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    if (tweening || moving || striding || motions.size) requestAnimationFrame(frame);
-    else running = false;
+    const navigating = !transitioning && !seated && !host.hidden && !document.hidden &&
+      (striding || moving || outside?.active);
+    if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
+    lastMotionFrame = navigating ? now : 0;
+    const outsideWeather = outside?.active && !reduced() && !document.hidden;
+    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
+      pendingDraw = false;
+      requestAnimationFrame(frame);
+    } else {
+      running = false;
+      if (weatherVisible && idleAllowed()) {
+        weatherDue = now;
+        scheduleWeather(now);
+      } else weatherCache.release();
+    }
   };
 
   /**
@@ -1176,8 +1313,11 @@ export async function createDesk(opts: {
   // Three has already updated world transforms at this point, and has yet
   // to draw shadows. Orbiting outside never needs a walk through cabin props.
   scene.onBeforeRender = () => {
-    if (renderer.getRenderTarget()) return;
-    if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+    if (renderer.getRenderTarget() || weatherOnly) return;
+    if (inspectCasters || renderer.shadowMap.needsUpdate) {
+      if (shadowsMoved()) renderer.shadowMap.needsUpdate = true;
+      inspectCasters = false;
+    }
     if (renderer.shadowMap.needsUpdate) stats.shadowFrames++;
   };
 
@@ -1187,6 +1327,7 @@ export async function createDesk(opts: {
   const unlitShadows = new Set<object>();
   const renderShadows = renderer.shadowMap.render;
   renderer.shadowMap.render = function (this: typeof renderer.shadowMap, lights, s, c) {
+    if (weatherOnly) return;
     let any = this.needsUpdate;
     for (const light of lights as SpotLight[]) {
       light.shadow.autoUpdate = false;
@@ -1203,7 +1344,10 @@ export async function createDesk(opts: {
     }
     if (!any) return;
     this.needsUpdate = true;
-    renderShadows.call(this, lights, s, c);
+    const originalMask = c.layers.mask;
+    c.layers.enable(deskShadowLayer);
+    try { renderShadows.call(this, lights, s, c); }
+    finally { c.layers.mask = originalMask; }
   };
   const animate = (ms: number, step: (t: number) => void) =>
     new Promise<void>((done) => {
@@ -1219,7 +1363,9 @@ export async function createDesk(opts: {
       request();
     });
   function request() {
-    if (running) return;
+    if (weatherTimer) { clearTimeout(weatherTimer); weatherTimer = 0; }
+    if (weatherFrame) { cancelAnimationFrame(weatherFrame); weatherFrame = 0; }
+    if (running) { pendingDraw = true; return; }
     running = true;
     requestAnimationFrame(frame);
   }
@@ -1231,13 +1377,17 @@ export async function createDesk(opts: {
     request();
   }
   relight();
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",request);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !host.hidden && !seated) request();
+  });
   window.addEventListener("resize", () => {
     if (!host.hidden) resize();
   });
   // The heartbeat: about once a second while the desk is in view, the lab's activity lights
   // re-roll and one frame is drawn. Nothing else runs between frames.
   window.setInterval(() => {
-    if (outside?.active || host.hidden || seated || transitioning || darken || document.hidden || reduced() || !pulses.size || running || frameMs > 40) return;
+    if (outside?.active || host.hidden || seated || transitioning || darken || document.hidden || reduced() || weatherPaused || !pulses.size || running || frameMs > 40) return;
     for (const pulse of pulses) pulse();
     request();
   }, 1100);
@@ -1315,7 +1465,7 @@ export async function createDesk(opts: {
     station = null;
     setMonitorFocus(false);
     setTransitioning(true);
-    await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, FOV, true);
+    await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, deskFov, true);
     sitAt(widePose());
     Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
     updateLook(true);
@@ -1554,10 +1704,13 @@ export async function createDesk(opts: {
         import("./crawler-exterior"),
         wheel && animate(360, t => { wheel.rotation.z = -.5 * Math.PI * ease(t); }),
       ]);
-      outside ??= crawlerExterior(renderer, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
+      outside ??= crawlerExterior(renderer, assets.prairie, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
       if (!transitioning && !seated && canWalkOnSupply()) {
         touch.leave();
-        outside.open(time === "night");
+        deskBays.update(camera, false, true);
+        quarters.park();
+        weatherCache.release();
+        outside.open(time === "night", !!wheel);
       }
     } catch {
       hint?.prepend(document.createTextNode("Exterior unavailable. Select it again to retry. "));
@@ -1603,7 +1756,7 @@ export async function createDesk(opts: {
   function setMonitorFocus(focused: boolean) {
     const changed = monitorFocused !== focused;
     monitorFocused = focused;
-    if (changed) fitTube();
+    if (changed) { fitTube(); opts.sound?.setInside(seated ? 1 : focused ? .75 : 0); }
     updateHint();
   }
   function updateHint() {
@@ -1653,7 +1806,6 @@ export async function createDesk(opts: {
   // The canvas is on top, so clicks on the glass are found by ray: a click (not a drag) sits you down.
   const canvas = renderer.domElement;
   canvas.tabIndex = -1;
-  const activePointers = new Map<number, { x: number; y: number }>();
   let down: { id: number; x: number; y: number } | null = null;
   let gestureMoved = false;
   let pinchDist = 0;
@@ -1703,14 +1855,18 @@ export async function createDesk(opts: {
     const tol = e.pointerType === "touch" ? 10 : 6;
     const click = down?.id === e.pointerId && !gestureMoved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < tol;
     down = null;
-    if (!click || seated || transitioning || editing) return;
+    if (!click) {
+      if (gestureMoved && !activePointers.size && !seated) request();
+      return;
+    }
+    if (seated || transitioning || editing) return;
     const target = touch.pick(e, vw, vh);
     if (target?.object === root) {
       if (restoreStrip) return;
       void (monitorFocused ? api.sitDown() : focusMonitor());
     } else if (target) {
       touch.click(target);
-      if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
+      if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "routeChart" && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
         if (touch.hover(target, e)) request(); // the bubble sits over the prop itself
         touchChipTimer = window.setTimeout(() => {
           touchChipTimer = 0;
@@ -1860,10 +2016,8 @@ export async function createDesk(opts: {
       // sound opens up as you lean back.
       release();
       moveScreen(holder);
-      opts.sound?.loop("room", true);
-      opts.sound?.loop("hum", true);
       opts.sound?.setInside(0);
-      await fly(widePose, 1050, 1, easeOut);
+      await fly(widePose, 1050, 1, easeOut, deskFov);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
       else {
         sitAt(widePose());
@@ -1874,8 +2028,16 @@ export async function createDesk(opts: {
       if (credit && loaded) credit.hidden = false;
       if (soundToggle) soundToggle.hidden = false;
       setTransitioning(false);
+      // The first wind and equipment decodes may run together. Start them after
+      // the opening gate, when the camera has landed and the controls are usable.
+      requestAnimationFrame(() => {
+        opts.sound?.loop("room", true);
+        opts.sound?.loop("hum", !darken);
+      });
       showCaption();
-      void touch.warm(6000); // the coffee's still warm
+      if (warmLens) { (window.requestIdleCallback ?? window.setTimeout)(warmLens); warmLens = undefined; }
+      void quarters.loadPreviews().catch(err => console.warn("Sightline preview unavailable", err));
+      if (!reduced()) void touch.warm(6000); // the coffee's still warm
       (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
 
     },
@@ -1927,25 +2089,31 @@ export async function createDesk(opts: {
     const lights: { light: { intensity: number }; was: number; off: number }[] = [];
     const emissives = new Map<MeshStandardMaterial, number>();
     const hidden: Object3D[] = [];
-    scene.traverse((o) => {
+    const seen = new WeakSet<Object3D>();
+    registerBlackoutFittings = (root) => root.traverse((o) => {
       const l = o as unknown as { isLight?: boolean; intensity: number };
-      if (l.isLight && !kept.has(o)) lights.push({
+      if (l.isLight && !kept.has(o) && !seen.has(o)) lights.push({
         light: l, was: l.intensity, off: standby ? o.userData.standbyIntensity ?? 0 : 0,
       });
       const mesh = o as Mesh;
-      if (!mesh.isMesh || kept.has(o)) return;
+      if (!mesh.isMesh || kept.has(o)) {
+        seen.add(o);
+        return;
+      }
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         const std = m as MeshStandardMaterial;
-        if (std.isMeshStandardMaterial && (std.emissiveMap || std.emissive.getHex() !== 0)) {
+        if (std.isMeshStandardMaterial && !emissives.has(std) && (std.emissiveMap || std.emissive.getHex() !== 0)) {
           emissives.set(std, std.emissiveIntensity);
         }
       }
       // LEDs and the like: additive, unlit, not tone mapped
       const basic = mesh.material as MeshBasicMaterial;
-      if (basic.isMeshBasicMaterial && basic.transparent && !basic.toneMapped && mesh.visible) {
+      if (!seen.has(o) && basic.isMeshBasicMaterial && basic.transparent && !basic.toneMapped && mesh.visible) {
         hidden.push(mesh);
       }
+      seen.add(o);
     });
+    registerBlackoutFittings(scene);
     darken = () => {
       for (const l of lights) l.light.intensity = l.off;
       for (const material of emissives.keys()) material.emissiveIntensity = standby ? material.userData.standbyIntensity ?? 0 : 0;
@@ -1961,6 +2129,7 @@ export async function createDesk(opts: {
     relight();
     return () => {
       darken = null;
+      registerBlackoutFittings = null;
       for (const l of lights) l.light.intensity = l.was;
       for (const [material, intensity] of emissives) material.emissiveIntensity = intensity;
       for (const h of hidden) h.visible = true;
@@ -1989,6 +2158,8 @@ export async function createDesk(opts: {
   };
   const setStripPower = (on: boolean) => {
 
+    const isolator = room.deck.getObjectByName("isolation-handle");
+    if (isolator) isolator.rotation.x = on ? -.28 : .52;
     const bulb = props.get("powerstrip")?.getObjectByName("standby-bulb");
     const pilot = bulb?.children.find((o) => (o as PointLight).isPointLight) as PointLight | undefined;
     if (!on) {
@@ -2017,8 +2188,8 @@ export async function createDesk(opts: {
     for (const t of set) {
       renderer.initTexture(t);
       uploaded++;
+      if (reportProgress) bootWork("upload",uploaded / set.size);
       if (performance.now() - slice > 6) {
-        if (reportProgress) opts.onProgress(0.83 + 0.13 * uploaded / set.size, "uploading textures");
         await nextFrame();
         slice = performance.now();
       }
@@ -2032,12 +2203,62 @@ export async function createDesk(opts: {
   let fittingsStarted = false;
   function tuneTextures(maps: Set<Texture>) {
     for (const t of maps) {
-      if (t.anisotropy < maxAniso && t.generateMipmaps) {
+      if (t.anisotropy < maxAniso && (t.generateMipmaps || (t.mipmaps?.length ?? 0) > 1)) {
         t.anisotropy = maxAniso;
         t.needsUpdate = true;
       }
     }
   }
+  // Only late arrivals need a dissolve. A turned head or a wider screen can bring
+  // any fitting into view, so check the live camera when the pack actually mounts.
+  function revealFittings(arrivals: Object3D) {
+    if (host.hidden || outside?.active) return;
+    camera.updateMatrixWorld();
+    const view = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    arrivals.updateWorldMatrix(true, true);
+    const fading = new Map<Material, Material>();
+    const restore: (() => void)[] = [];
+    function temporary(original: Material) {
+      let mat = fading.get(original);
+      if (!mat) {
+        mat = original.clone();
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.opacity = 0;
+        fading.set(original, mat);
+      }
+      return mat;
+    }
+    arrivals.traverseVisible(mesh => {
+      if (!(mesh instanceof Mesh) || !mesh.layers.test(camera.layers) || !view.intersectsObject(mesh)) return;
+      const original = mesh.material;
+      const shadow = mesh.castShadow;
+      mesh.castShadow = false;
+      mesh.material = Array.isArray(original) ? original.map(temporary) : temporary(original);
+      restore.push(() => { mesh.material = original; mesh.castShadow = shadow; });
+    });
+    if (!restore.length) return;
+    let previous: number | undefined, elapsed = 0;
+    dissolves.add(now => {
+      // A slow upload may consume a whole frame. Advance only on frames the
+      // renderer actually draws and keep one stall from skipping the dissolve.
+      if (previous !== undefined) elapsed += Math.min(now - previous, 50);
+      previous = now;
+      const t = Math.min(1, elapsed / 420);
+      if (t < 1 && !host.hidden && !outside?.active) {
+        for (const [original, mat] of fading) mat.opacity = original.opacity * t;
+        return true;
+      }
+      for (const finish of restore) finish();
+      for (const mat of fading.values()) mat.dispose();
+      relight();
+      return false;
+    });
+    request();
+  }
+
   const prepare = async (arrivals: Object3D) => {
     let count = 0;
     let slice = performance.now();
@@ -2045,7 +2266,7 @@ export async function createDesk(opts: {
       mergeStaticLeaves(prop.name, prop);
       count++;
       if (performance.now() - slice > 8) {
-        if (!fittingsStarted) opts.onProgress(0.55 + 0.14 * count / arrivals.children.length, "assembling props");
+        if (!fittingsStarted) bootWork("assembly",count / arrivals.children.length);
         await nextFrame();
         slice = performance.now();
       }
@@ -2057,11 +2278,14 @@ export async function createDesk(opts: {
       await uploadTextures(maps, false);
     }
   };
-  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), (f) => opts.onProgress(0.18 + f * 0.37, f >= 1 ? "assembling props" : "loading props")) : Promise.resolve();
+  void linerFinish.then(relight);
+  const propsReady = loaded ? addProps(scene, roomLoader, bounds, room, lamp, props, prepare, relight, featuredDisks(), revealFittings) : Promise.resolve();
   let fittingsJob: Promise<void> | undefined;
   function loadFittings() {
     fittingsStarted = true;
-    return fittingsJob ??= propsReady.then(load => load?.()).catch(err => {
+    return fittingsJob ??= propsReady.then(load => load?.()).then(() => {
+      for (const prop of props.values()) deskBays.register(prop);
+    }).catch(err => {
       fittingsJob = undefined;
       console.warn("Cabin fittings could not load", err);
     });
@@ -2075,13 +2299,28 @@ export async function createDesk(opts: {
   }
 
   const ready = propsReady.then(async () => {
-    opts.onProgress(0.69, "preparing materials");
+    bootWork("assembly",1);
     for (const [name, prop] of props) mergeStaticLeaves(name, prop);
+    const headset = props.get("headphones"), tapeDeck = props.get("cassette");
+    if (opts.sound && headset && tapeDeck) {
+      const pose = headphoneConnection(headset, tapeDeck);
+      let amount = opts.sound.muted() ? 0 : 1;
+      let revision = 0;
+      pose(amount);
+      opts.sound.onChange(muted => {
+        const id = ++revision, start = amount, end = muted ? 0 : 1;
+        void animate(410, t => {
+          if (id !== revision) return;
+          amount = start + (end - start) * t * t * (3 - 2 * t);
+          pose(amount);
+        }).then(relight);
+      });
+    }
     deskApi = {
       scene,
       camera,
       props,
-      request,
+      request: () => { inspectCasters = true; request(); },
       relight,
       animate,
       lights: { lamp, glow, fill, lab: labLight },
@@ -2124,17 +2363,65 @@ export async function createDesk(opts: {
       lamp.intensity = 14;
       relight();
     }
+    if (baking) await linerFinish;
     // Let any cached TextureLoader callbacks (world-map.webp) attach their maps before final shader compile.
     await new Promise((r) => setTimeout(r, 0));
     // Anisotropic filtering on everything seen at a grazing angle (the mat, the desk, the map, labels):
     // the one cheap setting that separates a blurry render from a sharp one.
+    props.get("camera")?.traverse(object => {
+      if (!(object instanceof Mesh) || !(object.material instanceof MeshPhysicalMaterial) ||
+          object.material.name !== "Camera_01_lens") return;
+      const glass = object.material;
+      const distant = glass.clone();
+      distant.transmission = 0;
+      distant.transparent = true;
+      distant.opacity = .24;
+      distant.depthWrite = false;
+      distant.color.setHex(0x33414a);
+      object.material = distant;
+      warmLens = () => {
+        const optic = new Mesh(object.geometry, glass);
+        void renderer.compileAsync(optic, camera, scene).catch(() => {});
+      };
+      const center = new Vector3(), lensView = new Frustum(), projection = new Matrix4();
+      object.geometry.computeBoundingSphere();
+      const lens = object.geometry.boundingSphere!;
+      updateLens = () => {
+        center.copy(lens.center).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        const focalPixels = canvas.height * camera.projectionMatrix.elements[5] * .5;
+        const diameter = 2 * lens.radius * object.matrixWorld.getMaxScaleOnAxis() * focalPixels / Math.max(.01, -center.z);
+        lensView.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+        // Transmission draws the entire opaque cabin again. Reserve refraction
+        // for the actual close inspection; the seated optic uses its coated reflection.
+        const close = center.lengthSq() < .40 * .40 && diameter > canvas.height * .14;
+        object.material = close && center.z < 0 && object.layers.test(camera.layers) &&
+          lensView.intersectsObject(object) ? glass : distant;
+      };
+    });
+    deskBays.register(root, true);
+    for (const prop of props.values()) deskBays.register(prop);
     tuneTextures(textures(scene));
     settleMaterials(scene);
-    opts.onProgress(0.75, "compiling shaders");
+    bootWork("shaders",0);
     await nextFrame();
-    await renderer.compileAsync(scene, camera);
-    opts.onProgress(0.83, "uploading textures");
+    const gl = renderer.getContext();
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    const compiling = renderer.compileAsync(scene, camera);
+    let sample = 0;
+    const shaderProgress = () => {
+      const programs = renderer.info.programs ?? [];
+      if (!parallel || !programs.length) return;
+      const linked = programs.filter(p => gl.getProgramParameter(p.program as WebGLProgram, parallel.COMPLETION_STATUS_KHR)).length;
+      bootWork("shaders", linked / programs.length);
+      sample = requestAnimationFrame(shaderProgress);
+    };
+    shaderProgress();
+    const linked = compiling.then(() => bootWork("shaders",1))
+      .finally(() => cancelAnimationFrame(sample));
+    bootWork("upload",0);
     const firstView = camera.clone();
+    firstView.fov = deskFov();
+    firstView.updateProjectionMatrix();
     const wide = widePose();
     firstView.position.copy(wide.position);
     firstView.lookAt(wide.target);
@@ -2143,8 +2430,9 @@ export async function createDesk(opts: {
       new Matrix4().multiplyMatrices(firstView.projectionMatrix, firstView.matrixWorldInverse),
     );
     scene.updateMatrixWorld();
-    await uploadTextures(textures(scene, firstFrustum));
-    opts.onProgress(0.97, "lighting room");
+    // GPU linking and the sliced texture uploads are independent opening work.
+    await Promise.all([linked, uploadTextures(textures(scene, firstFrustum))]);
+    bootWork("light",0);
     await nextFrame();
     renderer.shadowMap.needsUpdate = true;
     if (bakedDusk && time === "dusk") {
@@ -2152,7 +2440,7 @@ export async function createDesk(opts: {
       stale.dusk = false;
     } else captureRoom(time, 1);
     while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!);
-    opts.onProgress(1, "ready");
+    bootWork("light",1);
   });
 
   return api;

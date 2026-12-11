@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A short history of the Kharkovchanka Antarctic tractor, and how its expedition interior was reconstructed in Blender. Explore the cutaway or download the model.">
+  <title>Inside the Kharkovchanka · Expedition study</title>
+  <link rel="stylesheet" href="./src/expedition.css">
+</head>
+<body>
+  <nav aria-label="Page navigation"><a href="./">Terminal portfolio</a><a href="#model">Download the model ↓</a></nav>
+  <main>
+    <header>
+      <h1>Inside the Kharkovchanka</h1>
+      <p>A tracked vehicle carried a kitchen, a radio room and eight sleeping places across Antarctica. Rebuilding its interior meant figuring out how all three fitted around a diesel engine.</p>
+      <a class="action" href="./period.html?view=starboard&amp;state=expedition">Explore the 3D cutaway <span aria-hidden="true">↗</span></a>
+    </header>
+    <figure class="wide">
+      <img src="./docs/progression/16-expedition-cutaways.jpg" width="1396" height="576" alt="Two views of the reconstructed red expedition vehicle with its roof lifted away. The radio and galley face the stacked bunks and mess.">
+      <figcaption>The same interior from opposite sides. The tracks and painted lower hull give the rooms their scale.</figcaption>
+    </figure>
+    <section class="chapter">
+      <h2>A house for the traverse</h2>
+      <div><p>The Malyshev plant in Kharkiv built the first-generation Kharkovchanka for Soviet Antarctic expeditions in 1958. Its front compartment put the driver, navigator and engine inside the same insulated body as the crew. The driver could reach the engine covers from inside. Beyond the cab, a passage led to places to sleep, cook and work the radio. <a href="https://documents.ats.aq/recatt/att695_e.pdf">Antarctic Treaty record, HSM 92</a> · <a href="https://btvt.info/5library/vbtt_1963_03_antarktida.htm">Zakharov’s 1963 technical account</a></p>
+      <p>On 8 December 1959, two Kharkovchankas and a tractor hauling four sledges left Vostok for the South Pole. Sixteen people made the journey. They arrived on 26 December, carried out scientific work and set out again three days later. On a trip like that, the mess table was also a working surface, and every berth had to earn its footprint. <a href="https://www.cia.gov/readingroom/docs/CIA-RDP82-00141R000201210001-8.pdf">Bugayev and Tolstikov’s 1960 account, translated summary</a></p></div>
+    </section>
+    <section class="chapter">
+      <h2>From plan to cutaway</h2>
+      <div><p>We started with Figure 6 in Zakharov’s report. Follow the step out of the cab and the plan tells you which rooms meet at the passage. Engage Studios’ later cutaways show what someone standing in that passage could see. In both views the two forward bunks run across the cab, while the six main berths run lengthwise alongside the table. <a href="https://btvt.info/5library/vbtt_1963_03_antarktida.files/image006.jpg">Period floor plan</a> · <a href="https://www.artstation.com/artwork/ZG31KG">Engage Studios reconstruction</a></p>
+      <p>In Blender we set the exterior to 8.50 metres over the tracks, registered the deck and windscreens, and built the furniture into that envelope. One discrepancy remains visible. The illustrated elevation has five round windows on the visible side. Snupp’s textured hull has four, so we placed the interior openings at those four centres. Upholstery, joinery and exact furniture dimensions are interpretations. <a href="https://cdnb.artstation.com/p/assets/images/images/030/711/835/large/engage-studios-3ins-2.jpg?1601416456">Side elevation and section</a> · <a href="./period.html?view=plan&amp;state=expedition">Inspect the fitted deck plan</a></p></div>
+    </section>
+    <figure class="wide">
+      <img loading="lazy" src="./docs/progression/16-forward-cab.jpg" width="1456" height="376" alt="Matched views from the forward port door show the stacked cab berths and the same wall after removal.">
+      <figcaption>From the port door, the cab berths fill the wall behind the driver. The second view is an early trial for the fictional 2032 conversion. Four sockets show where the frames were fastened. <a href="./period.html?view=door&amp;state=expedition">Compare from this doorway</a></figcaption>
+    </figure>
+    <section class="chapter" id="model">
+      <h2>Take the model apart</h2>
+      <div><p>The archive contains a Blender-compatible GLB with both halves fitted together in metres. Hide <strong>Exterior | Snupp</strong>, then hide the <strong>roof</strong> meshes under <strong>Expedition interior</strong> to look inside. Both forward berths are installed. The archive includes the exterior credit.</p>
+      <a class="action" download href="/downloads/kharkovchanka-expedition.zip">Download complete model <span>ZIP · 6.7 MB</span></a>
+      <p class="files">Individual web models (meshopt-compressed)<br><a href="/models/expedition-period.glb" download>Interior GLB</a> · <a href="/models/kharkovchanka.glb" download>Exterior GLB</a> · <a href="/models/kharkovchanka.LICENSE.txt" download>Exterior credit</a></p>
+      <p>Snupp created the exterior under CC BY 4.0. The portfolio version simplifies its geometry and resizes its textures. The interior was authored for this project. The approved reconstruction, its Blender scripts and the original comparison plates are preserved together in the repository. <a href="https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3">Snupp’s source model</a> · <a href="https://github.com/ChristenJacquottet/terminal-portfolio/tree/4cac46b8d3fb740bd7f2234cddbe25996a7872c0">Archived expedition revision</a></p></div>
+    </section>
+  </main>
+</body>
+</html>

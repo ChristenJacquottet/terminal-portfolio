@@ -1,4 +1,4 @@
-Relay 23 service cargo
+Crawler service cargo
 
 Metal Jerrycan by Sean Buckley
 https://polyhaven.com/a/metal_jerrycan
@@ -10,6 +10,6 @@ Both source models and their textures were released under CC0 1.0 Universal.
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Relay 23 uses two instances of the can. The toolbox lid is closed for travel.
+The crawler uses two instances of the can. The toolbox lid is closed for travel.
 The game meshes were simplified, meshopt-compressed and given reduced WebP
-maps for desktop and phone. The rack and exchange docket were made for Relay 23.
+maps for desktop and phone. The rack and exchange docket were made for the crawler.

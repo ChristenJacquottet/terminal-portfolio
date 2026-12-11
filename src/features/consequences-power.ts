@@ -7,10 +7,10 @@ import type { DeskApi, Feature } from "./types";
 type Sound = (cue: string, at: Object3D) => void;
 
 async function moveRocker(desk: DeskApi, strip: Object3D, on: boolean, sfx: Sound) {
-  const rocker = strip.getObjectByName("strip-rocker");
+  const rocker = desk.props.get("powerstrip")?.getObjectByName("strip-rocker");
   const from = rocker?.rotation.z ?? 0;
   const to = on ? 0 : 0.38;
-  sfx("rocker", strip);
+  sfx("rack-breaker", strip);
   if (rocker) await desk.animate(90, (t) => { rocker.rotation.z = from + (to - from) * t; });
   if (on) {
     desk.setStripPower(true);

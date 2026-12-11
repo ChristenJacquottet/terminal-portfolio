@@ -42,7 +42,7 @@ const paper = (thing: string) => (_: DeskApi, o: Object3D): Caption => [thing, (
 /** Every prop by name (props.ts `put`, lab, the window), in c-na.dev's words. */
 const CAPTIONS: Record<string, Say> = {
   computer: ["Apple II", "the terminal lives here"],
-  window: (desk) => ["Porthole", desk.time() === "night" ? "night watch" : "polar dusk"],
+  window: (desk) => ["Porthole", desk.time() === "night" ? "night watch" : "North Texas dusk"],
   floppies: (desk) => {
     const disks = ofKind(desk.scene, "disk");
     const out = disks.filter((d) => d.parent === desk.scene).length; // one in the drive sits in the room
@@ -69,7 +69,7 @@ const CAPTIONS: Record<string, Say> = {
   voicestrip: paper("Transcript strip"),
   pantrymap: paper("Map sketch"),
   lamp: (desk) => ["Desk lamp", desk.lights.lamp.intensity > 0.01 ? "on" : "off"],
-  cassette: (_, o) => ["Walkman", ofKind(o, "mixtape")[0]?.userData.hotspot.label ?? "choose a mixtape"],
+  cassette: (_, o) => ["Walkman", ofKind(o, "mixtape").length ? "eject tape" : "load mixtape"],
   tape: (_, o) => (spotOf(o)?.kind === "tape" ? ["A mixtape", "for the Walkman"] : ["Electrical tape", "black, always black"]),
   phone: ["The phone", "get in touch"],
   answering: ["Answering machine", "leave a message"],
@@ -181,7 +181,7 @@ const caption: Feature = {
       if (focus && !desk.framed()) focus = null;
       const object = focus ? scene.getObjectByName(focus) : desk.lookingAt();
       const text = object ? captionOf(desk, object) : null;
-      last = text ?? (desk.time() === "night" ? "Relay 23 · night watch" : "Relay 23 · polar dusk");
+      last = text ?? (desk.time() === "night" ? "Radio cabin · night watch" : "Radio cabin · winter dusk");
       desk.caption(last);
     }
     // A light timer, not a render loop: it only reads the camera (one ray when the view has moved).

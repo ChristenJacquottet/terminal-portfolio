@@ -326,9 +326,9 @@ export function createInteractions(o: {
       if (custom) return custom;
     }
     if (spot.kind === "lamp") return [spot.label, lampOn ? "switch it off" : "switch it on"];
-    if (spot.kind === "headphones") return [spot.label, o.muted() ? "sound on" : "sound off"];
+    if (spot.kind === "headphones") return [spot.label, o.muted() ? "plug in headphones" : "unplug headphones"];
     if (spot.kind === "time") return [spot.label, o.time() === "dusk" ? "wait for night" : "back to dusk"];
-    if (spot.kind === "walkman" && loadedTape) return [spot.label, o.muted() ? "unmute sound to play" : "play / pause"];
+    if (spot.kind === "walkman") return [spot.label, loadedTape ? "eject tape" : "load mixtape"];
     if (spot.kind === "mixtape") return [spot.label, t.object === loadedTape ? "eject tape" : spot.hint];
     if (spot.kind === "disk" && t.object === inDrive) return [spot.label, "it's in the drive: open it"];
     return [spot.label, spot.hint];
@@ -669,7 +669,7 @@ export function createInteractions(o: {
       if (ejectOnly) player.stop();
       else player.load(selected.userData.volume as Volume);
       const open = -1.78;
-      sfx("lidOpen", deck, 0.46);
+      sfx(loadedTape ? "tapeEject" : "lidOpen", deck, 0.74);
       await o.animate(240, (t) => { lid.rotation.x = open * ease(t); });
       const seat = {position: deck.localToWorld(new Vector3(0, BAY_Y, 0)), quaternion: deck.getWorldQuaternion(new Quaternion()), scale: deck.getWorldScale(new Vector3())};
       const above = { ...seat, position: deck.localToWorld(new Vector3(0, BAY_Y + 0.035, 0)) };
@@ -690,18 +690,22 @@ export function createInteractions(o: {
       if (!ejectOnly) {
         tapeHome = {parent: selected.parent!, position: selected.position.clone(), quaternion: selected.quaternion.clone(), scale: selected.scale.clone()};
         await flyTo(selected, above, 460, 0.037);
+        sfx("tapeInsert", deck, 0.82);
         await flyTo(selected, seat, 270, 0);
         deck.add(selected);
         selected.position.set(0, BAY_Y, 0);
         selected.quaternion.identity();
         selected.scale.setScalar(1);
         loadedTape = selected;
-        sfx("tapeInsert", deck, 0.55);
       }
       await o.animate(250, (t) => { lid.rotation.x = open * (1 - ease(t)); });
       sfx("lidClose", deck, 0.38);
-      if (loadedTape) sfx("tapeMotor", deck, 0.52);
-      if (loadedTape) player.seated();
+      if (loadedTape) {
+        sfx("tapeButton", deck, 0.72);
+        sfx("tapeMotor", deck, 0.52);
+        if (!o.muted()) await new Promise(resolve => window.setTimeout(resolve, 230));
+        player.seated();
+      }
       o.relight();
     } finally {
       changingTape = false;
@@ -712,6 +716,7 @@ export function createInteractions(o: {
   const turns: { axis: "x" | "y" | "z"; layer: number; dir: number }[] = [];
   let solveTimer = 0;
   async function turn(cubies: Object3D, move: { axis: "x" | "y" | "z"; layer: number; dir: number }, ms: number) {
+    cubies.userData.turning(true);
     const step = cubies.userData.step as number;
     const layer = cubies.children.filter((c) => Math.round(c.position[move.axis] / step) === move.layer);
     const pivot = new Mesh();
@@ -728,6 +733,8 @@ export function createInteractions(o: {
       c.quaternion.setFromRotationMatrix(m);
     }
     pivot.removeFromParent();
+    cubies.userData.turning(false);
+    o.relight();
   }
   async function twist(cube: Object3D) {
     const cubies = cube.getObjectByName("cubies");
@@ -815,14 +822,18 @@ export function createInteractions(o: {
         return;
       case "exterior":
         leave();
-        if (!stay) void o.openExterior(object);
+        if (!stay) { sfx("hatch-open", object); void o.openExterior(object); }
+        return;
+      case "routeChart":
+        leave();
+        if (!stay) void o.desk()?.frame(object,{dir:new Vector3(-.18,1,.12).normalize(),fill:.84*Math.min(1,camera.aspect),ms:480});
         return;
       case "cabinPlate":
         leave();
-        if (!stay) void o.desk()?.frame(object, { dir: object.getWorldDirection(new Vector3()), fill: .84 * Math.min(1, camera.aspect), ms: 480 });
+        if (!stay) void o.desk()?.frame(object, { dir: object.userData.plateDirection ?? object.getWorldDirection(new Vector3()), fill: .84 * Math.min(1, camera.aspect), ms: 480 });
         return;
       case "radioLog":
-        sfx("switch", object, 0.48);
+        sfx("shortwave-carrier", object);
         if (!stay) void o.sitDownAndRun("cat ~/watch.log");
         return;
       case "time":
@@ -891,7 +902,6 @@ export function createInteractions(o: {
         if (now === null) return;
         o.setMuted(!now);
         if (now) sfx("tapeButton", object, 0.58);
-        void once(object, () => hop(object, 0.015, 380));
         return;
       }
       case "lamp":
@@ -901,15 +911,11 @@ export function createInteractions(o: {
       case "mixtape":
         void changeTape(object);
         return;
-      case "walkman":
-        if (changingTape) return;
-        sfx("tapeButton", object, 0.58);
-        if (loadedTape) player.toggle();
-        else {
-          const tape = o.desk()?.props.get("mix-1");
-          if (tape) void changeTape(tape);
-        }
+      case "walkman": {
+        const tape = loadedTape ?? o.desk()?.props.get("mix-1");
+        if (tape) void changeTape(tape);
         return;
+      }
       case "flash":
         void once(object, () => camera35(object));
         return;

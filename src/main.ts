@@ -1,3 +1,4 @@
+import { primeOpeningFiles, bootSnapshot, resetBoot, watchBoot } from "./cabin-boot";
 import { compactTouch } from "./device";
 import "./style.css";
 import { audio, mountSoundToggle } from "./audio";
@@ -16,36 +17,55 @@ const stamp = (d: Date) =>
 
 // ── the desk (three.js), loaded only when someone types `exit` ───────────────
 let desk: Promise<Desk> | null = null;
-const loadDesk = () => import("./desk");
-
-/** A terminal progress bar: `desk  [████████░░░░░░░░]  52%  mounting`. */
-const bar = (f: number, label: string): Line => {
-  const n = 24;
-  const full = Math.round(Math.min(1, Math.max(0, f)) * n);
-  return [s("desk  ", "dim"), s(`[${"█".repeat(full)}${"░".repeat(n - full)}]`, "accent"), s(` ${String(Math.round(f * 100)).padStart(3)}%  `), s(label, "dim")];
+let importingDesk = false;
+const loadDesk = () => {
+  importingDesk = true;
+  return import("./desk");
 };
 
-let fraction = 0;
-let phase = "mounting /dev/desk";
 let deskReady = false;
-let show: ReturnType<Terminal["live"]> | null = null;
+let wake: ReturnType<typeof mountWake> | undefined;
+
+function mountWake() {
+  const line = (percent: number, stage: string): Line => {
+    const blocks = Math.floor(percent / 5);
+    return [
+      s("[", "fg"), s("█".repeat(blocks), "accent"), s("░".repeat(20 - blocks), "dim"),
+      s(`] ${String(percent).padStart(3)}%  `, "fg"), s(stage, "dim"),
+    ];
+  };
+  let update: ReturnType<Terminal["live"]>;
+  let frame = 0;
+  let lastPercent = -1, lastStage = "";
+  function render() {
+    frame = 0;
+    const { percent, stage } = bootSnapshot();
+    if (percent === lastPercent && stage === lastStage) return;
+    const current = line(percent, stage);
+    if (update) update(current);
+    else update = term.live(current);
+    lastPercent = percent;
+    lastStage = stage;
+  }
+  queueMicrotask(render); // The exit command prints logout synchronously.
+  watchBoot(() => { if (!frame) frame = requestAnimationFrame(render); });
+  return (ok: boolean) => {
+    cancelAnimationFrame(frame);
+    watchBoot();
+    update(line(ok ? 100 : bootSnapshot().percent, ok ? "display ready" : "load interrupted"), true);
+    wake = undefined;
+  };
+}
 
 function stepBack() {
-  // Let the terminal print "logout" first. Warm returns go straight to the desk.
-  requestAnimationFrame(() => {
-    if (deskReady || !desk || show) return;
-    show = term.live(bar(fraction, phase));
-  });
+  if (!deskReady && wake) return;
+  if (!deskReady) wake = mountWake();
+  if (!importingDesk) primeOpeningFiles();
   desk ??= loadDesk().then(({ createDesk }) =>
     createDesk({
       host: $("desk"),
       screenEl: $("screen"),
       glow: currentScheme().fg,
-      onProgress: (f, label) => {
-        fraction = Math.max(fraction, f);
-        phase = label;
-        show?.(bar(fraction, phase));
-      },
       onSitDown: () => {
         term.print([[s(`Last login: ${stamp(new Date())} on ttys000`, "dim")]]);
         if (!window.matchMedia("(pointer: coarse)").matches) term.focus();
@@ -56,33 +76,30 @@ function stepBack() {
         await boot(false);
       },
       sound: {
-        play: (cue, o) => audio.play(cue, o),
-        music: (on) => audio.music(on),
-        loop: (name, on) => audio.loop(name, on),
-        setInside: (t) => audio.setInside(t),
+        play: audio.play,
+        music: audio.music,
+        loop: audio.loop,
+        setInside: audio.setInside,
         setRackMix: audio.setRackMix,
         mount: (parent) => void mountSoundToggle(parent),
         muted: () => audio.muted,
-        setMuted: (m) => audio.setMuted(m),
+        onChange: audio.onChange,
+        setMuted: audio.setMuted,
       },
     }),
   );
   desk
     .then(async (d) => {
       await d.ready;
-      fraction = 1;
       deskReady = true;
-      show?.(bar(1, "ready"), true);
-      show = null;
+      wake?.(true);
       return d.stepBack();
     })
     .catch(() => {
-      show?.(bar(fraction, "interrupted"), true);
+      wake?.(false);
       desk = null;
       deskReady = false;
-      fraction = 0;
-      phase = "mounting /dev/desk";
-      show = null;
+      resetBoot();
       term.print([[s("exit: couldn't load the desk on this device. you're still logged in.", "err")]]);
     });
 }
@@ -115,9 +132,7 @@ function scheduleDeskPrefetch() {
       void loadDesk()
         .then(({ prefetchDesk }) => {
           if (desk) return;
-          return prefetchDesk((f) => {
-            if (!desk) fraction = Math.max(fraction, f * 0.45);
-          });
+          return prefetchDesk();
         })
         .catch(() => {});
     },
