@@ -172,7 +172,7 @@ export function createInteractions(o: {
   const ray = new Raycaster();
   const pointer = new Vector2();
 
-  // ── the label: a speech bubble over the hovered prop (c-na.dev's), its tail on the prop ──
+  // ── the label: an instrument tag over the hovered prop, a hairline leader down to it (style.css) ──
   const chip = document.createElement("div");
   chip.className = "prop-label";
   chip.hidden = true;
@@ -180,14 +180,14 @@ export function createInteractions(o: {
   const chipHint = document.createElement("span");
   chip.append(chipName, chipHint);
   o.host.append(chip);
-  /** What the bubble points at: a prop (above its box's top), or the pointer if there's no prop. */
+  /** What the tag points at: a prop (above its box's top), or the pointer if there's no prop. */
   let anchor: Object3D | null = null;
   const anchorBox = new Box3();
   const anchorAt = { x: 0, y: 0 };
   let chipW = 0;
   let chipH = 0;
   const corner = new Vector3();
-  /** Puts the bubble over its anchor, kept on screen; runs after every frame, so it follows a turning head. */
+  /** Puts the tag over its anchor, kept on screen; runs after every frame, so it follows a turning head. */
   function placeChip() {
     if (chip.hidden) return;
     const vw = window.innerWidth;
@@ -195,18 +195,27 @@ export function createInteractions(o: {
     let ax = anchorAt.x;
     let ay = anchorAt.y;
     if (anchor) {
-      // the middle of the top of its box: the tail touches the top of the thing, not the air above it
+      // the middle of the top of its box: the leader touches the top of the thing, not the air above it
       corner.set((anchorBox.min.x + anchorBox.max.x) / 2, anchorBox.max.y, (anchorBox.min.z + anchorBox.max.z) / 2).project(camera);
       if (corner.z > 1) return;
       ax = (corner.x + 1) * 0.5 * vw;
       ay = (1 - corner.y) * 0.5 * vh;
     }
     const edge = 10;
-    const topEdge = vw < 560 ? 56 : 52; // clear of the sound switch and the credit
+    const topEdge = 50; // clear of the sound switch and the info button
+    const lowEdge = vh - chipH - 62; // and of the rail along the bottom
+    const reach = 16; // the leader's length
     const x = Math.min(Math.max(edge, ax - chipW / 2), Math.max(edge, vw - chipW - edge));
-    const y = Math.min(Math.max(topEdge, ay - chipH - 12), Math.max(topEdge, vh - chipH - 58));
-    chip.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-    chip.style.setProperty("--tail", `${Math.round(Math.min(Math.max(14, ax - x), chipW - 14))}px`);
+    // Above its anchor; under it when there's no room above (a prop at the top of the view); and
+    // if neither fits, held on screen with no leader rather than pointing at nothing.
+    let y = ay - chipH - reach;
+    const below = y < topEdge && ay + reach <= lowEdge;
+    if (below) y = ay + reach;
+    const held = Math.min(Math.max(topEdge, y), Math.max(topEdge, lowEdge));
+    chip.classList.toggle("below", below);
+    chip.classList.toggle("adrift", Math.abs(held - y) > 2 || ax < x + 6 || ax > x + chipW - 6);
+    chip.style.translate = `${Math.round(x)}px ${Math.round(held)}px`;
+    chip.style.setProperty("--tail", `${Math.round(Math.min(Math.max(12, ax - x), chipW - 12))}px`);
   }
   const prevAfterRender = scene.onAfterRender;
   scene.onAfterRender = function (...args) {
@@ -227,7 +236,7 @@ export function createInteractions(o: {
       chipHint.textContent = hint ?? "";
       chipHint.hidden = !hint;
       chip.hidden = false;
-      // a new bubble pops; the same one just moves
+      // a new tag fades up; the same one just moves
       chip.classList.remove("pop");
       void chip.offsetWidth;
       chip.classList.add("pop");
