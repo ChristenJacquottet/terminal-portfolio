@@ -63,7 +63,7 @@ async function backup(desk: DeskApi, nas: Object3D, sfx: (cue: string, at?: Obje
 
 const nas: Feature = {
   name: "consequences-nas",
-  hotspots: { nas: { kind: "nas", label: "The NAS", hint: "run backup" } },
+  hotspots: { nas: { kind: "nas", tooltip: false, label: "The NAS", hint: "run backup" } },
   actions: {
     nas({ object, desk, sfx, motions, once }) {
       const d = desk();

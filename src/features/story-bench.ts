@@ -283,7 +283,7 @@ async function swingTo(v: number, animate: DeskApi["animate"], kick = 0, ms = 11
 const bench: Feature = {
   name: "story-bench",
   hotspots: {
-    breadboard: { kind: "breadboard", label: "Breadboard", hint: "power circuit" },
+    breadboard: { kind: "breadboard", tooltip: false, label: "Breadboard", hint: "power circuit" },
     multimeter: { kind: "multimeter", label: "multimeter", hint: "take a reading", tooltip: false },
   },
   label(_object, spot) {

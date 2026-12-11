@@ -179,7 +179,7 @@ async function switchOff(desk: DeskApi) {
 
 const soldering: Feature = {
   name: "consequences-soldering",
-  hotspots: { soldering: { kind: "soldering", label: "Soldering station", hint: "switch on" } },
+  hotspots: { soldering: { kind: "soldering", tooltip: false, label: "Soldering station", hint: "switch on" } },
   actions: {
     soldering({ object, desk, sfx }) {
       const d = desk();

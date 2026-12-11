@@ -2,6 +2,10 @@ import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type Obj
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Room } from './room';
 
+// Deck-space center of the caster footprint in working position. With the chair
+// facing the Apple II, the cushion center is 25 mm forward and the back pad 17 cm aft.
+export const workingChair = { x: -1.58, z: -.74 };
+
 export const rackNames =
   'rack crt switch nas c64 patchleads server thinkpad macbook picluster drawers spool soldering ups drives powerstrip'.split(
     ' ',
@@ -48,7 +52,7 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     const chair = objects.get('chair');
     if (chair) {
       chair.rotation.y = Math.PI;
-      rest('chair', -1.58, 0, -0.94);
+      rest('chair', workingChair.x, 0, workingChair.z);
     }
     mount('longhorn', -0.44, 1.765, -1.9195);
     rest('kiev', -0.619, shelfTop, -1.792);

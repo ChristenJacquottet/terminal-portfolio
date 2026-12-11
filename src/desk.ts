@@ -1,3 +1,4 @@
+import { workingChair } from './forward-desk-layout';
 import { openingSurfaces, readBootResponse, readOpeningFile, releaseOpeningFile, bootWork } from "./cabin-boot";
 import { deskResidency, deskShadowLayer } from './desk-residency';
 import { packedModel } from "./cabin-packs";
@@ -64,7 +65,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { locateMachine } from "./cabin-acoustics";
+import { locateMachine, setFieldOutside } from "./cabin-acoustics";
 import { cabinWalk, clearToStand } from "./cabin-walk";
 import { cabinRoute } from "./cabin-route";
 import { cabinStations } from "./cabin-stations";
@@ -904,6 +905,7 @@ export async function createDesk(opts: {
     registerBlackoutFittings?.(room.deck);
     request();
   }, async group => { await renderer.compileAsync(group, camera, scene); }, revealFittings);
+  let openingExterior = false;
   let walking = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
@@ -926,7 +928,7 @@ export async function createDesk(opts: {
   let monitorFocused = false;
   // A calm lens for the chair (a 68° lens this close to the desk bends the room like a fisheye),
   // a little wider on your feet. Tall screens need more height to hold the Apple II and the porthole.
-  const deskFov = () => camera.aspect < 1 ? 76 : 57;
+  const deskFov = () => camera.aspect < 1 ? 76 : 62;
   const walkFov = () => camera.aspect < 1 ? 72 : 61;
   const resize = () => {
     vw = window.innerWidth;
@@ -998,37 +1000,23 @@ export async function createDesk(opts: {
   }
   // ── where a body is in the cabin (deck coordinates, as in forward-desk-layout.ts and quarters.ts) ──
   const onDeck = (x: number, y: number, z: number) => new Vector3(x, y, z).add(room.deck.position);
-  /** The chair's place at the desk, tucked in. */
-  const SEAT = { x: -1.58, z: -0.94 };
-  /** Eye heights above the deck: leaned back in the chair, and on your feet. */
-  const SEATED_EYE = 1.24;
   const STANDING_EYE = 1.56;
-  /**
-   * Sitting at the desk: your head where it is when you lean back in the chair (a hand's width
-   * behind the backrest, 1.24 m off the deck), looking a little right of the Apple II so the
-   * porthole, the desk and the near end of the rack share the view. Tall screens sit square to the
-   * computer instead: there is no width for the rack, so the porthole and the map take the height.
-   */
-  const widePose = () => {
-    const portrait = camera.aspect < 1;
-    return {
-      position: onDeck(SEAT.x + (portrait ? 0.01 : 0.1), SEATED_EYE, SEAT.z + (portrait ? 0.54 : 0.52)),
-      target: new Vector3(portrait ? 0.06 : 0.38, 0.3, room.wallZ + 0.1),
-    };
-  };
+  // Rear half of the cushion, 10 cm ahead of the back pad. Available before the chair streams in.
+  const widePose = () => ({
+    position: onDeck(workingChair.x, 1.21, workingChair.z + .07),
+    target: new Vector3(camera.aspect < 1 ? screen.center.x + .015 : .26, .09, room.wallZ + .08),
+  });
   /** On your feet in the aisle beside the chair, facing down the length of the cabin (not the windshield). */
   const standPose = () => {
     const spot = [[-0.95, -0.42], [-1.15, -0.42], [-2.1, -0.42], [-1.62, -0.15]]
       .find(([x, z]) => clearToStand(x + room.deck.position.x, z + room.deck.position.z - room.wallZ)) ?? [-0.95, -0.42];
     return { position: onDeck(spot[0], STANDING_EYE, spot[1]), target: onDeck(2.3, 1.2, -0.3) };
   };
-  /** The aft boarding hatch (quarters.ts `boardingWheel`): where you stand to work its wheel, and the way through. */
+  /** Standing, working the wheel, and crossing the port sill in deck coordinates. */
   const HATCH = {
     stand: () => onDeck(3.37, STANDING_EYE, 1.0), // square to the wheel, an arm's length off it
     wheel: () => onDeck(3.395, 1.06, 1.85),
-    threshold: () => ({ position: onDeck(3.36, 1.5, 1.5), target: onDeck(3.395, 1.36, 2.3) }),
-    /** Back aboard, turned to the cabin. */
-    aboard: () => ({ position: onDeck(3.22, STANDING_EYE, 0.98), target: onDeck(3.15, 1.3, -0.8) }),
+    threshold: () => ({ position: onDeck(3.36, STANDING_EYE, 2.245), target: onDeck(3.36, 1.42, 3.4) }),
   };
 
   // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
@@ -1254,7 +1242,7 @@ export async function createDesk(opts: {
       ? Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean)
       : 0;
     const inMotion = !editing && !seated && !host.hidden && !document.hidden &&
-      (striding || (moving && (!look.active || lookDelta > 0.004)) || tweening || activePointers.size > 0 || Boolean(outside?.active && outside.moving));
+      ((transitioning && !outside?.active && (openingExterior || room.hatch.hinge.rotation.y > 0)) || striding || (moving && (!look.active || lookDelta > 0.004)) || tweening || activePointers.size > 0 || Boolean(outside?.active && outside.moving));
     if (inMotion) {
       clearSettleSharp();
       sharpPending = false;
@@ -1300,7 +1288,7 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    const navigating = !transitioning && !seated && !host.hidden && !document.hidden &&
+    const navigating = (!transitioning || outside?.active) && !seated && !host.hidden && !document.hidden &&
       (striding || moving || Boolean(outside?.active && (outsideMoving || outside.moving)));
     if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
     lastMotionFrame = navigating ? now : 0;
@@ -1475,28 +1463,29 @@ export async function createDesk(opts: {
     updateLook(true);
   }
 
-  // ── the desk chair: tucked under the oak while you sit, rolled back and turned aside when you stand ──
-  const CHAIR = { back: 0.19, aside: -0.05, swivel: -0.58 }; // metres from the desk, and radians (about 33°)
-  const chairRig = { out: 0, home: null as { position: Vector3; turn: number } | null, run: 0 };
-  /** Puts the chair `k` of the way out from the desk (0 tucked in, 1 pushed back and turned aside). */
+  // The neutral pose is occupied; negative travel parks it under the oak.
+  const CHAIR = { back: .24, aside: .055, swivel: -.52, tucked: -1 };
+  const chairRig = { out: 0, home: null as { position: Vector3; turn: number } | null, run: 0, lazy: false };
+  /** Travel runs from parked (-1), through seated (0), to open (1). */
   function poseChair(k: number) {
     chairRig.out = k;
     const chair = props.get("chair");
     if (!chair) return; // it arrives with the fittings, and takes this pose then
     chairRig.home ??= { position: chair.position.clone(), turn: chair.rotation.y };
     const { position, turn } = chairRig.home;
-    // It rolls straight back first, and only swings once the armrests are clear of the oak.
-    const swing = smooth(clamp((k - 0.25) / 0.75, 0, 1));
+    // The empty chair retains a slight angle under the desk.
+    const swing = k >= 0 ? smooth(k) : -k * .32;
     chair.position.set(position.x + CHAIR.aside * swing, position.y, position.z + CHAIR.back * k);
     chair.rotation.y = turn + CHAIR.swivel * swing;
   }
   /** Rolls it there over `ms`, with the casters heard from where the chair is. */
   function setChairLazyShadow(lazy: boolean) {
+    chairRig.lazy = lazy;
     props.get("chair")?.traverse((o) => {
       if ((o as Mesh).isMesh) o.userData.lazyShadow = lazy;
     });
   }
-  function moveChair(to: number, ms: number) {
+  function moveChair(to: number, ms: number, settle = true) {
     const from = chairRig.out;
     if (from === to) return Promise.resolve();
     const id = ++chairRig.run;
@@ -1504,7 +1493,7 @@ export async function createDesk(opts: {
     if (chair && opts.sound) {
       camera.worldToLocal(chair.getWorldPosition(fanPosition));
       const distance = Math.max(0.01, fanPosition.length());
-      opts.sound.play("chairRoll", { pan: 0.7 * fanPosition.x / distance, volume: Math.min(0.85, 1.3 / (0.4 + distance)) });
+      opts.sound.play("chairRoll", { pan: 0.7 * fanPosition.x / distance, volume: Math.min(to < 0 ? .43 : .75, 1.3 / (0.4 + distance)) });
     }
     // Defer the full-room shadow redraw until the chair comes to rest.
     setChairLazyShadow(true);
@@ -1513,8 +1502,7 @@ export async function createDesk(opts: {
     }).then(() => {
       if (id === chairRig.run) {
         poseChair(to);
-        setChairLazyShadow(false);
-        relight();
+        if (settle) { setChairLazyShadow(false); relight(); }
       }
     });
   }
@@ -1550,9 +1538,9 @@ export async function createDesk(opts: {
   /**
    * Carries the camera along `points` (the first is where it is now) and brings it to rest with
    * `end`'s gaze and lens. A short move turns as it goes; a long one looks where it's walking and
-   * only turns to the closing gaze over the last strides. `near` is told how far there is left.
+   * only turns to the closing gaze over the last strides.
    */
-  function glideAlong(points: Vector3[], end: { rotation: Quaternion; fov: number }, ms: number, near?: (remaining: number) => void) {
+  function glideAlong(points: Vector3[], end: { rotation: Quaternion; fov: number }, ms: number) {
     const lengths = [0];
     for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
     const total = lengths[lengths.length - 1];
@@ -1581,7 +1569,6 @@ export async function createDesk(opts: {
           .slerp(end.rotation, smooth(clamp(1 - (total - d) / 1.35, 0, 1)));
       } else camera.quaternion.slerpQuaternions(fromRotation, end.rotation, k);
       setFov(lerp(fromFov, end.fov, k));
-      near?.(total - d);
       if (t === 1) camera.quaternion.copy(end.rotation);
     });
   }
@@ -1648,37 +1635,48 @@ export async function createDesk(opts: {
       endMoveWalking(pose);
       return;
     }
-    const to = standPose();
-    const from = camera.position.clone();
-    void moveChair(1, 640);
-    // Up first, then out: the rise leads the step, the way a body leaves a chair.
-    const points = [from, ...arc(from, new Vector3(lerp(from.x, to.position.x, 0.18), to.position.y, lerp(from.z, to.position.z, 0.3)), to.position)];
-    await glideAlong(points, { rotation: lookRotation(to), fov: walkFov() }, 1180);
-    poseChair(1); // a nudge it was given on the way (interact.ts) can't leave it half turned
-    endMoveWalking(to);
+    endMoveWalking(await leaveChair());
   }
 
-  /**
-   * Back into the chair, from wherever you are in the cabin: along the aisle to the desk, then
-   * down into the seat as the chair swings round and rolls in under the oak.
-   */
+  async function leaveChair() {
+    const to = standPose();
+    const seat = widePose().position;
+    const open = seat.clone().add(new Vector3(CHAIR.aside, 0.16, CHAIR.back));
+    const beside = { position: to.position, target: seat.clone().add(new Vector3(0, -0.58, 0)) };
+    const path = [camera.position.clone(), open, ...arc(open, open.clone().setY(to.position.y), to.position)];
+    await Promise.all([
+      moveChair(1, 600, false),
+      glideAlong(path, { rotation: lookRotation(beside), fov: walkFov() }, 1000),
+    ]);
+    await Promise.all([
+      moveChair(CHAIR.tucked, 590),
+      glideAlong([to.position, to.position], { rotation: lookRotation(to), fov: walkFov() }, 750),
+    ]);
+    return to;
+  }
+
   async function sitAtDesk() {
     if (seated || transitioning || (!walking && !walkReturn && !framedNow)) return;
     beginMove("sit");
     walkReturn = null;
     const seat = widePose();
     const beside = standPose().position;
-    const points = camera.position.distanceTo(beside) < 0.8 ? [camera.position.clone()] : aisleTo(beside);
-    const last = points[points.length - 1];
-    // over the seat, then down into it
-    points.push(...arc(last, new Vector3(lerp(last.x, seat.position.x, 0.8), last.y, lerp(last.z, seat.position.z, 0.8)), seat.position));
-    let tucked = chairRig.out === 0;
-    await glideAlong(points, { rotation: lookRotation(seat), fov: deskFov() }, strideMs(pathLength(points), 1150), (remaining) => {
-      if (tucked || remaining > 0.75) return;
-      tucked = true;
-      void moveChair(0, 620).then(() => opts.sound?.play("woodKnock", { volume: 0.22 })); // home against the oak
-    });
-    poseChair(0);
+    const open = seat.position.clone().add(new Vector3(CHAIR.aside, 0, CHAIR.back));
+    const chairAt = open.clone().add(new Vector3(0, -0.68, 0));
+    await walkOver(beside, lookRotation({ position: beside, target: chairAt }), 460);
+    const over = open.clone().setY(beside.y);
+    await Promise.all([
+      moveChair(1, 650, false),
+      glideAlong(
+        [beside, over],
+        { rotation: lookRotation({ position: over, target: seat.target }), fov: deskFov() },
+        780,
+      ),
+    ]);
+    await Promise.all([
+      moveChair(0, 680),
+      glideAlong([over, ...arc(over, open, seat.position)], { rotation: lookRotation(seat), fov: deskFov() }, 680),
+    ]);
     stand(widePose());
     setFov(deskFov());
     framedNow = false;
@@ -2111,70 +2109,89 @@ export async function createDesk(opts: {
     updateHint();
   }
 
-  let openingExterior = false;
-  /**
-   * Out through the aft boarding hatch, which is the only way outside: cross the cabin to it, work
-   * the locking wheel, then step over the threshold as the cold comes in. crawler-exterior.ts takes
-   * it from there (down the ladder and onto the snow, on foot).
-   * `cued`: the hatch has already been heard (interact.ts plays it when it handles the click).
-   */
-  async function openExterior(wheel?: Object3D, cued = true) {
+  async function openExterior() {
     if (openingExterior || outside?.active || transitioning || seated || !canWalkOnSupply()) return;
     openingExterior = true;
     const night = time === "night";
-    const fromChair = !walking && !walkReturn;
+    const fromChair = !walking && !walkReturn && !framedNow;
     beginMove("walk");
     walkReturn = null;
     const hatch = HATCH.stand();
     try {
       const module = import("./crawler-exterior");
-      void module.then((m) => m.prefetchExterior()).catch(() => {}); // on its way while you cross the cabin
-      // To the hatch: up from the chair if that's where you were, along the aisle, square to the wheel.
-      if (fromChair) void moveChair(1, 640);
-      const wheelAt = wheel?.getWorldPosition(new Vector3()) ?? HATCH.wheel();
-      const facing = lookRotation({ position: hatch, target: wheelAt.clone().add(new Vector3(0, 0.22, 0)) }); // the wheel and the port above it
-      await walkOver(hatch, facing, 620);
-      // The locking wheel: three quarters of a turn, and the dogs let go.
-      if (!cued) opts.sound?.play("hatch-open", { pan: 0.08 });
-      if (wheel) await animate(900, (t) => { wheel.rotation.z = -1.5 * Math.PI * smooth(t); });
-      // Over the threshold. The step is still gathering pace when the cold air takes the view, and
-      // the prairie is drawn behind it (the cut is never seen).
+      void module.then((m) => m.prefetchExterior()).catch(() => {});
+      if (fromChair) await leaveChair();
+      const facing = lookRotation({ position: hatch, target: HATCH.wheel().add(new Vector3(0, 0.17, 0)) });
+      await Promise.all([walkOver(hatch, facing, 620), quarters.load("service")]);
+      opts.sound?.play("hatch-open", { pan: 0.08 });
+      await animate(720, (t) => room.hatch.unlock(smooth(t)));
+      opts.sound?.play("leverCreak", { pan: -0.28, volume: 0.58 });
+      setFieldOutside(true);
+      await animate(1020, (t) => room.hatch.swing(smooth(t)));
       const through = HATCH.threshold();
-      const from = { position: camera.position.clone(), rotation: camera.quaternion.clone(), fov: camera.fov };
-      const turned = lookRotation(through);
+      const turned = lookRotation(through),
+        fromRotation = camera.quaternion.clone();
       opts.sound?.play("deck-step", { pan: -0.1 });
-      const [{ crawlerExterior }] = await Promise.all([
-        module,
-        veil.raise(night, 480),
-        moveCamera(560, (t) => {
-          const k = t * t;
-          camera.position.lerpVectors(from.position, through.position, k);
-          camera.quaternion.slerpQuaternions(from.rotation, turned, smooth(t));
-          setFov(lerp(from.fov, from.fov - 7, k));
-        }),
-      ]);
-      outside ??= crawlerExterior(renderer, assets.prairie, request, comeAboard);
+      await moveCamera(800, (t) => {
+        const k = smooth(t);
+        camera.position.lerpVectors(hatch, through.position, k);
+        camera.position.y += 0.053 * Math.sin(Math.PI * k);
+        camera.quaternion.slerpQuaternions(fromRotation, turned, k);
+      });
+      const { crawlerExterior } = await module;
+      outside ??= crawlerExterior(renderer, assets.prairie, request, comeAboard, room.deck);
+      await veil.raise(night, 140);
       touch.leave();
       deskBays.update(camera, false, true);
       quarters.park();
       weatherCache.release();
-      endMoveWalking(HATCH.aboard()); // where you'll be standing when you come back in
       outside.open(night);
     } catch (err) {
       console.warn("Exterior unavailable", err);
-      void veil.lower(320);
+      room.hatch.swing(0);
+      room.hatch.unlock(0);
+      setFieldOutside(false);
+      void veil.lower(180);
       endMoveWalking({ position: hatch, target: HATCH.wheel() });
       say("the hatch won't cycle · try the wheel again");
     } finally {
-      if (wheel) wheel.rotation.z = 0;
       openingExterior = false;
       request();
     }
   }
-  /** Back through the hatch (crawler-exterior.ts calls this behind the veil): standing in the airlock, facing the cabin, on foot. */
-  function comeAboard() {
-    poseChair(1); // as you left it
-    endMoveWalking(HATCH.aboard());
+
+  async function comeAboard() {
+    const hatch = HATCH.stand();
+    const sill = HATCH.threshold().position;
+    const into = { position: sill, target: onDeck(3.35, 1.4, 0.7) };
+    const atWheel = { position: hatch, target: HATCH.wheel().add(new Vector3(0, 0.16, 0)) };
+    place(into);
+    request();
+    await veil.lower(150);
+    opts.sound?.play("deck-step", { pan: 0.12 });
+    await glideAlong(
+      [
+        sill,
+        ...arc(
+          sill,
+          sill
+            .clone()
+            .lerp(hatch, 0.5)
+            .add(new Vector3(0, 0.085, 0)),
+          hatch,
+        ),
+      ],
+      { rotation: lookRotation(atWheel), fov: walkFov() },
+      950,
+    );
+    opts.sound?.play("leverCreak", { pan: -0.24, volume: 0.45 });
+    await animate(910, (t) => room.hatch.swing(1 - smooth(t)));
+    setFieldOutside(false);
+    opts.sound?.play("hatch-seal", { pan: 0.12 });
+    await animate(660, (t) => room.hatch.unlock(1 - smooth(t)));
+    const inside = { position: onDeck(3.19, STANDING_EYE, 0.99), target: onDeck(3.15, 1.39, -0.72) };
+    await glideAlong([hatch, inside.position], { rotation: lookRotation(inside), fov: walkFov() }, 720);
+    endMoveWalking(inside);
     relight();
   }
   function setTransitioning(active: boolean) {
@@ -2336,7 +2353,7 @@ export async function createDesk(opts: {
       void sitAtDesk(); // the empty chair, clicked from the aisle: sit back down
     } else if (target?.spot.kind === "exterior") {
       touch.leave();
-      void openExterior(target.object, false); // the aft boarding wheel: the whole way out is staged here
+      void openExterior(); // the aft boarding wheel: the whole way out is staged here
     } else if (target) {
       touch.click(target);
       if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "routeChart" && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
@@ -2741,7 +2758,8 @@ export async function createDesk(opts: {
   function loadFittings() {
     fittingsStarted = true;
     return fittingsJob ??= propsReady.then(load => load?.()).then(() => {
-      poseChair(chairRig.out); // the chair has just arrived: out in the aisle if you're already on your feet
+      poseChair(chairRig.out);
+      setChairLazyShadow(chairRig.lazy);
       for (const prop of props.values()) deskBays.register(prop);
     }).catch(err => {
       fittingsJob = undefined;

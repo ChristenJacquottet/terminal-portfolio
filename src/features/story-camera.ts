@@ -363,8 +363,8 @@ function open(print: Print) {
 const cameras: Feature = {
   name: "story-camera",
   hotspots: {
-    camera: { kind: "photo", label: "35mm camera", hint: "take photo" },
-    kiev: { kind: "photo", label: "Kiev rangefinder", hint: "take photo" },
+    camera: { kind: "photo", tooltip: false, label: "35mm camera", hint: "take photo" },
+    kiev: { kind: "photo", tooltip: false, label: "Kiev rangefinder", hint: "take photo" },
   },
   label(object, spot) {
     if (spot.kind === "polaroid") {

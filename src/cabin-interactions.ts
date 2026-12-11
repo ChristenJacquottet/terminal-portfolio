@@ -491,16 +491,16 @@ export function cabinInteractions(deck: Group, request: () => void) {
       cue: 'gaugeTap', move: { kind: 'tap', axis: 'x' },
       say: ['Dash gauges · oil 0 psi · coolant 14 °F · cold since Sunday', 'Block heater · 600 W off the bank · three hours to a safe crank',
         'Fuel · main tank 61 % · two cans in the airlock', 'Engine hours · 1,412 · mechanical injection, nothing to query'] },
-    { id: 'hf-scanner', label: 'HF scanner', hint: 'listen · passive', tooltip: true,
+    { id: 'hf-scanner', label: 'HF scanner', hint: 'listen · passive', tooltip: false,
       at: [{ bay: 'wheelhouse', from: ['cab-kit'], boxes: [[-3.67, 0.78, -1.91, -3.4, 0.95, -1.62]] }],
       cue: 'hfSweep', volume: 0.8, move: { kind: 'tap', axis: 'y' }, powered: 'HF scanner · dark · it rides the same 24 V bus',
       say: ['HF scanner · 7.180 MHz · squelch closed · nothing tonight', 'HF scanner · voice only · the transmit lead is cut and taped',
         'HF scanner · 4.6 MHz · one long tone on the hour, then gone'] },
-    { id: 'cab-torch', label: 'Cab torch', hint: switched('torch'), tooltip: true,
+    { id: 'cab-torch', label: 'Cab torch', hint: switched('torch'), tooltip: false,
       at: [{ bay: 'wheelhouse', from: ['cab-kit'], boxes: [[-3.22, 0.84, 1.81, -2.985, 0.905, 1.89]] }],
       act: battery('torch', 'Cab torch · on · two D cells, the last good pair', 'Cab torch · off · back in its cradle'),
       mounted: glowing('torch', (_, glow) => { glow.position.set(-3.2055, 0.873, 1.846); glow.rotation.y = -Math.PI / 2; }, 0.021, true) },
-    { id: 'headlamp', label: 'Headlamp', hint: switched('headlamp'), tooltip: true,
+    { id: 'headlamp', label: 'Headlamp', hint: switched('headlamp'), tooltip: false,
       at: [{ fitting: 'headlamp' }],
       act: battery('headlamp', 'Headlamp · on · red filter first, white only inside', 'Headlamp · off · hung back by the door'),
       mounted: glowing('headlamp', (part, glow) => {
@@ -544,7 +544,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     { id: 'holster', label: 'Holster', hint: 'check the snap',
       at: [{ fitting: 'holster', pivot: 'top' }], cue: 'fabric', volume: 0.8, move: { kind: 'swing', axis: 'x', amount: 0.04 },
       say: ['Holster · flap snapped · within reach of the pillow', 'Holster · oiled Sunday · not drawn since Gainesville'] },
-    { id: 'cot-torch', label: 'Cot torch', hint: switched('cot'), tooltip: true,
+    { id: 'cot-torch', label: 'Cot torch', hint: switched('cot'), tooltip: false,
       at: [{ bay: 'berths', from: ['repair-cot'], boxes: [[-1.67, 0.79, 1.24, -1.58, 1.085, 1.33]] }],
       act: battery('cot', 'Cot torch · on · enough to read the page by', 'Cot torch · off · clipped where a hand finds it'),
       mounted: glowing('cot', (_, glow) => { glow.position.set(-1.626, 1.0725, 1.285); glow.rotation.x = -Math.PI / 2; }, 0.024, true) },
@@ -574,7 +574,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         cueOn: 'lampOn', cueOff: 'switch',
       }),
       mounted: () => void (on.bench || benchLevel(0)) },
-    { id: 'bench-radio', label: 'Bench radio', hint: 'sweep band', tooltip: true,
+    { id: 'bench-radio', label: 'Bench radio', hint: 'sweep band', tooltip: false,
       at: [{ fitting: 'radio' }], powered: 'Bench radio · dead · breaker is open',
       act: async (ctx, part) => {
         ctx.sfx('hfSweep', part.holder);
@@ -703,7 +703,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         ring.position.set(0.8, 0.8835, -1.62);
         fix(part, ring, on.burner);
       } },
-    { id: 'gas-bottle', label: 'Gas bottle', hint: () => (on.gas ? 'shut valve' : 'open valve'), tooltip: true,
+    { id: 'gas-bottle', label: 'Gas bottle', hint: () => (on.gas ? 'shut valve' : 'open valve'), tooltip: false,
       at: [{ bay: 'galley', from: ['galley'], boxes: [[0.32, 0, -1.215, 0.635, 0.63, -0.955]] }],
       act: async (ctx, part) => {
         on.gas = !on.gas;
@@ -736,7 +736,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       say: ['Brush and scrubber · sand and a cup of water does the pan'] },
 
     // Life-support locker
-    { id: 'batteries', label: 'Battery bank', hint: 'read monitor', tooltip: true,
+    { id: 'batteries', label: 'Battery bank', hint: 'read monitor', tooltip: false,
       at: [{ fitting: 'utility-batteries' }],
       act: async (ctx, part) => {
         ctx.sfx('relay', part.holder, 0.8);
@@ -749,7 +749,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
             'LiFePO4 8S · 24 V · 200 Ah · pulled from a Lewisville solar shed'][i % 3]);
         await move(ctx, part, { kind: 'tap', axis: 'x' });
       } },
-    { id: 'main-dc', label: 'Main DC panel', hint: 'read load', tooltip: true,
+    { id: 'main-dc', label: 'Main DC panel', hint: 'read load', tooltip: false,
       at: [{ bay: 'utility', from: ['core-power'], boxes: [[3.76, 0.6, 0.27, 4.2, 1.02, 0.56]] }],
       cue: 'relay', volume: 0.7, move: { kind: 'tap', axis: 'x' },
       say: () => (supply() ? `Main DC · 24 V bus · ${load()} W out · fuse cool` : 'Main DC · breaker open · 9 W standby on pilot and pad') },

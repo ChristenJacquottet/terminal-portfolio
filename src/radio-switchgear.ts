@@ -83,7 +83,7 @@ export function radioSwitchgear(cardTexture: Texture) {
   badge.anisotropy = cardTexture.anisotropy = 4;
   const plate = new Mesh(new PlaneGeometry(.111,.034), new MeshStandardMaterial({map: badge, roughness: .82}));
   plate.position.set(-1.027,1.087,-1.872);
-  plate.userData.hotspot = {kind: 'cabinPlate', label: 'Rack isolation plate', hint: 'inspect plate'};
+  plate.userData.hotspot = {kind: 'cabinPlate', tooltip: false, label: 'Rack isolation plate', hint: 'inspect plate'};
   const card = new Mesh(new PlaneGeometry(.194,.112),
     new MeshStandardMaterial({map: cardTexture, roughness: .94, alphaTest: .44}));
   card.position.set(-1.236,1.075,-1.916);

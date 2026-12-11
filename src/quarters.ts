@@ -1,16 +1,12 @@
 import {
-  BoxGeometry,
   Group,
   Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   PointLight,
-  TorusGeometry,
   Vector3,
   type Object3D,
   type Texture,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cabinLoader } from './cabin';
 import { cabinInteractions } from './cabin-interactions';
 import type { CabinStation } from './cabin-stations';
@@ -20,27 +16,6 @@ import { salvageFittings, pantryShift } from './period-salvage';
 import { realismSurfaces } from './period-realism';
 import { weatherCabin } from './period-weathering';
 import { winterMarks } from './period-winter';
-
-function boardingWheel() {
-  const group = new Group();
-  const rim = new TorusGeometry(0.115, 0.012, 8, 36);
-  const spokes = [0, Math.PI / 3, (2 * Math.PI) / 3].map((a) => new BoxGeometry(0.22, 0.014, 0.019).rotateZ(a));
-  const wheel = new Mesh(
-    mergeGeometries([rim, ...spokes]),
-    new MeshStandardMaterial({ color: 0x986548, metalness: 0.48, roughness: 0.53 }),
-  );
-  wheel.position.set(3.395, 1.06, 1.85);
-  wheel.rotation.y = Math.PI;
-  wheel.name = 'aft hatch wheel';
-  wheel.userData.hotspot = { kind: 'exterior', label: 'Aft boarding wheel', hint: 'step outside', nav: true };
-  const base = new Mesh(
-    new BoxGeometry(0.12, 0.12, 0.064),
-    new MeshStandardMaterial({ color: 0x535849, metalness: 0.48 }),
-  );
-  base.position.set(3.395, 1.06, 1.888);
-  group.add(wheel, base);
-  return group;
-}
 
 export function playableQuarters(
   deck: Group,
@@ -154,7 +129,6 @@ export function playableQuarters(
       }
       // Cut the touchable parts free before the rack positions and finishes are taken per mesh.
       touch.bay(key, root);
-      if (key === 'service') root.add(boardingWheel());
       if (key === 'galley') {
         galley = root;
         fitRack();

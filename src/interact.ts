@@ -50,8 +50,7 @@ const TOOLTIP_KINDS = new Set([
   "computer", "disk", "paper", "phone", "answering", "crt", "rack",
   "radioLog", "routeChart", "cabinPlate", "exterior",
   "headphones", "walkman", "mixtape", "lamp", "time", "powerstrip",
-  "games-arcade", "ups", "soldering", "nas", "picluster", "breadboard",
-  "photo", "polaroid",
+  "games-arcade", "ups", "polaroid",
 ]);
 
 function showsTooltip(spot: Hotspot): boolean {
@@ -153,50 +152,14 @@ const toss = (t: number) => (t < 0.8 ? Math.sin((t / 0.8) * Math.PI) ** 0.9 : 0.
 /** Where a spring settles after a kick: overshoots once, then rests. */
 const settle = (t: number) => 1 - Math.exp(-6 * t) * Math.cos(t * Math.PI * 2 * 1.4);
 
-export function createInteractions(o: {
-  scene: Scene;
-  camera: PerspectiveCamera;
-  host: HTMLElement;
-  /** Runs `step(t)` (0 → 1) each frame for `ms`, redrawing (and re-shadowing) as it goes. */
-  animate: (ms: number, step: (t: number) => void) => Promise<void>;
-  relight: () => void;
-  /** Frame the Apple II and type a command on its screen. */
-  sitDownAndRun: (command: string) => Promise<void>;
-  openExterior: (wheel?: Object3D) => Promise<void>;
-  lamp: SpotLight;
-  flash: PointLight;
-  drive: Drive | null;
-  /** A cue, panned to where the prop is on screen. */
-  sfx: (cue: string, opts?: { pan?: number; volume?: number }) => void;
-  music: (on: boolean) => void;
-  /** The sound switch, for the headphones (null when there's no sound layer). */
-  muted: () => boolean | null;
-  setMuted: (m: boolean) => void;
-  time: () => "dusk" | "night";
-  setTime: (time: "dusk" | "night") => void;
-  /** The desk's API for features, once it exists. */
-  desk: () => DeskApi | null;
-}) {
-  const { scene, camera } = o;
-  const source = new Vector3();
-  const sfx = (cue: string, object?: Object3D, volume = 1) => {
-    if (!object) return o.sfx(cue, { volume });
-    camera.worldToLocal(object.getWorldPosition(source));
-    const distance = Math.max(0.01, source.length());
-    const pan = 0.85 * source.x / distance;
-    o.sfx(cue, { pan, volume: volume * Math.min(1, 1.6 / (0.3 + distance)) });
-  };
-  const ray = new Raycaster();
-  const pointer = new Vector2();
-
-  // ── the label: an instrument tag over the hovered prop, a hairline leader down to it (style.css) ──
+export function propHover(host: HTMLElement, camera: PerspectiveCamera) {
   const chip = document.createElement("div");
   chip.className = "prop-label";
   chip.hidden = true;
   const chipName = document.createElement("b");
   const chipHint = document.createElement("span");
   chip.append(chipName, chipHint);
-  o.host.append(chip);
+  host.append(chip);
   /** What the tag points at: sampled surface vertices of the hovered prop, or the pointer. */
   let anchor: Object3D | null = null;
   type SilhouettePart = { mesh: Mesh; pts: Float32Array };
@@ -508,11 +471,6 @@ export function createInteractions(o: {
     chip.style.setProperty("--tail", `${rt}px`);
     chip.style.setProperty("--stem", `${rs}px`);
   }
-  const prevAfterRender = scene.onAfterRender;
-  scene.onAfterRender = function (renderer, ...args) {
-    prevAfterRender.call(this, renderer, ...args);
-    if (!renderer?.getRenderTarget?.()) placeChip();
-  };
   const showChip = (spot: Hotspot, label: string, hint: string | undefined, e: PointerEvent, object: Object3D | null) => {
     const changed = chip.hidden || object !== anchor || chipName.textContent !== label || chipHint.textContent !== (hint ?? "");
     if (object !== anchor || chip.hidden) {
@@ -571,7 +529,7 @@ export function createInteractions(o: {
   // A degenerate mesh so the rim's shader is compiled with everything else, not on first hover.
   const warm = new Mesh(new BufferGeometry().setFromPoints([new Vector3(), new Vector3(), new Vector3()]), rim);
   warm.frustumCulled = false;
-  scene.add(warm);
+
 
   let lit: Object3D | null = null;
   const shells: Mesh[] = [];
@@ -596,6 +554,59 @@ export function createInteractions(o: {
     return changed;
   };
 
+  function hideChip() {
+    chip.hidden = true;
+    anchor = null;
+    anchorParts = [];
+    lastStyleKey = "";
+  }
+  return { showChip, hideChip, placeChip, highlight, warm };
+}
+
+export function createInteractions(o: {
+  scene: Scene;
+  camera: PerspectiveCamera;
+  host: HTMLElement;
+  /** Runs `step(t)` (0 → 1) each frame for `ms`, redrawing (and re-shadowing) as it goes. */
+  animate: (ms: number, step: (t: number) => void) => Promise<void>;
+  relight: () => void;
+  /** Frame the Apple II and type a command on its screen. */
+  sitDownAndRun: (command: string) => Promise<void>;
+  openExterior: () => Promise<void>;
+  lamp: SpotLight;
+  flash: PointLight;
+  drive: Drive | null;
+  /** A cue, panned to where the prop is on screen. */
+  sfx: (cue: string, opts?: { pan?: number; volume?: number }) => void;
+  music: (on: boolean) => void;
+  /** The sound switch, for the headphones (null when there's no sound layer). */
+  muted: () => boolean | null;
+  setMuted: (m: boolean) => void;
+  time: () => "dusk" | "night";
+  setTime: (time: "dusk" | "night") => void;
+  /** The desk's API for features, once it exists. */
+  desk: () => DeskApi | null;
+}) {
+  const { scene, camera } = o;
+  const source = new Vector3();
+  const sfx = (cue: string, object?: Object3D, volume = 1) => {
+    if (!object) return o.sfx(cue, { volume });
+    camera.worldToLocal(object.getWorldPosition(source));
+    const distance = Math.max(0.01, source.length());
+    const pan = 0.85 * source.x / distance;
+    o.sfx(cue, { pan, volume: volume * Math.min(1, 1.6 / (0.3 + distance)) });
+  };
+  const ray = new Raycaster();
+  const pointer = new Vector2();
+
+  // ── the label: an instrument tag over the hovered prop, a hairline leader down to it (style.css) ──
+  const { showChip, hideChip, placeChip, highlight, warm } = propHover(o.host, camera);
+  scene.add(warm);
+  const prevAfterRender = scene.onAfterRender;
+  scene.onAfterRender = function (renderer, ...args) {
+    prevAfterRender.call(this, renderer, ...args);
+    if (!renderer?.getRenderTarget?.()) placeChip();
+  };
   // ── finding what's under the pointer ──────────────────────────────────────────────
   const spotOf = (object: Object3D): Hotspot | undefined => (object.name && featureHotspots[object.name]) || (object.userData.hotspot as Hotspot | undefined) || (object.name ? HOTSPOTS[object.name] : undefined);
   function pick(e: Pick<PointerEvent, "clientX" | "clientY">, width: number, height: number): Target | null {
@@ -639,10 +650,7 @@ export function createInteractions(o: {
   /** Shows what's under the pointer; true when the scene needs a redraw. */
   function hover(t: Target | null, e: PointerEvent): boolean {
     if (!t || busy) {
-      chip.hidden = true;
-      anchor = null;
-      anchorParts = [];
-      lastStyleKey = "";
+      hideChip();
       return highlight(null, 0);
     }
     if (showsTooltip(t.spot)) {
@@ -651,10 +659,7 @@ export function createInteractions(o: {
       const anchorObj = t.spot.kind === "time" ? t.hit.object : t.object;
       showChip(t.spot, label, hint, e, anchorObj);
     } else {
-      chip.hidden = true;
-      anchor = null;
-      anchorParts = [];
-      lastStyleKey = "";
+      hideChip();
     }
     return highlight(t.object, t.spot.nav ? 1 : 0.65);
   }
@@ -666,10 +671,7 @@ export function createInteractions(o: {
   }
 
   function leave(): boolean {
-    chip.hidden = true;
-    anchor = null;
-    anchorParts = [];
-    lastStyleKey = "";
+    hideChip();
     return highlight(null, 0);
   }
 
@@ -1142,7 +1144,7 @@ export function createInteractions(o: {
         return;
       case "exterior":
         leave();
-        if (!stay) { sfx("hatch-open", object); void o.openExterior(object); }
+        if (!stay) void o.openExterior();
         return;
       case "routeChart":
         leave();

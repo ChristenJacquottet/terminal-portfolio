@@ -15,6 +15,7 @@ import { behindPanel, type Envelope } from "./period-sightlines";
 import type { texasPrairie } from "./texas-prairie";
 import { northTexasSky } from './north-texas-sky';
 import { radioSwitchgear } from './radio-switchgear';
+import { boardingHatch } from "./boarding-hatch";
 import { hull } from './hull-layout';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -50,13 +51,16 @@ function practicals(deck: Group) {
   deck.add(bench, bench.target);
 }
 
-export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture, prairie:ReturnType<typeof texasPrairie>) {
+export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon: Texture | null, liner: Group, radioCard: Texture, prairie:ReturnType<typeof texasPrairie>, hatchModel: Group) {
   const deck = new Group();
   deck.name = 'Solo winter cabin';
   deck.position.copy(deckOrigin(floorY, wallZ));
   scene.add(deck);
   practicals(deck);
   deck.add(liner, radioSwitchgear(radioCard));
+  const hatch = boardingHatch(hatchModel);
+  hatchModel.position.y = -hull.deck;
+  deck.add(hatchModel);
   const y = hull.portHeight - hull.deck;
   const frame = new Group();
   frame.name = 'window';
@@ -74,6 +78,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
   };
   for (const x of hull.ports)
     for (const sign of [-1, 1]) {
+      if (x === hull.ports[3] && sign === 1) continue;
       const disc = new Mesh(pane, glass);
       disc.position.set(x, y, sign * (hull.innerHalfWidth - 0.009));
       frame.add(disc);
@@ -94,14 +99,14 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
     cam.updateMatrixWorld();
     visibility.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     localEye.copy(cam.position).sub(deck.position);
-    sky.mesh.visible=boxes.some((box,i)=>visibility.intersectsBox(box) && !behindPanel(apertures[i],localEye,true));
+    sky.mesh.visible=hatch.hinge.rotation.y > .001 || boxes.some((box,i)=>visibility.intersectsBox(box) && !behindPanel(apertures[i],localEye,true));
     if (sky.mesh.visible) sky.tick();
     return sky.mesh.visible;
   }
 
   return {
     deck,
-    frame, seesWeather,
+    frame, hatch, seesWeather,
     x: deskDatumX + hull.ports[0],
     y: floorY + y,
     radius: hull.portRadius,

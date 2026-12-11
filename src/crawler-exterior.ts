@@ -1,14 +1,17 @@
+import { boardingHatch } from './boarding-hatch';
+import { usePackedModels } from './cabin-compression';
 import { audio } from "./audio";
 import { setFieldOutside } from "./cabin-acoustics";
 import { cabinWalk } from "./cabin-walk";
 import { snowHeight, type texasPrairie } from "./texas-prairie";
 import { compactTouch } from "./device";
 import { loadPrairieReflections } from "./post";
+import { propHover } from "./interact";
 import { infoPopover, veil } from "./hud";
 // The visitor steps onto the ice. The cabin keeps its camera and shares its WebGL renderer.
 import {
-  Box3, DirectionalLight, EquirectangularReflectionMapping, FileLoader, Group,
-  HemisphereLight, Mesh, Points, MeshStandardMaterial, PerspectiveCamera, Raycaster,
+  Box3, DirectionalLight, EquirectangularReflectionMapping, Group,
+  Frustum, Matrix4, HemisphereLight, Mesh, Points, MeshStandardMaterial, PerspectiveCamera, Raycaster,
   RepeatWrapping, Scene, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
   type Material, type WebGLRenderer,
 } from "three";
@@ -18,17 +21,26 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { hull as dimensions } from "./hull-layout";
 const viewpoint = new Vector3(.36, .225, 1).normalize();
-const MODELS = ["/models/kharkovchanka.glb", "/models/field-kit.glb", "/models/aft-hatch.glb"];
-/** Starts the hull's downloads (into THREE.Cache, where the loader finds them) while the hatch is still being worked. */
+function loadBoardingModels() {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  usePackedModels(loader);
+  return Promise.allSettled([
+    loader.loadAsync("/models/boarding-hull.glb"),
+    loader.loadAsync("/models/field-kit.glb"),
+    loader.loadAsync("/models/aft-hatch.glb"),
+  ]);
+}
+let prepared: ReturnType<typeof loadBoardingModels> | undefined;
 export function prefetchExterior() {
-  for (const url of MODELS) void new FileLoader().setResponseType("arraybuffer").loadAsync(url).catch(() => {});
+  prepared ??= loadBoardingModels();
 }
 
 // Stepping out: you leave the hatch at the head of the boarding ladder and come to rest clear of
 // it on the snow, turned to look forward along the port flank.
-const LADDER = { x: 3.42, z: 2.95, yaw: 2.9, pitch: -.34, lift: 1.05 };
-const LANDING = { x: 3.55, z: 4.15, yaw: 1.09, pitch: .04 };
-const ARRIVAL_MS = 1750;
+const SILL = {x: 3.36, z: 2.245, yaw: Math.PI, pitch: -.12};
+const BASE = {x: 3.395, z: 3.08};
+const LANDING = {x: 3.64, z: 3.75, yaw: 1.09, pitch: .015};
+const STRIDE_MS = 345;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
@@ -102,7 +114,7 @@ function release(root: Scene | Group, shared: Texture | null) {
  * cabin has walked you through the hatch; `aboard` is called behind it again on the way back in,
  * for the cabin to stand you in the airlock.
  */
-export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeof texasPrairie>, request: () => void, aboard: () => void) {
+export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeof texasPrairie>, request: () => void, aboard: () => Promise<void>, cabin: Group) {
   const prairie=field.root;
   const interior=prairie.parent!, deckOffset=prairie.position.clone();
   const coarse = matchMedia("(pointer: coarse)").matches;
@@ -111,7 +123,6 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   dialog.setAttribute("aria-label", "Kharkovchanka on the frozen North Texas prairie");
   dialog.innerHTML = `<div class="crawler-orbit" tabindex="0"></div>
     <div class="crawler-info" id="crawler-credit"></div>
-    <div class="prop-label nav crawler-tag" hidden><b>Aft boarding hatch</b><span>step back inside</span></div>
     <div class="hud-rail">
       <p class="hud-readout"><i class="hud-led"></i><b>Outside</b><span></span></p>
       <div class="hud-console"><p class="hud-tip" role="status"></p><div class="hud-controls">
@@ -121,10 +132,23 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       </div></div>
     </div>`;
   document.body.append(dialog);
+  // Borrow already-resident cabin geometry for the view back through the port opening.
+  // These meshes share GPU resources with the cabin and leave before exterior disposal.
+  const lobby = new Group();
+  lobby.position.y = dimensions.deck;
+  for (const name of ["deck__alloy","deck__paint","roof__paint","stern__paint","partitions__paint","partitions__alloy",
+      "wet-door__paint","wet-door__alloy","side-starboard__paint","bay-service","lod-boots","lod-crate","lod-diesel","lod-ruck"]) {
+    const original = cabin.getObjectByName(name);
+    if (!(original instanceof Mesh)) continue;
+    original.updateWorldMatrix(true,false);
+    const copy = new Mesh(original.geometry, original.material);
+    copy.matrix.copy(cabin.matrixWorld).invert().multiply(original.matrixWorld);
+    copy.matrixAutoUpdate = false;
+    lobby.add(copy);
+  }
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
   const where = dialog.querySelector<HTMLElement>(".hud-readout span")!;
-  const tag = dialog.querySelector<HTMLElement>(".crawler-tag")!;
   const [retry, onFootButton, orbitButton, back] = dialog.querySelectorAll<HTMLButtonElement>(".hud-console button");
   // On foot you see with your own eyes; the orbit is a long lens on the whole machine.
   const ORBIT_FOV = 38;
@@ -143,6 +167,13 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const soundButton = document.querySelector<HTMLButtonElement>("#desk .sound-toggle");
   const soundParent = soundButton?.parentElement;
   const camera = new PerspectiveCamera(38, 1, .08, 14000);
+  const hover = propHover(dialog,camera);
+  let boarding: Group | undefined;
+  function clearDoorHover() {
+    hover.hideChip();
+    if (hover.highlight(null,0)) request();
+    surface.style.cursor = "";
+  }
   let controls: OrbitControls | undefined, world: Scene | undefined;
   let weatherReady: Promise<void> | undefined;
   let readyToDraw = false;
@@ -152,8 +183,11 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   let dark = false;
 
   let walking = false, yaw = 0, pitch = 0, lift = 0;
-  /** Coming down the ladder (`in`) or going back up it (`out`): the camera is spoken for. */
-  let passage: { way: "in" | "out"; start: number; from: { x: number; z: number; yaw: number; pitch: number }; steps: number } | null = null;
+  type Passage = {
+    down: boolean; start: number; steps: number; route: Vector3[]; distance: number;
+    approachSteps: number; fromYaw: number; fromPitch: number; done?: () => void;
+  };
+  let passage: Passage | undefined;
   const feet = new Vector3(), orbitEye = new Vector3();
   const canStand = (x:number,z:number) => Math.hypot(x,z) <= 21 &&
     (Math.abs(x) >= dimensions.length/2+.32 || Math.abs(z) >= dimensions.innerHalfWidth+.52);
@@ -162,7 +196,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   let pointer:number|undefined, lastX=0, lastY=0, lastMoveAt=0;
   function noteMove() { lastMoveAt = performance.now(); }
   function face(){
-    camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+1.66+lift;
+    camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+1.56+lift;
     camera.rotation.set(pitch,yaw,0,'YXZ');
   }
   /** The line of help beside the readout: what the controls are, in the mode you're in. */
@@ -188,6 +222,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
 
   // The hatch and its ladder, from outside: click them to climb back in.
   const door = new Box3(new Vector3(2.7,0,1.9), new Vector3(4.1,4.05,2.7));
+  const apertureFrustum = new Frustum(), viewProjection = new Matrix4();
   const ray = new Raycaster(), aim = new Vector2(), hitAt = new Vector3();
   function overDoor(e: PointerEvent) {
     if (!readyToDraw || passage) return false;
@@ -199,7 +234,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     const dist = hitAt.distanceTo(camera.position);
     if (dist >= 30) return false;
     if (world) {
-      const hits = ray.intersectObjects(world.children, true);
+      const hits = ray.intersectObjects(world.children.filter(o => o.visible), true);
       if (hits.some((h) => h.object instanceof Mesh && h.object.visible && h.distance < dist - 0.15)) return false;
     }
     return true;
@@ -207,7 +242,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   let pressed: { id: number; x: number; y: number } | null = null;
   surface.addEventListener('pointerdown',e=>{
     pressed={id:e.pointerId,x:e.clientX,y:e.clientY};
-    tag.hidden=true;
+    clearDoorHover();
     if(!walking || passage || pointer!==undefined)return;
     pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;
     try { surface.setPointerCapture(e.pointerId); } catch { /* synthetic or uncapturable pointer */ }
@@ -220,15 +255,12 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       lastX=e.clientX;lastY=e.clientY;noteMove();face();request();
       return;
     }
-    // Hovering: the same tag the cabin's props wear, over the pointer.
-    const over = overDoor(e);
-    surface.style.cursor = over ? 'pointer' : '';
-    tag.hidden = !over;
-    if (over) {
-      const x = Math.min(Math.max(10, e.clientX - tag.offsetWidth/2), innerWidth - tag.offsetWidth - 10);
-      tag.style.translate = `${Math.round(x)}px ${Math.round(Math.max(56, e.clientY - tag.offsetHeight - 16))}px`;
-      tag.style.setProperty('--tail', `${Math.round(Math.min(Math.max(14, e.clientX - x), tag.offsetWidth - 14))}px`);
-    }
+    if (boarding && overDoor(e)) {
+      surface.style.cursor = "pointer";
+      hover.showChip({kind:"exterior",label:"Aft boarding hatch",nav:true},
+        "Aft boarding hatch","step back inside",e,boarding);
+      if (hover.highlight(boarding,1)) request();
+    } else clearDoorHover();
   });
   surface.addEventListener('pointerup',e=>{
     if(pointer===e.pointerId) pointer=undefined;
@@ -237,7 +269,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     if(click && overDoor(e)) void stepInside();
   });
   surface.addEventListener('pointercancel',e=>{if(pointer===e.pointerId) pointer=undefined; pressed=null;});
-  surface.addEventListener('pointerleave',()=>{tag.hidden=true;});
+  surface.addEventListener('pointerleave',clearDoorHover);
   surface.addEventListener('lostpointercapture',()=>{pointer=undefined;});
   function fit() {
     if (!controls) return;
@@ -262,14 +294,11 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     tell();
     retry.hidden = true;
     try {
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      const [crawler, modeledKit, aftHatch] = await Promise.allSettled([
-        loader.loadAsync("/models/kharkovchanka.glb"),
-        loader.loadAsync("/models/field-kit.glb"),
-        loader.loadAsync("/models/aft-hatch.glb"),
-      ]);
+      const job = prepared ?? loadBoardingModels();
+      prepared = undefined;
+      const [crawler, modeledKit, aftHatch] = await job;
       const obsolete = !dialog.open || id !== session;
-      if (obsolete || crawler.status === 'rejected') {
+      if (obsolete || crawler.status === 'rejected' || aftHatch.status === 'rejected') {
         for (const part of [crawler, modeledKit, aftHatch]) {
           if (part.status === 'fulfilled') release(part.value.scene, null);
         }
@@ -286,7 +315,10 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       addTrackDust(hull, field.air.uniforms.uNight.value > .5);
       scene.add(hull);
       if (aftHatch.status === "fulfilled") {
-        scene.add(aftHatch.value.scene);
+        const rig = boardingHatch(aftHatch.value.scene);
+        rig.unlock(1); rig.swing(1);
+        boarding = aftHatch.value.scene;
+        scene.add(boarding);
         door.setFromObject(aftHatch.value.scene).expandByScalar(.14);
         door.min.y = 0; // and the snow at the ladder's foot
       }
@@ -307,6 +339,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
             field.air.patch(m);
         });
       }
+      scene.add(lobby,hover.warm);
       await renderer.compileAsync(scene, camera);
       if (!dialog.open || id !== session) return;
       readyToDraw = true;
@@ -314,13 +347,12 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       tell();
       // Down the ladder and onto the snow as the veil clears (straight to the landing without motion).
       if (walking && !reduced()) {
-        passage = { way: "in", start: 0, from: LADDER, steps: 0 };
-        Object.assign(feet, { x: LADDER.x, z: LADDER.z });
-        yaw = LADDER.yaw; pitch = LADDER.pitch; lift = LADDER.lift;
+        passage = startPassage(true);
+        tread(performance.now());
         face();
       }
       request();
-      void veil.lower(reduced() ? 200 : 1050);
+      void veil.lower(reduced() ? 75 : 200);
     } catch {
       if (!dialog.open || id !== session) return;
       tell("the prairie could not load");
@@ -374,23 +406,33 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     if (!dialog.open || leaving) return;
     leaving = true;
     session++;
-    walk.clear(); pointer=undefined; tag.hidden=true;
+    walk.clear(); pointer=undefined; clearDoorHover();
     for (const control of [retry, onFootButton, orbitButton, back]) control.disabled = true;
-    audio.play("hatch-seal", {pan: -.16});
-    if (walking && readyToDraw && !reduced()) passage = { way: "out", start: 0, from: { x: feet.x, z: feet.z, yaw, pitch }, steps: 0 };
-    request();
-    await veil.raise(dark, 440);
-    passage = null; walking=false; lift=0; walk.pad.hidden=true;
+    if (passage?.down && !reduced()) {
+      const descent = passage;
+      await new Promise<void>(resolve => { descent.done = resolve; });
+    }
+    if (readyToDraw && !reduced()) {
+      if (!walking) mode(true);
+      await new Promise<void>(resolve => {
+        passage = startPassage(false,resolve);
+        request();
+      });
+    }
+    await veil.raise(dark, 140);
+    passage = undefined; walking=false; lift=0; walk.pad.hidden=true;
     dialog.close();
     veil.mount(document.body);
     if (soundButton) soundParent?.append(soundButton);
-    setFieldOutside(false);
     controls?.dispose();
     controls = undefined;
     if (world) {
       prairie.userData.snowPrint(null);
       field.setOutside(false);
       interior.add(prairie); prairie.position.copy(deckOffset);
+      lobby.removeFromParent();
+      hover.warm.removeFromParent();
+      boarding = undefined;
       release(world, null);
       world.environment?.dispose();
     }
@@ -400,12 +442,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     weatherReady = undefined;
     readyToDraw = false;
     for (const control of [retry, onFootButton, orbitButton, back]) control.disabled = false;
-    aboard();
-    request();
-    // Let the cabin draw itself behind the veil before it clears.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await aboard();
     leaving = false;
-    await veil.lower(reduced() ? 200 : 700);
   }
   back.onclick = () => void stepInside();
   retry.onclick = () => void load();
@@ -423,32 +461,106 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     e.preventDefault(); camera.position.copy(controls.target).add(delta); controls.update();
   });
 
-  /** The scripted part of the camera, on the ladder; true while it's still moving. */
+  // Walk around the track envelope when returning from the far flank.
+  function approachRoute() {
+    const route = [feet.clone()];
+    const railX = dimensions.length / 2 + 0.34;
+    const railZ = dimensions.innerHalfWidth + 0.54;
+    const side = feet.x < 0 ? -railX : railX;
+    if (feet.z < -railZ + 0.03 && Math.abs(feet.x) < railX) route.push(new Vector3(side, 0, -railZ));
+    if (feet.z < railZ) route.push(new Vector3(Math.abs(feet.x) >= railX ? feet.x : side, 0, railZ));
+    route.push(new Vector3(BASE.x, 0, BASE.z));
+    return route;
+  }
+  function startPassage(down: boolean, done?: () => void): Passage {
+    const route = down ? [] : approachRoute();
+    const distance = route.reduce((d, p, i) => d + (i ? p.distanceTo(route[i - 1]) : 0), 0);
+    return { down, done, route, distance, start: 0, steps: 0, approachSteps: 0, fromYaw: yaw, fromPitch: pitch };
+  }
+
+  const turn = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+
   function tread(now: number) {
-    if (!passage) return false;
-    passage.start ||= now;
-    const down = passage.way === "in";
-    const t = clamp01((now - passage.start) / (down ? ARRIVAL_MS : 460));
-    if (down) {
-      // Out and down together, turning to the flank once your feet are nearly on the snow. The boots
-      // sink a little as you land, then you straighten.
-      const out = smooth(t);
-      feet.x = mix(LADDER.x, LANDING.x, out); feet.z = mix(LADDER.z, LANDING.z, out);
-      const drop = clamp01(t / .74);
-      lift = LADDER.lift * (1 - smooth(drop)) - .045 * Math.sin(Math.PI * clamp01((t - .7) / .3));
-      const turn = smooth(clamp01((t - .2) / .8));
-      yaw = mix(LADDER.yaw, LANDING.yaw, turn); pitch = mix(LADDER.pitch, LANDING.pitch, smooth(clamp01(t / .85)));
-      const due = t > .86 ? 3 : t > .62 ? 2 : t > .36 ? 1 : 0;
-      if (due > passage.steps) { passage.steps = due; audio.play("snow-step", {pan: due % 2 ? -.12 : .12, volume: .55 + .15 * due}); }
-    } else {
-      // A step towards the ladder and a hand up on the first rung, as the view closes.
-      const k = t * t, { from } = passage;
-      const reach = Math.min(1, 1.1 / Math.max(.01, Math.hypot(LADDER.x - from.x, LADDER.z - from.z)));
-      feet.x = mix(from.x, LADDER.x, k * reach * .6); feet.z = mix(from.z, LADDER.z, k * reach * .6);
-      lift = .3 * k;
-      pitch = mix(from.pitch, from.pitch + .1, k);
+    const move = passage;
+    if (!move) return false;
+    move.start ||= now;
+    const elapsed = reduced() ? Infinity : now - move.start;
+    const walkMs = move.distance * 590;
+    if (!move.down && elapsed < walkMs) {
+      const covered = smooth(elapsed / walkMs) * move.distance;
+      let d = covered;
+      let heading = move.fromYaw;
+      for (let i = 1; i < move.route.length; i++) {
+        const a = move.route[i - 1],
+          b = move.route[i],
+          span = a.distanceTo(b);
+        if (d > span && i < move.route.length - 1) {
+          d -= span;
+          continue;
+        }
+        feet.lerpVectors(a, b, clamp01(d / Math.max(0.001, span)));
+        heading = Math.atan2(a.x - b.x, a.z - b.z);
+        break;
+      }
+      const facing = turn(move.fromYaw, heading, smooth(clamp01(covered / 0.7)));
+      yaw = turn(facing, 0, smooth(clamp01(1 - (move.distance - covered) / 0.8)));
+      const stride = Math.floor(covered / 0.68);
+      if (stride > move.approachSteps) {
+        move.approachSteps = stride;
+        audio.play("snow-step", { pan: stride % 2 ? -0.12 : 0.12, volume: 0.55 });
+      }
+      pitch = mix(move.fromPitch, 0.05, smooth(elapsed / walkMs));
+      lift = 0;
+      return true;
     }
-    if (t === 1 && down) { passage = null; lift = 0; tell(); }
+
+    // The welded treads are at .37 + i*.27 m; the top rung sits 6 cm below the sill.
+    // Sample the same ladder in reverse on the climb back aboard.
+    const headMs = 1350,
+      climbMs = 8 * STRIDE_MS,
+      tailMs = 640,
+      total = headMs + climbMs + tailMs;
+    const t = clamp01((elapsed - (move.down ? 0 : walkMs)) / total);
+    const clock = (move.down ? t : 1 - t) * total;
+    let height: number;
+    if (clock < headMs) {
+      const k = smooth(clock / headMs);
+      feet.set(mix(SILL.x, BASE.x, k), 0, mix(SILL.z, 2.78, k));
+      yaw = mix(move.down ? SILL.yaw : 0, 0.36, k);
+      pitch = mix(move.down ? SILL.pitch : -0.05, -0.99, k);
+      height = 2.05;
+    } else if (clock < headMs + climbMs) {
+      const phase = (clock - headMs) / STRIDE_MS,
+        i = Math.floor(phase),
+        k = smooth(phase - i);
+      const level = (j: number) => (j === 0 ? 2.05 : j === 8 ? snowHeight(BASE.x, BASE.z) : 0.37 + (7 - j) * 0.27);
+      height = mix(level(i), level(i + 1), k);
+      const progress = phase / 8;
+      const sway = Math.sin(phase * Math.PI) * 0.026;
+      // Body stays a forearm's length out from the rungs as the rails lean away.
+      feet.set(BASE.x + sway, 0, mix(2.78, BASE.z, progress));
+      yaw = 0.36 + sway * 0.7;
+      pitch = mix(-0.99, -0.77, smooth(progress));
+    } else {
+      const k = smooth((clock - headMs - climbMs) / tailMs);
+      feet.set(mix(BASE.x, LANDING.x, move.down ? k : 0), 0, mix(BASE.z, LANDING.z, move.down ? k : 0));
+      height = snowHeight(feet.x, feet.z) - 0.055 * Math.sin(k * Math.PI);
+      yaw = move.down ? mix(0.36, LANDING.yaw, k) : mix(0.36, 0, k);
+      pitch = mix(-0.77, move.down ? LANDING.pitch : 0.05, k);
+    }
+    lift = height - snowHeight(feet.x, feet.z);
+    const contacts = move.down ? Math.floor((clock - headMs) / STRIDE_MS) : 8 - Math.ceil((clock - headMs) / STRIDE_MS);
+    const due = Math.max(0, Math.min(8, contacts));
+    if (due > move.steps) {
+      move.steps = due;
+      audio.play(move.down && due === 8 ? "snow-step" : "deck-step", { pan: due % 2 ? -0.14 : 0.14, volume: 0.65 });
+    }
+    if (t === 1) {
+      passage = undefined;
+      if (move.down) lift = 0;
+      tell();
+      move.done?.();
+    }
     return true;
   }
 
@@ -458,7 +570,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     /** Opens onto the prairie, on foot: the default out here. Orbit is a button away. */
     open(night: boolean) {
       if (dialog.open) return;
-      dark = night; leaving = false; passage = null; lift = 0;
+      dark = night; leaving = false; passage = undefined; lift = 0;
       where.textContent = night ? "North Texas night" : "North Texas dusk";
       world = new Scene();
       world.background = field.air.uniforms.uFogScatter.value;
@@ -498,7 +610,11 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       if(walking)face();
       fit();
       field.air.update(0,now);
+      camera.updateMatrixWorld();
+      apertureFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      lobby.visible = camera.position.z > 1.89 && apertureFrustum.intersectsBox(door);
       renderer.render(world,camera);
+      hover.placeChip();
       return moving;
     },
   };
