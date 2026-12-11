@@ -1,8 +1,7 @@
-// The caption strip under the scene, c-na.dev style: as the head turns it names what the view is
-// centred on, the thing on the left and a count or a state on the right ("Floppy box · 6 disks",
-// "The window · 2 AM"). A close-up (interact.ts emits `desk:focus`) names what it framed until you
-// come back. Also brings in the pixel font the desk's labels use: only now, never in the terminal's
-// first paint.
+// The readout at the left of the cabin's HUD rail: as the head turns it names what the view is
+// centred on, the thing and then a count or a state ("Floppy box · 6 disks", "Porthole · North
+// Texas dusk"). A close-up (interact.ts emits `desk:focus`) names what it framed until you come
+// back. It is set in the terminal's own face (style.css), so nothing extra is fetched for it.
 import { Vector3, type Object3D } from "three";
 import { bus } from "../bus";
 import type { Hotspot } from "../interact";
@@ -11,17 +10,11 @@ import type { DeskApi, Feature } from "./types";
 type Caption = [string, string];
 type Say = Caption | ((desk: DeskApi, object: Object3D) => Caption);
 
-const PIXEL_FONT = "https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap";
-function loadPixelFont() {
-  if (document.querySelector("link[data-pixel-font]")) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = PIXEL_FONT;
-  link.dataset.pixelFont = "";
-  // fetch the faces now, not on the first hover
-  link.onload = () => void document.fonts?.load('700 16px "Pixelify Sans"').catch(() => {});
-  document.head.append(link);
-}
+/** Seated at the desk or on your feet in the cabin (desk.ts emits `desk:mode` whenever it changes). */
+let onFoot = Boolean(bus.last("desk:mode")?.walking);
+bus.on("desk:mode", ({ walking }) => {
+  onFoot = Boolean(walking);
+});
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const spotOf = (o: Object3D) => o.userData.hotspot as Hotspot | undefined;
@@ -39,7 +32,7 @@ const PEGS = ["pliers", "screwdrivers", "cutters", "tape", "cableloop", "rule"];
 /** A story paper: "Printout" on the left, its project (from its hint, "RAG Crawler · read it") on the right. */
 const paper = (thing: string) => (_: DeskApi, o: Object3D): Caption => [thing, (spotOf(o)?.hint ?? "").replace(/ · read it$/, "")];
 
-/** Every prop by name (props.ts `put`, lab, the window), in c-na.dev's words. */
+/** Every prop by name (props.ts `put`, lab, the window), in my words. */
 const CAPTIONS: Record<string, Say> = {
   computer: ["Apple II", "the terminal lives here"],
   window: (desk) => ["Porthole", desk.time() === "night" ? "night watch" : "North Texas dusk"],
@@ -89,7 +82,7 @@ const CAPTIONS: Record<string, Say> = {
   longhorn: ["Steer skull", "DFW"],
   biplane: ["Toy plane", "propeller and all"],
   rugby: ["Rugby ball", "the oval one"],
-  chair: (desk) => ["My chair", desk.seated() ? "taken" : "empty while you stand"],
+  chair: () => ["My chair", onFoot ? "empty · click it to sit back down" : "you're in it"],
   suitcase: ["The suitcase", "always moving"],
   skateboard: ["Skateboard", "I built them for friends"],
   breadboard: ["Breadboard", "something half wired"],
@@ -143,7 +136,6 @@ function captionOf(desk: DeskApi, o: Object3D): string | null {
 const caption: Feature = {
   name: "chrome-caption",
   onDesk(desk) {
-    loadPixelFont();
     const { scene, camera } = desk;
 
     // A close-up names what it framed until the camera comes back.
@@ -172,7 +164,7 @@ const caption: Feature = {
       turn.set(0, 0, -1).applyQuaternion(camera.quaternion);
       const moved = camera.position.distanceToSquared(lastPose) > 1e-6 || turn.distanceToSquared(lastTurn) > 1e-6;
       if (!force && !moved && ++idle < 8) {
-        desk.caption(last || null); // keeps the strip shown once a flight ends
+        desk.caption(last || null); // keeps the readout shown once a flight ends
         return;
       }
       idle = 0;

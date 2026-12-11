@@ -256,197 +256,396 @@ body {
 }
 
 /*
- * The desk's chrome (the hint, the credit, the sound switch, the caption strip, the hover bubble):
- * one family, after c-na.dev. Cream cards, a dark 2px border, a hard offset shadow, a pixel face
- * for short labels (Pixelify Sans, loaded with the desk: features/chrome-caption.ts; until then
- * Plex Mono stands in), IBM Plex Mono for the rest, teal for what leads somewhere.
+ * The cabin's HUD (the rail along the bottom, the sound switch, the info button, the tag over a
+ * hovered prop, the Walkman dock, the walk pad, and the same again outside): one family of field
+ * instruments. Smoked glass you can see the cabin through, a hairline edge with a tick at each
+ * corner, a phosphor lamp where something is live. It takes its colours from the terminal's
+ * scheme (themes.ts), so it is green in phosphor and amber in amber; short readouts are set in
+ * the scheme's own face, everything else in IBM Plex Mono.
  */
-.desk,
-.desk-hint,
-.credit,
-.crawler-exterior {
-  --cream: #f3eee2;
-  --paper: #fffdf7;
-  --ink: #16130f;
-  --ink-soft: #62594c;
-  --teal: #0c7a76;
-  --pixel: "Pixelify Sans", "IBM Plex Mono", ui-monospace, Menlo, monospace;
-  --strip: 36px; /* the caption strip's height */
+:root {
+  --hud-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --hud-back: rgba(7, 9, 11, 0.84);
+  --hud-ink: var(--bright);
+  --hud-text: var(--fg);
+  --hud-mute: var(--fg);
+  --hud-line: rgba(190, 200, 210, 0.26);
+  --hud-tick: rgba(190, 200, 210, 0.6);
+  --hud-lit: rgba(126, 231, 135, 0.14);
+  --hud-edge: 12px; /* how far the instruments sit from the window's edge */
 }
 
-.desk-hint,
-.credit,
-.sound-toggle {
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root {
+    --hud-back: color-mix(in srgb, color-mix(in srgb, var(--bg) 62%, #000) 84%, transparent);
+    --hud-ink: color-mix(in srgb, var(--bright) 82%, var(--fg));
+    --hud-mute: color-mix(in srgb, var(--fg) 64%, var(--dim));
+    --hud-line: color-mix(in srgb, var(--fg) 26%, transparent);
+    --hud-tick: color-mix(in srgb, var(--fg) 62%, transparent);
+    --hud-lit: color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+}
+
+/* The instrument backing. Ticks at the corners sit on the border itself. */
+.hud-readout,
+.hud-console,
+.hud-pop,
+.hud-icon,
+.sound-toggle,
+.prop-label,
+.mix-player,
+.walk-pad button {
+  color: var(--hud-text);
+  font: 11px / 1.4 var(--hud-mono);
+  background:
+    linear-gradient(var(--hud-tick) 0 0) left top / 7px 1px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) left top / 1px 7px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) right top / 7px 1px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) right top / 1px 7px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) left bottom / 7px 1px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) left bottom / 1px 7px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) right bottom / 7px 1px no-repeat,
+    linear-gradient(var(--hud-tick) 0 0) right bottom / 1px 7px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgba(255, 255, 255, 0.022) 2px 3px),
+    var(--hud-back);
+  background-origin: border-box;
+  border: 1px solid var(--hud-line);
+  border-radius: 0;
+  box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.9);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A little of the cabin's blur through the glass, where the GPU has it to spare. */
+@media (hover: hover) and (pointer: fine) {
+  .hud-readout,
+  .hud-console,
+  .hud-pop,
+  .hud-icon,
+  .sound-toggle,
+  .prop-label,
+  .mix-player {
+    -webkit-backdrop-filter: blur(5px) saturate(1.15);
+    backdrop-filter: blur(5px) saturate(1.15);
+  }
+}
+
+/* The lamp: lit in the scheme's accent. */
+.hud-led {
+  flex: none;
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 7px var(--accent);
+}
+
+/* ── the rail: what you're looking at on the left, how you're in the cabin on the right ── */
+.hud-rail {
   position: fixed;
   z-index: 3;
-  margin: 0;
-  padding: 4px 9px;
-  font: 11px / 1.4 "IBM Plex Mono", ui-monospace, Menlo, monospace;
-  color: var(--ink);
-  background: var(--cream);
-  border: 2px solid var(--ink);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 var(--ink);
+  left: max(var(--hud-edge), env(safe-area-inset-left));
+  right: max(var(--hud-edge), env(safe-area-inset-right));
+  bottom: max(var(--hud-edge), env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 8px 10px;
   pointer-events: none;
 }
 
-.sound-toggle {
-  left: max(12px, env(safe-area-inset-left));
-  top: max(10px, env(safe-area-inset-top));
-  display: inline-flex;
+.hud-readout {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 9px 4px;
-  font: 600 13px / 1.2 var(--pixel);
-  cursor: pointer;
-  pointer-events: auto;
-  transition: transform 80ms ease-out, box-shadow 80ms ease-out;
-}
-
-.sound-toggle:hover,
-.sound-toggle:focus-visible {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--teal);
-  outline: none;
-}
-
-.sound-toggle:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--ink);
-}
-
-.sound-toggle[data-muted="true"] {
-  color: var(--ink-soft);
-  background: #ddd5c5;
-}
-
-.desk-hint {
-  left: 50%;
-  bottom: calc(var(--strip) + max(0px, env(safe-area-inset-bottom)) + 14px);
-  transform: translateX(-50%);
+  gap: 9px;
+  min-width: 0;
+  max-width: min(46%, 540px);
+  min-height: 34px;
+  margin: 0;
+  padding: 5px 13px 5px 11px;
   white-space: nowrap;
 }
 
-.desk-hint select {
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--ink-soft);
-  padding: 4px;
-  pointer-events: auto;
-  cursor: pointer;
+.hud-readout b,
+.prop-label b {
+  font: 500 calc(var(--size) * 0.9) / 1.15 var(--font);
+  font-synthesis: none;
+  letter-spacing: 0.01em;
+  color: var(--hud-ink);
+  text-shadow: var(--glow);
 }
 
-.desk-hint button {
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  border: 0;
-  padding: 5px 9px;
-}
-.desk-hint button + button {
-  border-left: 1px solid var(--ink);
-}
-.desk-hint button:hover,
-.desk-hint button:focus-visible {
-  color: var(--teal);
-  text-decoration: underline;
-}
-
-/* c-na.dev's little square, in teal: this is where to start */
-.desk-hint::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin: 0 7px 1px 0;
-  background: var(--teal);
-}
-
-.credit {
-  right: max(12px, env(safe-area-inset-right));
-  top: max(10px, env(safe-area-inset-top));
-  max-width: min(100ch, calc(100% - 160px));
-  font-size: 10.5px;
-  text-align: right;
-  pointer-events: auto;
-}
-
-.credit a {
-  color: inherit;
-  text-underline-offset: 2px;
-}
-
-.credit a:hover {
-  color: var(--teal);
-}
-
-.credit code {
-  font: inherit;
-  color: var(--teal);
-}
-
-.desk-hint[hidden],
-.credit[hidden],
-.sound-toggle[hidden],
-.desk-caption[hidden] {
-  display: none;
-}
-
-/* The caption strip under the scene: what you're looking at, and its count or state (desk.ts, features/chrome-caption.ts). */
-.desk-caption {
-  position: fixed;
-  z-index: 3;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--strip);
-  padding: 9px max(18px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  font: 12px / 1.4 "IBM Plex Mono", ui-monospace, Menlo, monospace;
-  color: rgba(243, 238, 226, 0.66);
-  background: rgba(16, 14, 12, 0.9);
-  border-top: 1px solid rgba(243, 238, 226, 0.16);
-  pointer-events: none;
-}
-
-.desk-caption span {
+.hud-readout span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--hud-mute);
+}
+
+.hud-readout span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 1px;
+  margin: 0 9px 0 0;
+  vertical-align: middle;
+  background: var(--hud-tick);
+}
+
+.hud-console {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  margin-left: auto;
+  padding: 3px 3px 3px 13px;
+  pointer-events: auto;
+}
+
+.hud-console > .hud-controls:first-child,
+.hud-console > .hud-tip[hidden] + .hud-controls {
+  margin-left: -10px;
+}
+
+.hud-tip {
+  margin: 0;
+  color: var(--hud-mute);
   white-space: nowrap;
 }
 
-.desk-caption span:first-child {
-  flex: 0 1 auto;
-  font: 600 14px / 1.2 var(--pixel);
-  color: var(--cream);
+.hud-tip span + span::before {
+  content: "·";
+  margin: 0 0.62em;
+  opacity: 0.7;
 }
 
-.desk-caption span:first-child::before {
+.hud-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+/* Buttons: plain engraved labels; the accent is kept for what's on and what leads on. */
+.hud-seg {
+  display: flex;
+  border: 1px solid var(--hud-line);
+}
+
+.hud-seg button,
+.hud-btn,
+.mix-player button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 4px 11px;
+  font: 500 10.5px / 1.2 var(--hud-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text);
+  background: transparent;
+  border: 1px solid var(--hud-line);
+  border-radius: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.hud-seg button {
+  border: 0;
+}
+
+.hud-seg button + button {
+  border-left: 1px solid var(--hud-line);
+}
+
+/* each position of the switch has its lamp: lit for the one you're in */
+.hud-seg button::before {
   content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin: 0 9px 1px 0;
-  background: var(--teal);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--hud-tick);
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
 }
 
-.desk-caption span:last-child {
-  flex: 0 1 auto;
-  text-align: right;
+.hud-seg button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--hud-lit);
+  cursor: default;
+}
+
+.hud-seg button[aria-pressed="true"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 7px var(--accent);
+}
+
+.hud-btn.hud-go {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--hud-lit);
+}
+
+.hud-btn.hud-icon {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  color: var(--hud-mute);
+}
+
+@media (hover: hover) {
+  .hud-seg button:not([aria-pressed="true"]):hover,
+  .hud-btn:hover,
+  .mix-player button:hover,
+  .sound-toggle:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+.hud-seg button:focus-visible,
+.hud-btn:focus-visible,
+.hud-link:focus-visible,
+.hud-pop a:focus-visible,
+.mix-player button:focus-visible,
+.sound-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  color: var(--accent);
+}
+
+.hud-seg button:active:not([aria-pressed="true"]),
+.hud-btn:active,
+.sound-toggle:active {
+  background: var(--hud-lit);
+}
+
+.hud-rail button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── top left: the sound switch ── */
+.sound-toggle {
+  position: fixed;
+  z-index: 3;
+  left: max(var(--hud-edge), env(safe-area-inset-left));
+  top: max(var(--hud-edge), env(safe-area-inset-top));
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin: 0;
+  padding: 0 11px 0 9px;
+  font: 500 10.5px / 1 var(--hud-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--hud-text);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.sound-toggle svg {
+  color: var(--accent);
+  filter: drop-shadow(0 0 4px var(--accent));
+}
+
+.sound-toggle[data-muted="true"] {
+  color: var(--hud-mute);
+}
+
+.sound-toggle[data-muted="true"] svg {
+  color: inherit;
+  filter: none;
+  opacity: 0.8;
+}
+
+/* ── top right: the credits, behind an info button (hud.ts) ── */
+.hud-info {
+  position: fixed;
+  z-index: 4;
+  right: max(var(--hud-edge), env(safe-area-inset-right));
+  top: max(var(--hud-edge), env(safe-area-inset-top));
+}
+
+.hud-icon[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.hud-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(356px, calc(100vw - 2 * var(--hud-edge)));
+  padding: 10px 13px 11px;
+  line-height: 1.55;
+  animation: hud-in 140ms ease-out;
+}
+
+.hud-pop p {
+  margin: 0 0 5px;
+}
+
+.hud-pop p:last-child {
+  margin-bottom: 0;
+}
+
+.hud-pop .hud-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hud-mute);
+}
+
+.hud-pop a {
+  color: var(--hud-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--hud-tick);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.hud-pop a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+.hud-pop .hud-pop-note {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-line);
+  color: var(--hud-mute);
+}
+
+.hud-link {
+  padding: 0 1px;
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  cursor: pointer;
+}
+
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 
 /*
- * What's under the pointer (interact.ts): a speech bubble over the prop, its tail pointing down at
- * it (`--tail` is where, across the bubble). The name in the pixel face, what a click does under it.
+ * What's under the pointer (interact.ts): a tag over the prop with a hairline leader down to it
+ * (`--tail` is where, across the tag). Its name in the scheme's face, what a click does under it.
  */
 .prop-label {
   position: fixed;
@@ -455,56 +654,76 @@ body {
   z-index: 3;
   display: grid;
   justify-items: start;
-  gap: 2px;
+  gap: 1px;
   max-width: min(320px, calc(100vw - 20px));
-  padding: 5px 10px 6px;
-  font: 11px / 1.35 "IBM Plex Mono", ui-monospace, Menlo, monospace;
-  color: var(--ink);
-  background: var(--cream);
-  border: 2px solid var(--ink);
-  box-shadow: inset 0 0 0 2px var(--paper), 3px 3px 0 var(--ink);
+  padding: 6px 12px 7px 11px;
   pointer-events: none;
   white-space: nowrap;
 }
 
-.prop-label b {
-  font: 700 16px / 1.15 var(--pixel);
-  letter-spacing: 0.01em;
-}
-
 .prop-label span {
-  color: var(--ink-soft);
+  color: var(--hud-mute);
 }
 
+/* the leader, and the tick where it lands */
 .prop-label::before,
 .prop-label::after {
   content: "";
   position: absolute;
-  top: 100%;
   left: var(--tail, 50%);
-  border-style: solid;
-  border-color: transparent;
+  top: 100%;
 }
 
 .prop-label::before {
-  margin-left: -9px;
-  border-width: 10px 9px 0;
-  border-top-color: var(--ink);
+  width: 1px;
+  height: 13px;
+  background: linear-gradient(to bottom, var(--hud-tick), var(--hud-tick) 60%, transparent);
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
 }
 
 .prop-label::after {
-  margin-left: -6px;
-  border-width: 7px 6px 0;
-  border-top-color: var(--cream);
+  width: 5px;
+  height: 5px;
+  margin: 12px 0 0 -2px;
+  border: 1px solid var(--hud-tick);
+  background: var(--hud-back);
+  transform: rotate(45deg);
 }
 
-/* Things that lead somewhere (a project, the phone): teal, and the hint says so. */
+.prop-label.below::before,
+.prop-label.below::after {
+  top: auto;
+  bottom: 100%;
+}
+
+.prop-label.below::before {
+  background: linear-gradient(to top, var(--hud-tick), var(--hud-tick) 60%, transparent);
+}
+
+.prop-label.below::after {
+  margin: 0 0 12px -2px;
+}
+
+.prop-label.adrift::before,
+.prop-label.adrift::after {
+  display: none;
+}
+
+/* Things that lead somewhere or do something (a project, the hatch, the chair): the accent, and the hint says so. */
 .prop-label.nav {
-  box-shadow: inset 0 0 0 2px var(--paper), 3px 3px 0 var(--teal);
+  --hud-tick: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent), 0 8px 22px -14px rgba(0, 0, 0, 0.9);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .prop-label.nav {
+    border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  }
 }
 
 .prop-label.nav span {
-  color: var(--teal);
+  color: var(--accent);
 }
 
 .prop-label.nav span::after {
@@ -512,17 +731,32 @@ body {
 }
 
 .prop-label.pop {
-  transform-origin: var(--tail, 50%) 100%;
-  animation: bubble-pop 170ms cubic-bezier(0.2, 1.5, 0.5, 1);
+  animation: tag-in 150ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
-@keyframes bubble-pop {
+.prop-label.pop.below {
+  animation-name: tag-in-below;
+}
+
+@keyframes tag-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.86);
+    transform: translateY(4px);
   }
 }
 
+@keyframes tag-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.hud-rail[hidden],
+.hud-rail [hidden],
+.hud-info[hidden],
+.hud-pop[hidden],
+.sound-toggle[hidden],
 .prop-label[hidden] {
   display: none;
 }
@@ -530,47 +764,73 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .prompt-line.focused .cursor,
   .art.drawn,
-  .prop-label.pop {
+  .prop-label.pop,
+  .hud-pop {
     animation: none;
   }
 }
 
-@media (max-width: 680px) {
-  .credit {
-    left: calc(max(12px, env(safe-area-inset-left)) + 122px);
-    max-width: none;
-    padding: 3px 7px;
-    font-size: 10px;
-    line-height: 1.35;
+/* Touch: targets a thumb can find. */
+@media (pointer: coarse) {
+  .hud-seg button,
+  .hud-btn {
+    min-height: 38px;
+    padding: 6px 13px;
+  }
+
+  .hud-btn.hud-icon,
+  .sound-toggle {
+    width: auto;
+    min-width: 40px;
+    height: 40px;
   }
 }
 
-@media (max-width: 750px) {
-  .desk-hint {
-    white-space: normal;
-    width: calc(100% - 32px);
+/* Narrow: the help becomes a bare line over the rail, and the rail one row of readout and switch. */
+@media (max-width: 760px) {
+  .hud-wide {
+    display: none;
+  }
+
+  .hud-rail {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 6px 8px;
+  }
+
+  .hud-console {
+    display: contents;
+  }
+
+  .hud-tip {
+    order: -1;
+    flex: 1 0 100%;
     text-align: center;
-  }
-}
-
-@media (max-width: 560px) {
-  .desk-caption {
-    gap: 12px;
-    padding-left: max(14px, env(safe-area-inset-left));
-    padding-right: max(14px, env(safe-area-inset-right));
-    font-size: 11px;
+    white-space: normal;
+    font-size: 10.5px;
+    color: var(--hud-ink);
+    text-shadow: 0 1px 2px #000, 0 0 9px #000, 0 0 16px #000;
   }
 
-  .desk-caption span:first-child {
-    font-size: 13px;
+  .hud-controls {
+    margin-left: auto;
+    pointer-events: auto;
+    background: var(--hud-back);
+    box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.9);
+  }
+
+  .hud-readout {
+    flex: 1 1 0;
+    max-width: none;
+    padding: 5px 10px;
+  }
+
+  .hud-readout:has(+ .hud-console) {
+    max-width: max-content;
   }
 
   .prop-label {
     white-space: normal;
-  }
-
-  .prop-label b {
-    font-size: 15px;
   }
 }
 
@@ -661,73 +921,82 @@ body {
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* The Walkman dock (mix-player.ts): the tape that's in, under the sound switch. */
 .mix-player {
   position: absolute;
   z-index: 4;
-  top: 54px;
-  left: 12px;
-  max-width: calc(100% - 24px);
+  top: calc(max(var(--hud-edge), env(safe-area-inset-top)) + 40px);
+  left: max(var(--hud-edge), env(safe-area-inset-left));
+  max-width: calc(100% - 2 * var(--hud-edge));
   padding: 5px;
-  color: var(--ink);
-  background: #eee7d8;
-  border: 1px solid var(--ink);
-  box-shadow: 2px 2px 0 #242322;
-  font: 12px "IBM Plex Mono", monospace;
 }
-#walkman-playback { width: min(288px, calc(100vw - 40px)); margin-top: 5px; }
-.mix-toolbar [aria-expanded]::before { content: ""; display: inline-block; margin-right: 7px; border: 4px solid transparent; border-right: 0; border-left: 6px solid currentColor; }
+#walkman-playback { width: min(288px, calc(100vw - 40px)); margin-top: 5px; color: var(--hud-mute); }
+#walkman-playback[hidden] { display: none; }
+.mix-toolbar [aria-expanded]::before { content: ""; display: inline-block; border: 4px solid transparent; border-right: 0; border-left: 6px solid var(--accent); }
 .mix-toolbar [aria-expanded="true"]::before { transform: rotate(90deg); }
 .mix-player[hidden] { display: none; }
 .mix-player iframe { display: block; width: 100%; height: 152px; border: 0; }
-.mix-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0; }
-.mix-player button { padding: 4px 7px; font: inherit; color: inherit; background: transparent; border: 1px solid; cursor: pointer; }
-.mix-toolbar button[aria-expanded] { border: 0; }
+.mix-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0; }
+.mix-toolbar button[aria-expanded] { border-color: transparent; color: var(--hud-ink); text-transform: none; letter-spacing: 0.01em; font-size: 11px; }
+.mix-player button[hidden] { display: none; }
 
+/* The walk pad (cabin-walk.ts): where there's no keyboard. */
 .walk-pad { display: none; }
 @media (pointer: coarse) {
   .walk-pad:not([hidden]) {
     position: fixed;
-    bottom: calc(130px + env(safe-area-inset-bottom));
-    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(max(var(--hud-edge), env(safe-area-inset-bottom)) + 84px);
+    left: max(var(--hud-edge), env(safe-area-inset-left));
     z-index: 3;
     display: grid;
-    grid-template-columns: repeat(3, 42px);
-    gap: 3px;
+    grid-template-columns: repeat(3, 46px);
+    gap: 4px;
     touch-action: none;
   }
   .walk-pad button {
-    background: #f3eee2;
-    color: #16130f;
-    border: 1px solid currentColor;
-    min-height: 42px;
-    font: 20px monospace;
+    min-height: 46px;
+    padding: 0;
+    font: 17px / 1 var(--hud-mono);
+    color: var(--hud-ink);
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .walk-pad button:active {
+    --hud-tick: var(--accent);
+    color: var(--accent);
+    border-color: var(--accent);
   }
   .walk-pad button:first-child { grid-column: 2; }
   .walk-pad button:nth-child(2) { grid-column: 1; }
 }
 
-/* The dialog owns input while the existing WebGL canvas draws the ice. */
+/* Outside (crawler-exterior.ts): the dialog owns input while the same WebGL canvas draws the ice. */
 .crawler-exterior {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-  margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink);
-  font: 600 14px/1.3 var(--pixel);
+  margin: 0; padding: 0; border: 0; background: transparent; color: var(--hud-text);
+  font: 11px / 1.4 var(--hud-mono); overflow: hidden;
 }
 .crawler-exterior::backdrop { background: transparent; }
 .crawler-orbit { position: absolute; inset: 0; cursor: grab; touch-action: none; outline: none; }
 .crawler-orbit:active { cursor: grabbing; }
-.crawler-credit, .crawler-bar {
-  position: absolute; margin: 0; padding: 5px 9px; border: 1px solid var(--ink);
-  background: var(--paper); box-shadow: 2px 2px 0 var(--ink);
-}
-.crawler-credit { right: max(12px,env(safe-area-inset-right)); top: max(12px,env(safe-area-inset-top)); font-size: 12px; }
-.crawler-credit a { color: inherit; }
-.crawler-bar {
-  bottom: max(16px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 10px; width: max-content; max-width: 94vw;
-}
-.crawler-bar button { white-space: nowrap; border: 1px solid; background: var(--paper); color: inherit; font: inherit; cursor: pointer; }
-body:has(.crawler-exterior[open]) :is(.desk-hint,.desk-caption,.credit,.sound-toggle,.desk-css,.mix-player,.prop-label,.walk-pad) { visibility: hidden; }
+body:has(.crawler-exterior[open]) :is(.hud-rail, .hud-info, .sound-toggle, .desk-css, .mix-player, .prop-label, .walk-pad) { visibility: hidden; }
+body:has(.crawler-exterior[open]) .crawler-exterior :is(.hud-rail, .hud-info, .sound-toggle, .prop-label, .walk-pad) { visibility: visible; }
 
-body:has(.crawler-exterior[open]) .crawler-exterior :is(.walk-pad,.sound-toggle) { visibility: visible; }
+/*
+ * The hatch threshold (hud.ts): cold air over the whole view while the scene behind it changes
+ * between the cabin and the prairie. Blown snow at dusk, the dark at night.
+ */
+.threshold-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  opacity: 0;
+  background: radial-gradient(130% 95% at 50% 44%, #f1f5f7 0%, #dde6eb 42%, #b3c1cb 100%);
+  will-change: opacity;
+}
+.threshold-veil[data-night="true"] {
+  background: radial-gradient(130% 95% at 50% 44%, #1d2630 0%, #121920 45%, #06090c 100%);
+}
+.threshold-veil[hidden] { display: none; }
