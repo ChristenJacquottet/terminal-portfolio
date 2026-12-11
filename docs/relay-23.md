@@ -1,6 +1,8 @@
-# Relay 23
+# Relay 23 *(Technical Log & Historical Cutaway Reference)*
 
-The Apple II is the radio operator’s terminal aboard a recommissioned Kharkivchanka. The 1958 Antarctic expedition vehicle supplies the physical proportions. The crew, the relief traverse and the failed allocation system belong to the fiction. Start at polar dusk, turn left at the bench and read the receiver’s last dispatch. The same entry is available with `cat ~/watch.log`.
+> **Story direction updated:** The *Relay 23 / Nika & Oleg / Relay Six* polar-watch fiction described in the earlier sections below has been **superseded** by [docs/story-bible.md](story-bible.md) — **2032 Post-ASI · North Texas** (solo protagonist, mid-build prepper Kharkivchanka conversion, clean portfolio + Easter-egg lore). Follow [story-bible.md](story-bible.md) for all new narrative, prop, and room-by-room refit decisions. Keep this file for the 1958 expedition cutaway workflow, hull measurements, model provenance, and rendering budgets.
+
+The Apple II is the operator’s terminal aboard a converted 1958 Kharkivchanka. The 1958 Antarctic expedition vehicle supplies the physical proportions and untouched "before" baseline; the playable cabin conversion follows [story-bible.md](story-bible.md).
 
 ![The radio bench, expedition plate, and illuminated relay hut seen through the porthole](relay-23.jpg)
 

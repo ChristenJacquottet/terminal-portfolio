@@ -23,6 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
+# Local secrets / API tokens (never commit)
+.env
+.env.*
+
+# Python caches
+__pycache__/
+*.pyc
+
 # Downloaded model sources (rebuilt into public/models by scripts/build-props.sh)
 art/sources/
 research/
