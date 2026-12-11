@@ -381,6 +381,27 @@ body {
   color: var(--hud-mute);
 }
 
+.hud-readout.held {
+  max-width: min(64%, 720px);
+  white-space: normal;
+  align-items: flex-start;
+}
+
+.hud-readout.held .hud-led {
+  margin-top: 6px;
+}
+
+.hud-readout.held b {
+  flex: none;
+}
+
+.hud-readout.held span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.4;
+}
+
 .hud-readout span::before {
   content: "";
   display: inline-block;
@@ -445,12 +466,17 @@ body {
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--hud-text);
-  background: transparent;
   border: 1px solid var(--hud-line);
   border-radius: 0;
   cursor: pointer;
   pointer-events: auto;
   transition: color 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.hud-seg button,
+.hud-btn:not(.hud-icon),
+.mix-player button {
+  background: transparent;
 }
 
 .hud-seg button {
@@ -518,7 +544,7 @@ body {
 }
 
 .hud-seg button:active:not([aria-pressed="true"]),
-.hud-btn:active,
+.hud-btn:not(.hud-icon):active,
 .sound-toggle:active {
   background: var(--hud-lit);
 }
@@ -824,7 +850,7 @@ body {
   }
 
   .hud-tip {
-    order: -1;
+    order: -2;
     flex: 1 0 100%;
     text-align: center;
     white-space: normal;
@@ -848,6 +874,13 @@ body {
 
   .hud-readout:has(+ .hud-console) {
     max-width: max-content;
+  }
+
+  .hud-readout.held,
+  .hud-readout.held:has(+ .hud-console) {
+    order: -1;
+    flex: 1 0 100%;
+    max-width: none;
   }
 
   .prop-label {

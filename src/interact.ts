@@ -184,6 +184,7 @@ export function createInteractions(o: {
   /** What the tag points at: a prop (above its box's top), or the pointer if there's no prop. */
   let anchor: Object3D | null = null;
   const anchorBox = new Box3();
+  const anchorSize = new Vector3();
   const anchorAt = { x: 0, y: 0 };
   let chipW = 0;
   let chipH = 0;
@@ -196,11 +197,20 @@ export function createInteractions(o: {
     let ax = anchorAt.x;
     let ay = anchorAt.y;
     if (anchor) {
-      // the middle of the top of its box: the leader touches the top of the thing, not the air above it
-      corner.set((anchorBox.min.x + anchorBox.max.x) / 2, anchorBox.max.y, (anchorBox.min.z + anchorBox.max.z) / 2).project(camera);
-      if (corner.z > 1) return;
-      ax = (corner.x + 1) * 0.5 * vw;
-      ay = (1 - corner.y) * 0.5 * vh;
+      anchorBox.getSize(anchorSize);
+      // Wide/tall cabin bays (quilts, grow rack, shelves) follow the pointer so the tag stays where you aim.
+      if (Math.max(anchorSize.x, anchorSize.y, anchorSize.z) <= 1.2) {
+        // the middle of the top of its box: the leader touches the top of the thing, not the air above it
+        corner.set((anchorBox.min.x + anchorBox.max.x) / 2, anchorBox.max.y, (anchorBox.min.z + anchorBox.max.z) / 2).project(camera);
+        if (corner.z >= -1 && corner.z <= 1) {
+          const px = (corner.x + 1) * 0.5 * vw;
+          const py = (1 - corner.y) * 0.5 * vh;
+          if (px >= 0 && px <= vw && py >= 0 && py <= vh) {
+            ax = px;
+            ay = py;
+          }
+        }
+      }
     }
     const edge = 10;
     const topEdge = 50; // clear of the sound switch and the info button
@@ -293,7 +303,7 @@ export function createInteractions(o: {
       object?.traverseVisible((m) => {
         const mesh = m as Mesh;
         // not the rim itself, nor decals and shadows (transparent): those would light up as squares
-        if (!mesh.isMesh || mesh.material === rim || (mesh.material as MeshStandardMaterial).transparent || !(mesh.geometry as BufferGeometry).getAttribute("normal")) return;
+        if (!mesh.isMesh || mesh.material === rim || ((mesh.material as MeshStandardMaterial).transparent && !mesh.userData.solidRim) || !(mesh.geometry as BufferGeometry).getAttribute("normal")) return;
         const shell = new Mesh(mesh.geometry, rim);
         shell.raycast = () => {};
         shell.renderOrder = 2;
@@ -327,7 +337,7 @@ export function createInteractions(o: {
   let loadedTape: Object3D | null = null;
   let changingTape = false;
 
-  const unpowered = (spot: Hotspot) => o.desk()?.stripOff() && (spot.nav || POWERED.has(spot.kind));
+  const unpowered = (spot: Hotspot) => o.desk()?.stripOff() && ((spot.nav && spot.kind !== "exterior") || POWERED.has(spot.kind));
   const labelFor = (t: Target): [string, string | undefined] => {
     const { spot } = t;
     if (spot.kind === "cabin") return (spot as CabinHotspot).read(); // the bays keep their own state
@@ -357,9 +367,9 @@ export function createInteractions(o: {
   }
 
   /** A label with no hotspot behind it (the screen, which desk.ts handles itself), over `at` if given. */
-  function say(label: string, hint: string, e: PointerEvent, at: Object3D | null = null): boolean {
+  function say(label: string, hint: string, e: PointerEvent, at: Object3D | null = null, litAt = false): boolean {
     showChip({ kind: "screen", label, nav: true }, label, hint, e, at);
-    return highlight(null, 0);
+    return highlight(litAt ? at : null, litAt ? 1 : 0);
   }
 
   function leave(): boolean {

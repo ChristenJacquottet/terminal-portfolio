@@ -11,9 +11,9 @@ const nativeFetch = window.fetch;
 window.fetch = function(input, init) {
   const path = new URL(input.url || input, location.href).pathname;
   if (/\/models\/playable\/(?!liner\.glb)|fittings\.glb/.test(path)) {
-    const menu = document.querySelector('select[aria-label="Explore cabin"]');
-    const hint = document.querySelector('#desk-hint');
-    deferred.push({path, interactive: !!menu && !menu.disabled && !!hint && !hint.hidden});
+    const rail = document.querySelector('.hud-rail');
+    const walk = rail?.querySelector('.hud-seg button:not(:disabled)');
+    deferred.push({path, interactive: !!rail && !rail.hidden && !!walk});
   }
   return nativeFetch.call(this,input,init);
 };
@@ -36,9 +36,9 @@ window.fittingsAudit = {opening:{},seen:{}};
 const openingProps = ['clock','pixelart','longhorn','ivy','kiev','chair','suitcase','rugby','skateboard','monstera'];
 const observer = new MutationObserver(() => {
   const scene = window.probe?.scene;
-  const menu = document.querySelector('select[aria-label="Explore cabin"]');
-  const hint = document.querySelector('#desk-hint');
-  if (!scene || !menu || menu.disabled || !hint || hint.hidden) return;
+  const rail = document.querySelector('.hud-rail');
+  const walk = rail?.querySelector('.hud-seg button:not(:disabled)');
+  if (!scene || !rail || rail.hidden || !walk) return;
   for (const name of openingProps) fittingsAudit.opening[name] = !!scene.getObjectByName(name);
   fittingsAudit.clockPosition = scene.getObjectByName('clock')?.position.toArray().join(',');
   const renderer = probe.renderer, draw = renderer.renderBufferDirect;

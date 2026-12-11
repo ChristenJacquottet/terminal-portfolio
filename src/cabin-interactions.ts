@@ -171,18 +171,15 @@ function carve(mesh: Mesh, frame: Object3D, boxes: Box6[] | undefined): Mesh | n
   return piece;
 }
 
-const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 /**
  * A few salvage files are authored alpha-blended, and the hover rim (interact.ts) skips blended
- * meshes because decals would light up as squares. These are solid shapes: give each a twin that
- * draws nothing, for the rim to follow.
+ * meshes because decals would light up as squares. Flag solid blended salvage shapes so the rim
+ * includes them without adding permanent unseen draw calls.
  */
-function rimTwin(mesh: Mesh) {
+function markSolidRim(mesh: Mesh) {
   const material = mesh.material as MeshStandardMaterial;
-  if (!material.transparent || !(mesh.geometry as BufferGeometry).getAttribute('normal')) return;
-  const twin = new Mesh(mesh.geometry, unseen);
-  twin.raycast = () => {};
-  mesh.add(twin);
+  if (!material.transparent || mesh.name === 'Robotics glass' || !(mesh.geometry as BufferGeometry).getAttribute('normal')) return;
+  mesh.userData.solidRim = true;
 }
 
 let halo: CanvasTexture | undefined;
@@ -281,8 +278,8 @@ export function cabinInteractions(deck: Group, request: () => void) {
 
   const on = { grow: true, bench: true, mess: true, pump: true, burner: false, gas: true, torch: false, cot: false, headlamp: false };
   let rack: GrowLights | undefined;
-  /** Watts on the inverter, for the readouts. The rack's own draw comes off with the breaker. */
-  const load = () => (supply() ? 184 : 0) + (on.grow ? 96 : 0) + (on.pump ? 38 : 0) + (on.mess ? 7 : 0) + (on.bench ? 9 : 0);
+  /** Watts on the inverter, for the readouts. With the breaker open only the pilot and heater pad draw. */
+  const load = () => (supply() ? 184 + (on.grow ? 96 : 0) + (on.pump ? 38 : 0) + (on.mess ? 7 : 0) + (on.bench ? 9 : 0) : 9);
 
   // ── captions: one line on the strip under the view, handed back after a moment ─────
   let captionTimer = 0;
@@ -291,7 +288,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     if (!desk) return;
     desk.holdCaption(text);
     window.clearTimeout(captionTimer);
-    captionTimer = window.setTimeout(() => desk.holdCaption(null), 3600);
+    captionTimer = window.setTimeout(() => desk.holdCaption(null, text), 3600);
   }
   const turn = new Map<string, number>();
   function line(spec: Spec) {
@@ -386,7 +383,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
   }
   function benchLevel(k: number) {
     if (benchLight) benchLight.intensity = benchLight.userData.cabinLevel * k;
-    emit('bench-lamp', 'Robotics diffuser', k, 1);
+    emit('bench-lamp', 'Robotics diffuser', k, 1.35);
   }
   function messLevel(k: number) {
     if (messLight) messLight.intensity = messLight.userData.cabinLevel * k;
@@ -548,7 +545,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     { id: 'cot-torch', label: 'Cot torch', hint: switched('cot'),
       at: [{ bay: 'berths', from: ['repair-cot'], boxes: [[-1.67, 0.79, 1.24, -1.58, 1.085, 1.33]] }],
       act: battery('cot', 'Cot torch · on · enough to read the page by', 'Cot torch · off · clipped where a hand finds it'),
-      mounted: glowing('cot', (_, glow) => { glow.position.set(-1.626, 1.0695, 1.285); glow.rotation.x = -Math.PI / 2; }, 0.024) },
+      mounted: glowing('cot', (_, glow) => { glow.position.set(-1.626, 1.0725, 1.285); glow.rotation.x = -Math.PI / 2; }, 0.024, true) },
     { id: 'cot-spares', label: 'Under-cot spares', hint: 'slide the tray',
       at: [{ bay: 'berths', from: ['cab-spares', 'cab-reserve'] }], cue: 'partsRattle', move: { kind: 'tap', axis: 'x' },
       say: ['Under-cot spares · fuel filters, belts, one injector · all of it Soviet thread', 'Under-cot tray · sheet steel · slides out an inch and binds'] },
@@ -584,7 +581,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         await move(ctx, part, { kind: 'tap', axis: 'y' });
       },
       say: ['Bench radio · 10.000 MHz · no time signal since month one', 'Bench radio · 7.180 MHz · static, same hour as last night',
-        'Bench radio · 11 to 13 MHz · the Carrier, wider than last week · off it', 'Bench radio · 3.885 MHz · a man reading well depths · receive only'] },
+        'Bench radio · 142 to 168 MHz · the Carrier sweep, wider than last week · off it', 'Bench radio · 3.885 MHz · a man reading well depths · receive only'] },
     { id: 'vise', label: 'Bench vise', hint: 'lean on the handle',
       at: [{ fitting: 'vise' }], cue: 'toolClink', move: { kind: 'nudge', amount: 0.025 },
       say: ['Bench vise · swivel base, bolted through the plank', 'Bench vise · jaws faced with copper pipe · nothing gets marked'] },
@@ -666,7 +663,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
       at: [{ fitting: 'galley-kit', from: ['pot_2_camping_pot_1_0'] }],
       cue: 'jugSlosh', volume: 0.7, move: { kind: 'rock', axis: 'x', amount: 0.05 },
       say: ['Melt pot · snow in, a third of it water out', 'Melt pot · skim it, boil it, then the filters'] },
-    { id: 'stove', label: 'Stove burner', hint: () => (on.burner ? 'shut the ring off' : 'light the ring'),
+    { id: 'stove', label: 'Stove burner', hint: () => (on.burner ? 'shut the ring off' : !supply() ? 'breaker is open' : !on.gas ? 'valve is shut' : 'light the ring'),
       at: [{ bay: 'galley', from: ['galley'], boxes: [[0.35, 0.84, -1.885, 1.24, 0.915, -1.355], [0.49, 0.71, -1.38, 1.11, 0.78, -1.325]] }],
       act: async (ctx, part) => {
         const ring = glowOf(part);
@@ -753,10 +750,10 @@ export function cabinInteractions(deck: Group, request: () => void) {
     { id: 'main-dc', label: 'Main DC panel', hint: 'read the load',
       at: [{ bay: 'utility', from: ['core-power'], boxes: [[3.76, 0.6, 0.27, 4.2, 1.02, 0.56]] }],
       cue: 'relay', volume: 0.7, move: { kind: 'tap', axis: 'x' },
-      say: () => (supply() ? `Main DC · 24 V bus · ${load()} W out · fuse cool` : `Main DC · rack leg open · ${load()} W on the cabin leg`) },
+      say: () => (supply() ? `Main DC · 24 V bus · ${load()} W out · fuse cool` : 'Main DC · breaker open · 9 W standby on pilot and pad') },
     { id: 'water-pump', label: 'Water pump', hint: () => (on.pump ? 'shut it down' : 'run it'),
       at: [{ bay: 'utility', from: ['core-water'], boxes: [[3.915, 0.92, 0.005, 4.13, 1.105, 0.135]] }],
-      powered: 'Water pump · stopped · no 12 V with the breaker open',
+      powered: 'Water pump · stopped · no 24 V with the breaker open',
       act: async (ctx, part) => {
         on.pump = !on.pump;
         ctx.sfx(on.pump ? 'pumpStart' : 'pumpStop', part.holder);
@@ -969,7 +966,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
         });
         if (!meshes.length) continue;
         mount(spec, source, model, meshes);
-        meshes.forEach(rimTwin);
+        meshes.forEach(markSolidRim);
       }
     },
     /** The ids with at least one mounted copy, for the checks. */

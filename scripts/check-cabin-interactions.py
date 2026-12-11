@@ -14,6 +14,27 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 STATIONS = ["wheelhouse", "berths", "garden", "mess", "galley", "utility", "washroom", "service"]
+# Deck-space standing spots in each bay and corridor waypoints between rooms.
+BAY_EYES = {
+    "wheelhouse": (-2.64, -0.27),
+    "berths": (-2.30, -0.22),
+    "garden": (-0.85, 0.30),
+    "mess": (1.52, -0.13),
+    "galley": (1.47, -0.81),
+    "utility": (2.85, -0.30),
+    "washroom": (3.06, -1.12),
+    "service": (3.18, 0.98),
+}
+BAY_ROUTES = {
+    "wheelhouse": [(-2.64, -0.27)],
+    "berths": [(-2.30, -0.22)],
+    "garden": [(-0.85, -0.15), (-0.85, 0.30)],
+    "mess": [(1.52, -0.13)],
+    "galley": [(1.47, -0.13), (1.47, -0.81)],
+    "utility": [(2.05, -0.15), (2.85, -0.30)],
+    "washroom": [(2.05, -0.15), (2.85, -0.30), (2.95, -0.90), (3.06, -1.12)],
+    "service": [(2.05, -0.15), (2.85, -0.15), (2.85, 0.65), (3.18, 0.98)],
+}
 SOURCE = (Path(__file__).parent.parent / "src" / "cabin-interactions.ts").read_text(encoding="utf-8")
 IDS = sorted(set(re.findall(r"\bid: '([a-z-]+)',", SOURCE)) | {"lever-left", "lever-right"})  # the levers are built per side
 FITTINGS = sorted(set(re.findall(r"fitting: '([a-z-]+)'", SOURCE)))
@@ -98,7 +119,12 @@ window.cabin = (() => {
       const chip = document.querySelector('.prop-label');
       return !chip || chip.hidden ? null : [chip.querySelector('b').textContent, chip.querySelector('span').textContent];
     },
-    caption: () => [...document.querySelectorAll('.desk-caption span')].map(s => s.textContent).join(' · '),
+    caption() {
+      const b = document.querySelector('.hud-readout b');
+      const s = document.querySelector('.hud-readout span');
+      if (!b) return '';
+      return s && !s.hidden && s.textContent ? `${b.textContent} · ${s.textContent}` : b.textContent;
+    },
     rim(i) {
       let shells = 0;
       this.objects[i].traverse(m => { if (m.isMesh && m.material.type === 'ShaderMaterial' && m.material.uniforms.uStrength?.value > 0) shells++; });
@@ -252,7 +278,7 @@ class Walker:
             if self.page.get_by_role("button", name="Resume walk").count():
                 # The pointer slid onto the chart or a note behind it, and the view flew in to read it.
                 self.page.get_by_role("button", name="Resume walk").click()
-                self.page.wait_for_function("document.querySelector('.walk-pad')?.hidden === false && !document.querySelector('#desk-hint button:disabled')")
+                self.page.wait_for_function("document.querySelector('.walk-pad')?.hidden === false && !document.querySelector('.hud-rail button:disabled')")
                 self.settle()
                 return False
             assert caption.split(" · ")[0] in HEADS, (spot["id"], "unexpected caption", caption)
@@ -283,22 +309,46 @@ class Walker:
                 return
             self.page.wait_for_timeout(350)
 
+    def step_to(self, tx, tz):
+        deck = self.js("cabin.deck()")
+        wx, wz = deck[0] + tx, deck[2] + tz
+        for _ in range(36):
+            pose = self.js("cabin.pose()")
+            dx, dz = wx - pose[4], wz - pose[6]
+            dist = math.hypot(dx, dz)
+            if dist < 0.16:
+                return
+            self.turn_to([wx, pose[5], wz])
+            hold_ms = max(80, min(650, int(dist / 1.3 * 1000)))
+            self.page.keyboard.down("KeyW")
+            self.page.wait_for_timeout(hold_ms)
+            self.page.keyboard.up("KeyW")
+            self.settle()
+
     def go(self, station):
-        page = self.page
-        back = page.get_by_role("button", name=re.compile("Back to desk|Resume walk"))
-        menu = page.get_by_label("Explore cabin")
-        if not menu.is_visible():
-            back.click()
-            menu.wait_for(state="visible")
-        page.wait_for_function("""()=>{const m=document.querySelector('select[aria-label="Explore cabin"]');return m&&!m.disabled}""")
-        menu.select_option(station)
-        page.wait_for_function(f"window.probe?.scene?.getObjectByName('Solo {station}')")
-        page.wait_for_function("""()=>{const m=document.querySelector('select[aria-label="Explore cabin"]');return m&&!m.disabled}""")
+        self.walk()
+        # Return to the spine if currently inside an aft side bay before crossing rooms.
+        deck = self.js("cabin.deck()")
+        pose = self.js("cabin.pose()")
+        cx, cz = pose[4] - deck[0], pose[6] - deck[2]
+        if cx > 2.35 and cz < -0.55:
+            self.step_to(2.85, -0.30)
+        elif cx > 2.35 and cz > 0.55:
+            self.step_to(2.85, -0.15)
+        if cx > 2.35 and BAY_EYES[station][0] < 2.35:
+            self.step_to(2.05, -0.15)
+        elif cz < -0.55 and BAY_EYES[station][1] > -0.55:
+            self.step_to(1.47, -0.13)
+        for wx, wz in BAY_ROUTES[station]:
+            self.step_to(wx, wz)
+        self.page.wait_for_function(f"window.probe?.scene?.getObjectByName('Solo {station}')")
         self.streamed()
 
     def walk(self):
-        self.page.get_by_role("button", name="Walk", exact=True).click()
-        self.page.wait_for_function("document.querySelector('.walk-pad')?.hidden === false && !document.querySelector('#desk-hint button:disabled')")
+        if self.js("document.querySelector('.walk-pad')?.hidden === false"):
+            return
+        self.page.get_by_role("button", name=re.compile(r"^Walk")).click()
+        self.page.wait_for_function("document.querySelector('.walk-pad')?.hidden === false && !document.querySelector('.hud-rail button:disabled')")
         self.settle()
 
     def look_around(self):
@@ -371,7 +421,7 @@ def check(browser, args):
     page.add_init_script(path=Path(__file__).with_name("benchmark-cabin-init.js"))
     page.goto(args.url.rstrip("/") + "/#exit", wait_until="domcontentloaded")
     page.keyboard.press("Space")
-    page.get_by_label("Explore cabin").wait_for(state="visible")
+    page.locator(".hud-rail:not([hidden]) .hud-seg button:not(:disabled)").first.wait_for(state="visible")
     page.evaluate(HELPERS)
     page.wait_for_function("cabin.ready()")
     walker = Walker(page, args.output)
@@ -440,8 +490,8 @@ def check(browser, args):
     at, bubble = walker.find(tubes)
     assert at and bubble[1] == "switch it off", bubble
     before = js("cabin.light('Grow strips')")
-    page.get_by_role("button", name="Back to desk").click()
-    page.get_by_label("Explore cabin").wait_for(state="visible")
+    page.get_by_role("button", name=re.compile(r"^Sit")).click()
+    page.wait_for_function("document.querySelector('.walk-pad')?.hidden === true && !document.querySelector('.hud-rail button:disabled')")
     walker.settle()
     plug = js("cabin.at('powerstrip')")
     assert plug, "power strip is not in view from the desk"

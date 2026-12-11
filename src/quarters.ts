@@ -32,7 +32,7 @@ function boardingWheel() {
   wheel.position.set(3.395, 1.06, 1.85);
   wheel.rotation.y = Math.PI;
   wheel.name = 'aft hatch wheel';
-  wheel.userData.hotspot = { kind: 'exterior', label: 'Aft boarding wheel', hint: 'step outside' };
+  wheel.userData.hotspot = { kind: 'exterior', label: 'Aft boarding wheel', hint: 'step outside', nav: true };
   const base = new Mesh(
     new BoxGeometry(0.12, 0.12, 0.064),
     new MeshStandardMaterial({ color: 0x535849, metalness: 0.48 }),

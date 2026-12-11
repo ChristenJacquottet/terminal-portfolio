@@ -2026,6 +2026,7 @@ export async function createDesk(opts: {
       readoutState.textContent = rest.join(" · ");
       readoutState.hidden = !rest.length;
     }
+    readout.classList.toggle("held", heldCaption !== null);
     readout.hidden = !captionText || seated || (transitioning && !framedNow) || editing; // a close-up keeps it
   };
   const tip = el("p", "hud-tip");
@@ -2151,7 +2152,7 @@ export async function createDesk(opts: {
       help = [[coarsePointer ? "tap the screen to type" : "click the screen to type"]];
       controls = [backButton, enterButton];
     } else if (onFoot) {
-      help = [[coarsePointer ? "pad to walk" : "WASD to walk"], ["drag to look"], [coarsePointer ? "tap the chair to sit" : "click the chair to sit", true]];
+      help = [[coarsePointer ? "pad to walk" : "WASD to walk"], ["drag to look"], ["touch anything", true], [coarsePointer ? "tap the chair to sit" : "click the chair to sit", true]];
       controls = [modes];
     } else if (upClose) {
       help = [];
@@ -2328,7 +2329,7 @@ export async function createDesk(opts: {
         const glassy = target?.object === root && !restoreStrip;
         const emptyChair = walking && target?.object.name === "chair";
         if (glassy ? touch.say("Apple II", monitorFocused ? "enter terminal" : "zoom in", ev, tube)
-          : emptyChair ? touch.say("My chair", "sit back down", ev, target.object)
+          : emptyChair ? touch.say("My chair", "sit back down", ev, target.object, true)
           : touch.hover(target, ev)) request();
         canvas.style.cursor = glassy ? "zoom-in" : target ? "pointer" : "grab";
       });
@@ -2734,7 +2735,8 @@ export async function createDesk(opts: {
         ambientCaption = text;
         showCaption();
       },
-      holdCaption: (text) => {
+      holdCaption: (text, expected) => {
+        if (text === null && expected !== undefined && heldCaption !== expected) return;
         heldCaption = text;
         showCaption();
       },

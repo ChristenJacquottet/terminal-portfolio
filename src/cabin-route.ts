@@ -8,6 +8,9 @@ export type Spot = { x: number; z: number };
 
 const STEP = 0.05;
 const REACH = 9; // metres each way from the start: the whole hull
+const GRID_SIZE = Math.ceil((2 * REACH) / STEP);
+const cameBuf = new Int32Array(GRID_SIZE * GRID_SIZE);
+const queueBuf = new Int32Array(GRID_SIZE * GRID_SIZE);
 
 const sight = (a: Spot, b: Spot) => {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.02));
@@ -40,13 +43,13 @@ export function cabinRoute(from: Spot, to: Spot): Spot[] | null {
   if (!a || !b) return null;
   if (sight(a, b)) return [a, b];
 
-  const size = Math.ceil((2 * REACH) / STEP);
+  const size = GRID_SIZE;
   const cell = (p: Spot) => Math.round((p.z - a.z) / STEP + size / 2) * size + Math.round((p.x - a.x) / STEP + size / 2);
   const spot = (i: number): Spot => ({ x: a.x + ((i % size) - size / 2) * STEP, z: a.z + (Math.floor(i / size) - size / 2) * STEP });
   const start = cell(a);
   const goal = cell(b);
-  const came = new Int32Array(size * size).fill(-1);
-  const queue = new Int32Array(size * size);
+  const came = cameBuf.fill(-1);
+  const queue = queueBuf;
   let head = 0;
   let tail = 0;
   queue[tail++] = start;
@@ -89,7 +92,10 @@ export function cabinRoute(from: Spot, to: Spot): Spot[] | null {
         const k = Math.min(0.25, 0.28 / Math.max(1e-6, Math.hypot(n.x - q.x, n.z - q.z)));
         return { x: q.x + (n.x - q.x) * k, z: q.z + (n.z - q.z) * k };
       };
-      eased.push(cut(p), cut(r));
+      const ca = cut(p);
+      const cb = cut(r);
+      if (sight(ca, cb)) eased.push(ca, cb);
+      else eased.push(q);
     }
     eased.push(path[path.length - 1]);
     path = eased;

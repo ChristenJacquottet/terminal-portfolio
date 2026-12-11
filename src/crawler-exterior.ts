@@ -190,16 +190,26 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const ray = new Raycaster(), aim = new Vector2(), hitAt = new Vector3();
   function overDoor(e: PointerEvent) {
     if (!readyToDraw || passage) return false;
+    // The boarding hatch is on the port flank (+Z); reject views from the solid starboard side.
+    if (camera.position.z < door.min.z - 0.1) return false;
     aim.set(e.clientX/surface.clientWidth*2-1, -(e.clientY/surface.clientHeight)*2+1);
     ray.setFromCamera(aim, camera);
-    return !!ray.ray.intersectBox(door, hitAt) && hitAt.distanceTo(camera.position) < 30;
+    if (!ray.ray.intersectBox(door, hitAt)) return false;
+    const dist = hitAt.distanceTo(camera.position);
+    if (dist >= 30) return false;
+    if (world) {
+      const hits = ray.intersectObjects(world.children, true);
+      if (hits.some((h) => h.object instanceof Mesh && h.object.visible && h.distance < dist - 0.15)) return false;
+    }
+    return true;
   }
   let pressed: { id: number; x: number; y: number } | null = null;
   surface.addEventListener('pointerdown',e=>{
     pressed={id:e.pointerId,x:e.clientX,y:e.clientY};
     tag.hidden=true;
     if(!walking || passage || pointer!==undefined)return;
-    pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;surface.setPointerCapture(e.pointerId);
+    pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+    try { surface.setPointerCapture(e.pointerId); } catch { /* synthetic or uncapturable pointer */ }
   });
   surface.addEventListener('pointermove',e=>{
     if(pressed?.id===e.pointerId || e.pointerType==='touch' || pointer!==undefined) {
@@ -220,11 +230,12 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     }
   });
   surface.addEventListener('pointerup',e=>{
+    if(pointer===e.pointerId) pointer=undefined;
     const click = pressed?.id===e.pointerId && Math.hypot(e.clientX-pressed.x,e.clientY-pressed.y) < (e.pointerType==='touch'?10:6);
     pressed=null;
     if(click && overDoor(e)) void stepInside();
   });
-  surface.addEventListener('pointercancel',()=>{pressed=null;});
+  surface.addEventListener('pointercancel',e=>{if(pointer===e.pointerId) pointer=undefined; pressed=null;});
   surface.addEventListener('pointerleave',()=>{tag.hidden=true;});
   surface.addEventListener('lostpointercapture',()=>{pointer=undefined;});
   function fit() {
