@@ -1020,11 +1020,11 @@ export async function createDesk(opts: {
   };
   /** The aft boarding hatch (quarters.ts `boardingWheel`): where you stand to work its wheel, and the way through. */
   const HATCH = {
-    stand: () => onDeck(3.22, STANDING_EYE, 0.98),
+    stand: () => onDeck(3.37, STANDING_EYE, 1.0), // square to the wheel, an arm's length off it
     wheel: () => onDeck(3.395, 1.06, 1.85),
     threshold: () => ({ position: onDeck(3.36, 1.5, 1.5), target: onDeck(3.395, 1.36, 2.3) }),
     /** Back aboard, turned to the cabin. */
-    aboard: () => ({ position: onDeck(3.22, STANDING_EYE, 0.98), target: onDeck(2.7, 1.3, -0.62) }),
+    aboard: () => ({ position: onDeck(3.22, STANDING_EYE, 0.98), target: onDeck(3.15, 1.3, -0.8) }),
   };
 
   // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
@@ -1543,7 +1543,7 @@ export async function createDesk(opts: {
   }
   const pathLength = (points: Vector3[]) => points.reduce((sum, p, i) => sum + (i ? p.distanceTo(points[i - 1]) : 0), 0);
   /** How long a body takes over `metres`: brisk, never a dash, never a crawl. */
-  const strideMs = (metres: number, floor = 900) => clamp(floor + 360 * metres, floor, 3200);
+  const strideMs = (metres: number, floor = 900) => clamp(floor + 470 * metres, floor, 3400);
 
   /** Crosses the cabin on foot to `to`, coming to rest with `rotation`. */
   function walkOver(to: Vector3, rotation: Quaternion, floor = 700) {
@@ -1551,8 +1551,11 @@ export async function createDesk(opts: {
     return glideAlong(points, { rotation, fov: walkFov() }, strideMs(pathLength(points), floor));
   }
 
-  /** Takes the camera off the visitor's hands for a scripted move. */
-  function beginMove() {
+  /** Where a scripted move is taking you: the HUD shows that from the first frame, not the last. */
+  let moving: "walk" | "sit" | null = null;
+  /** Takes the camera off the visitor's hands for a scripted move that ends on foot or in the chair. */
+  function beginMove(to: "walk" | "sit") {
+    moving = to;
     if (look.active) camTarget.copy(lookTarget());
     look.active = false;
     walking = false;
@@ -1565,6 +1568,7 @@ export async function createDesk(opts: {
   }
   /** Hands it back, on foot, at `pose`. */
   function endMoveWalking(pose: CameraPose) {
+    moving = null;
     walkReturn = null;
     walking = true;
     stand(pose);
@@ -1581,7 +1585,7 @@ export async function createDesk(opts: {
    */
   async function startWalk(pose?: CameraPose) {
     if (seated || transitioning || !canWalkOnSupply()) return;
-    beginMove();
+    beginMove("walk");
     if (pose) {
       if (camera.position.distanceTo(pose.position) > 1.8) await walkOver(pose.position, lookRotation(pose));
       else await fly(pose, 460, 1, ease, walkFov, true);
@@ -1604,7 +1608,7 @@ export async function createDesk(opts: {
    */
   async function sitAtDesk() {
     if (seated || transitioning || (!walking && !walkReturn && !framedNow)) return;
-    beginMove();
+    beginMove("sit");
     walkReturn = null;
     const seat = widePose();
     const beside = standPose().position;
@@ -1622,6 +1626,7 @@ export async function createDesk(opts: {
     stand(widePose());
     setFov(deskFov());
     framedNow = false;
+    moving = null;
     setTransitioning(false);
     updateHint();
     request();
@@ -2061,7 +2066,7 @@ export async function createDesk(opts: {
     openingExterior = true;
     const night = time === "night";
     const fromChair = !walking && !walkReturn;
-    beginMove();
+    beginMove("walk");
     walkReturn = null;
     const hatch = HATCH.stand();
     try {
@@ -2070,7 +2075,7 @@ export async function createDesk(opts: {
       // To the hatch: up from the chair if that's where you were, along the aisle, square to the wheel.
       if (fromChair) void moveChair(1, 640);
       const wheelAt = wheel?.getWorldPosition(new Vector3()) ?? HATCH.wheel();
-      const facing = lookRotation({ position: hatch, target: wheelAt.clone().add(new Vector3(0, 0.1, 0)) });
+      const facing = lookRotation({ position: hatch, target: wheelAt.clone().add(new Vector3(0, 0.22, 0)) }); // the wheel and the port above it
       await walkOver(hatch, facing, 620);
       // The locking wheel: three quarters of a turn, and the dogs let go.
       if (!cued) opts.sound?.play("hatch-open", { pan: 0.08 });
@@ -2129,24 +2134,26 @@ export async function createDesk(opts: {
   function updateHint() {
     screenEl.inert = !!restoreStrip || (!seated && !monitorFocused);
     walk.pad.hidden = !walking;
-    const atDesk = !walking && !framedNow; // leaned back in the chair
-    bus.emit("desk:mode", { walking, atDesk });
+    const onFoot = moving ? moving === "walk" : walking; // on the way there counts
+    const upClose = framedNow && !moving;
+    const atDesk = !onFoot && !upClose; // leaned back in the chair
+    bus.emit("desk:mode", { walking: onFoot, atDesk });
     backButton.textContent = walkReturn ? "Resume walk" : monitorFocused ? "Lean back" : "Back to desk";
-    sitButton.setAttribute("aria-pressed", String(!walking));
-    walkButton.setAttribute("aria-pressed", String(walking));
+    sitButton.setAttribute("aria-pressed", String(!onFoot));
+    walkButton.setAttribute("aria-pressed", String(onFoot));
     // The help: short phrases; those marked wide are dropped where there's no room (style.css).
     let help: [text: string, wide?: boolean][];
     let controls: HTMLElement[];
     if (restoreStrip) {
       help = [["the rack strip is off"]];
-      controls = [restoreButton, walking || atDesk ? modes : backButton];
+      controls = [restoreButton, onFoot || atDesk ? modes : backButton];
     } else if (monitorFocused) {
       help = [[coarsePointer ? "tap the screen to type" : "click the screen to type"]];
       controls = [backButton, enterButton];
-    } else if (walking) {
+    } else if (onFoot) {
       help = [[coarsePointer ? "pad to walk" : "WASD to walk"], ["drag to look"], [coarsePointer ? "tap the chair to sit" : "click the chair to sit", true]];
       controls = [modes];
-    } else if (framedNow) {
+    } else if (upClose) {
       help = [];
       controls = [backButton];
     } else {

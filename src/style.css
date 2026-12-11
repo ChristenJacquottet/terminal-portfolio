@@ -348,7 +348,7 @@ body {
   right: max(var(--hud-edge), env(safe-area-inset-right));
   bottom: max(var(--hud-edge), env(safe-area-inset-bottom));
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   gap: 8px 10px;
   pointer-events: none;
 }
@@ -392,6 +392,7 @@ body {
 }
 
 .hud-console {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -522,9 +523,13 @@ body {
   background: var(--hud-lit);
 }
 
+/* mid-move the controls wait; the lit position stays lit */
 .hud-rail button:disabled {
-  opacity: 0.5;
   cursor: default;
+}
+
+.hud-rail button:disabled:not([aria-pressed="true"]) {
+  opacity: 0.55;
 }
 
 /* ── top left: the sound switch ── */
@@ -786,9 +791,25 @@ body {
   }
 }
 
+/* Less room: the help keeps only what you need to know. */
+@media (max-width: 1180px) {
+  .hud-tip .hud-wide {
+    display: none;
+  }
+
+  .hud-tip span + span::before {
+    content: none;
+  }
+
+  .hud-tip span:not(.hud-wide) ~ span:not(.hud-wide)::before {
+    content: "·";
+  }
+}
+
 /* Narrow: the help becomes a bare line over the rail, and the rail one row of readout and switch. */
 @media (max-width: 760px) {
-  .hud-wide {
+  .hud-wide,
+  .crawler-exterior .hud-readout span {
     display: none;
   }
 

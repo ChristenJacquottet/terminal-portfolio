@@ -113,8 +113,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     <div class="crawler-info" id="crawler-credit"></div>
     <div class="prop-label nav crawler-tag" hidden><b>Aft boarding hatch</b><span>step back inside</span></div>
     <div class="hud-rail">
-      <p class="hud-readout"><i class="hud-led"></i><b>Outside</b><span role="status"></span></p>
-      <div class="hud-console"><div class="hud-controls">
+      <p class="hud-readout"><i class="hud-led"></i><b>Outside</b><span></span></p>
+      <div class="hud-console"><p class="hud-tip" role="status"></p><div class="hud-controls">
         <button type="button" class="hud-btn" hidden>Retry</button>
         <div class="hud-seg" role="group" aria-label="Outside"><button type="button">Walk</button><button type="button">Orbit<span class="hud-wide"> view</span></button></div>
         <button type="button" class="hud-btn hud-go">Step<span class="hud-wide"> back</span> inside</button>
@@ -123,8 +123,18 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   document.body.append(dialog);
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
+  const where = dialog.querySelector<HTMLElement>(".hud-readout span")!;
   const tag = dialog.querySelector<HTMLElement>(".crawler-tag")!;
   const [retry, onFootButton, orbitButton, back] = dialog.querySelectorAll<HTMLButtonElement>(".hud-console button");
+  // On foot you see with your own eyes; the orbit is a long lens on the whole machine.
+  const ORBIT_FOV = 38;
+  const footFov = () => (camera.aspect < 1 ? 72 : 58);
+  function lens() {
+    const fov = walking ? footFov() : ORBIT_FOV;
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
   const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
   infoPopover(dialog.querySelector<HTMLElement>(".crawler-info")!, "Credits", `
     <p>${a("https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3", "“Kharkovchanka”")} by Snupp · ${a("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}</p>
@@ -163,6 +173,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   function mode(onFoot:boolean){
     if(!controls)return;
     walking=onFoot;controls.enabled=!walking;walk.clear();walk.pad.hidden=!walking;
+    lens();
     if(walking){orbitEye.copy(camera.position);face();}
     else{camera.position.copy(orbitEye);controls.update();}
     onFootButton.setAttribute('aria-pressed',String(walking));
@@ -228,6 +239,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     else if(oldAspect) orbitEye.sub(controls.target).multiplyScalar(distanceScale(aspect)/distanceScale(oldAspect)).add(controls.target);
     camera.aspect = oldAspect = aspect;
     camera.updateProjectionMatrix();
+    lens();
     if(!walking)controls.update();
   }
 
@@ -434,6 +446,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     open(night: boolean) {
       if (dialog.open) return;
       dark = night; leaving = false; passage = null; lift = 0;
+      where.textContent = night ? "North Texas night" : "North Texas dusk";
       world = new Scene();
       world.background = field.air.uniforms.uFogScatter.value;
       world.add(prairie);prairie.visible=true;prairie.position.set(0,0,0);
