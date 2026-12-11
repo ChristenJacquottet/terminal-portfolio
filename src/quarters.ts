@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cabinLoader } from './cabin';
+import { cabinInteractions } from './cabin-interactions';
 import type { CabinStation } from './cabin-stations';
 import { applySurfaces } from './expedition-surfaces';
 import { portGrow } from './port-grow';
@@ -69,6 +70,8 @@ export function playableQuarters(
   let weather: Awaited<ReturnType<typeof weatherCabin>> | undefined;
   let snow: Texture | undefined;
   const cargoLabels: { mark: Object3D; name: string; support?: Object3D }[] = [];
+  // Hover labels and click actions for the bays and for every fitting tier that streams in later.
+  const touch = cabinInteractions(deck, request);
   const detailed = realismSurfaces([liner], overlay, request, deck.position, warm);
   const winter = winterMarks()
     .then(async (result) => {
@@ -110,6 +113,7 @@ export function playableQuarters(
       fitRack();
     },
     true, warm,
+    (key, model) => touch.fitting(key, model),
   );
   for (const light of deck.children) {
     if (light instanceof PointLight && light.userData.practicalRange) light.distance = light.userData.practicalRange;
@@ -146,7 +150,10 @@ export function playableQuarters(
           if (o instanceof PointLight) o.visible = false;
         });
         root.add(plants);
+        touch.growRack(plants);
       }
+      // Cut the touchable parts free before the rack positions and finishes are taken per mesh.
+      touch.bay(key, root);
       if (key === 'service') root.add(boardingWheel());
       if (key === 'galley') {
         galley = root;

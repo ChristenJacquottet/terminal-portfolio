@@ -10,6 +10,7 @@ import type { Liquid } from "./mug";
 import { bus } from "./bus";
 import { featureActions, featureHotspots, features } from "./features";
 import type { ActionCtx, DeskApi } from "./features/types";
+import type { CabinHotspot } from "./cabin-interactions";
 import {
   AdditiveBlending,
   Group,
@@ -320,6 +321,7 @@ export function createInteractions(o: {
   const unpowered = (spot: Hotspot) => o.desk()?.stripOff() && (spot.nav || POWERED.has(spot.kind));
   const labelFor = (t: Target): [string, string | undefined] => {
     const { spot } = t;
+    if (spot.kind === "cabin") return (spot as CabinHotspot).read(); // the bays keep their own state
     if (unpowered(spot)) return [spot.label, "power is off"];
     for (const f of features) {
       const custom = f.label?.(t.object, spot);
@@ -781,6 +783,10 @@ export function createInteractions(o: {
   function click(t: Target, stay = false) {
     const { object, spot } = t;
     if (busy || unpowered(spot)) return;
+    if (spot.kind === "cabin") {
+      (spot as CabinHotspot).act(ctxFor(t, stay));
+      return;
+    }
     const action = featureActions[spot.kind];
     if (action) {
       void action(ctxFor(t, stay));
