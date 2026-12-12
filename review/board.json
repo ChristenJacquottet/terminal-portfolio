@@ -2,7 +2,7 @@
   "pr": {
     "number": 6,
     "branch": "feat/cabin-ui-and-interactivity",
-    "head": "647821662c943d7b308ffc068fa630a4e3437210",
+    "head": "25fb3015aa9c127d0ee25a3779a1840b86a72b7f",
     "url": "https://github.com/ChristenJacquottet/terminal-portfolio/pull/6",
     "links": [
       {
@@ -66,22 +66,22 @@
     {
       "id": "02-chair-choreography",
       "title": "The chair in motion",
-      "text": "Stand and turn back. Push the chair under the oak by its backrest. Pull it out again, then click the seat to roll up to the Apple II."
+      "text": "Keep the desk in sight as you rise and step beside the chair. Push the backrest under the oak, pull it out, then click the seat to roll up to the Apple II."
     },
     {
       "id": "03-cabin-interactivity",
       "title": "From the galley to the mess",
-      "text": "Try the grow lights, fold the serving leaf and latch it up again. Sit on the bench to read the DFW chart, then stand to check the stove and pump."
+      "text": "Try the grow lights and fold the serving leaf. Slide onto the middle bench cushion, lean over the DFW chart and stand to check the stove and pump."
     },
     {
       "id": "04-aft-hatch-ladder-roundtrip",
       "title": "Aft hatch & ladder",
-      "text": "Turn the wheel, cross the sill and descend seven rungs. Switch from Walk to Orbit, then click the hatch and watch the latch close behind you."
+      "text": "Watch the fence through the opening hatch as you step onto the ladder. Descend to the snow, orbit the crawler and climb back inside."
     },
     {
       "id": "05-mobile-portrait",
       "title": "Portrait walk-through",
-      "text": "Follow exit into the Apple II on a 390 × 844 touch screen. Walk to the pump and watch the pad clear the wrapped readout."
+      "text": "Watch the glass stay centered as the Apple II comes into view at 390 × 844. Walk to the pump and check the pad above the wrapped readout."
     }
   ],
   "columns": [
@@ -156,22 +156,24 @@
         },
         {
           "title": "A real seat at the desk",
-          "ref": "6478216",
-          "text": "The keyboard sits squarely ahead at a seated eye height of 1.20 m. The chair tag points to the surface under the cursor. Sit also works from across the cabin.",
+          "ref": "25fb301",
+          "text": "Rise from 1.20 m to 1.64 m without a forced turn. Use the backrest to roll the chair or click the cushion to sit.",
           "clip": 2,
-          "cue": "pull out"
+          "cue": "Rise"
         },
         {
           "title": "Port-side boarding loop",
-          "ref": "618b3fa / ca946fb",
-          "text": "A hinged steel leaf opens onto a seven-rung ladder. Walk, orbit and return through the same hatch.",
-          "clip": 4
+          "ref": "25fb301",
+          "text": "Both views meet at the sill with the same eye height, gaze and lens. The last cabin frame holds while the prairie loads.",
+          "clip": 4,
+          "cue": "Sill"
         },
         {
           "title": "One continuous exit",
-          "ref": "6478216",
-          "text": "The terminal keeps its line breaks as the camera backs away. The curved glass frames the same live text on desktop and portrait.",
-          "clip": 1
+          "ref": "25fb301",
+          "text": "The live prompt keeps its line breaks. In portrait the camera tracks the center of the glass throughout the pullback.",
+          "clip": 5,
+          "cue": "Exit"
         },
         {
           "title": "Folding galley bar",
@@ -182,10 +184,10 @@
         },
         {
           "title": "Read the route from the bench",
-          "ref": "6478216",
-          "text": "Take the middle cushion and lean over the chart. Drag to look around, scroll or pinch for detail, then stand in the aisle.",
+          "ref": "25fb301",
+          "text": "Turn beside the table, sit back and lean over the map at a 1.31 m eye height. Drag to look around, scroll or pinch for detail, then stand.",
           "clip": 3,
-          "cue": "Bench"
+          "cue": "DFW route chart"
         },
         {
           "title": "Clear the walk pad",

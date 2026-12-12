@@ -120,6 +120,9 @@ class Capture:
 
     def stop(self):
         self.duration = monotonic() - self.start_time
+        # Stop accepting late frames before the context closes. Otherwise a
+        # final acknowledgement can race teardown after a successful take.
+        self.cdp.remove_listener("Page.screencastFrame", self.frame)
         self.cdp.send("Page.stopScreencast")
         self.audio = base64.b64decode(self.page.evaluate("stopMix()"))
         if len(self.frames) < 2:
