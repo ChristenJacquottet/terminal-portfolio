@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1010">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="review.css">
+  <title>Cabin review · Terminal portfolio</title>
+  <script type="module" src="review.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#deck"><i></i> TERMINAL-PORTFOLIO</a>
+      <nav id="links" aria-label="Preview pages"></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <p class="eyebrow">Kharkivchanka 23 &nbsp;/&nbsp; North Texas &nbsp;·&nbsp; 2032 &nbsp;·&nbsp; Month 06</p>
+        <h1>Cabin review <a id="pr"></a></h1>
+        <p class="revision"><span id="branch"></span> <span id="head"></span></p>
+      </div>
+      <div class="actions">
+        <a class="button" href="#board">Progress board ↓</a>
+        <button id="copy" class="primary">Copy Review Markdown</button>
+      </div>
+    </div>
+    <dl class="plate" id="stats" aria-label="Desktop benchmarks"></dl>
+    <p class="baseline">Desktop baseline · RTX 4090 · cold exit from PR #5 · clip FPS measured separately during capture</p>
+    <section id="deck" aria-labelledby="deck-title">
+      <div class="section-heading">
+        <h2 id="deck-title">Playtest deck</h2>
+        <span id="recorded"></span>
+      </div>
+      <div class="deck">
+        <div class="player">
+          <div class="stage plate" id="stage"></div>
+          <div class="now">
+            <div class="row">
+              <h3 id="playing"></h3>
+              <span id="measurement"></span>
+            </div>
+            <p id="description"></p>
+            <div id="feedback"></div>
+          </div>
+        </div>
+        <aside aria-label="Review queue">
+          <div class="row"><h3>Recordings</h3><span id="count"></span></div>
+          <div id="queue"></div>
+          <div class="pr-review">
+            <div class="row"><h3 id="decision"></h3><span id="overall"></span></div>
+            <div id="pr-feedback"></div>
+          </div>
+        </aside>
+      </div>
+      <p class="footnote" id="storage">Reviews stay in this browser. Copy the Markdown to share decisions, notes and selected proposals.</p>
+    </section>
+    <section id="board" aria-labelledby="board-title">
+      <div class="section-heading">
+        <h2 id="board-title">Progress board</h2>
+        <div class="board-links">
+          <a href="#proposals">Proposed next ↓</a>
+          <a href="proposal.md" target="_blank" rel="noopener">Read full audit ↗</a>
+        </div>
+      </div>
+      <div id="columns"></div>
+    </section>
+    <footer><a href="#deck">Back to deck ↑</a><button class="primary">Copy Review Markdown</button></footer>
+  </main>
+  <dialog id="export">
+    <h2>Review Markdown</h2>
+    <p>Automatic copy is unavailable. Copy the selected text.</p>
+    <textarea aria-label="Review Markdown" readonly></textarea>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <output role="status" hidden></output>
+  <noscript>Enable JavaScript to open the review deck.</noscript>
+</body>
+</html>
