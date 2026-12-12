@@ -283,12 +283,12 @@ async function swingTo(v: number, animate: DeskApi["animate"], kick = 0, ms = 11
 const bench: Feature = {
   name: "story-bench",
   hotspots: {
-    breadboard: { kind: "breadboard", label: "breadboard", hint: "something half wired · power it" },
-    multimeter: { kind: "multimeter", label: "multimeter", hint: "take a reading" },
+    breadboard: { kind: "breadboard", tooltip: false, label: "Breadboard", hint: "power circuit" },
+    multimeter: { kind: "multimeter", label: "multimeter", hint: "take a reading", tooltip: false },
   },
   label(_object, spot) {
-    if (spot.kind === "breadboard") return ["breadboard", powered ? "LED on · 3.3 V · switch it off" : "something half wired · power it"];
-    if (spot.kind === "multimeter") return [`multimeter · ${reading().toFixed(2)} V`, powered ? "across the LED's supply · read it again" : "nothing powered · take a reading"];
+    if (spot.kind === "breadboard") return ["Breadboard", powered ? "3.3 V · switch off" : "power circuit"];
+    if (spot.kind === "multimeter") return [`Multimeter · ${reading().toFixed(2)} V`, powered ? "read again" : "take a reading"];
     return null;
   },
   onDesk(d) {

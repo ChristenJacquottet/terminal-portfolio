@@ -245,7 +245,7 @@ function diskBox(disks: Disk[]): Group {
     holder.position.set(0, 0.0665 + 0.004 + i * 0.006, z);
     holder.rotation.x = -0.28;
     holder.userData.slot = { position: holder.position.clone(), rotation: holder.rotation.clone() };
-    holder.userData.hotspot = { kind: "disk", label: disk.title, hint: "load it", nav: true, command: disk.command };
+    holder.userData.hotspot = { kind: "disk", label: disk.title, hint: "load project", nav: true, command: disk.command };
     holder.name = `disk:${disk.label.toLowerCase()}`;
     g.add(holder);
   });

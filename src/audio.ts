@@ -188,7 +188,7 @@ const SVG_HEAD = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" st
 const ICON_ON = `${SVG_HEAD}<path d="M11.6 5.5a3.6 3.6 0 0 1 0 5"/><path d="M13.6 3.6a6.3 6.3 0 0 1 0 8.8"/></svg>`;
 const ICON_OFF = `${SVG_HEAD}<path d="M11.8 6l3.2 4"/><path d="M15 6l-3.2 4"/></svg>`;
 
-/** Mounts a small 12px IBM Plex Mono mute chip for the desk view (matching `.credit`). */
+/** Mounts the sound switch for the desk view: one of the HUD instruments (style.css `.sound-toggle`). */
 export function mountSoundToggle(parent: HTMLElement): HTMLButtonElement {
   const btn = document.createElement("button");
   btn.type = "button";

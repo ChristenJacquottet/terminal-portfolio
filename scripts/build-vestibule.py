@@ -2,7 +2,7 @@
 Run blender -b --python scripts/build-vestibule.py from the repository root.
 Coordinates are metres in the viewer's X / up / Z convention.
 """
-from math import cos, sin, pi
+from math import atan2, cos, sin, pi
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from subprocess import run
@@ -64,9 +64,10 @@ def boot(x,z):
     ring_mesh([rings[-1],[(x+(a-x)*.83,.457,z+(c-z)*.83) for a,b,c in rings[-1]]],rubber)
 
 
-def save(name):
-    bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.object.delete(use_global=False)
+def flush(name, boarding=False):
+    if boarding:
+        verts[:] = [(3.395+by, -(2.012+bx-4.20), h) for bx,by,h in verts]
+    bpy.ops.object.select_all(action='DESELECT')
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts,[],faces)
     mesh.update()
@@ -90,6 +91,12 @@ def save(name):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.object.mode_set(mode='OBJECT')
+    verts.clear()
+    faces.clear()
+    colors.clear()
+
+
+def save(name):
     with TemporaryDirectory() as temp:
         intermediate = Path(temp) / (name+'.glb')
         bpy.ops.export_scene.gltf(filepath=str(intermediate),export_format='GLB',export_yup=True,
@@ -97,11 +104,11 @@ def save(name):
         cli = OUT.parents[1] / 'node_modules/@gltf-transform/cli/bin/cli.js'
         run(['node',str(cli),'meshopt',str(intermediate),str(OUT / (name+'.glb')),
              '--level','high','--quantize-normal','8'],check=True)
-    verts.clear()
-    faces.clear()
-    colors.clear()
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
 
 
+bpy.ops.wm.read_factory_settings(use_empty=True)
 # A tall narrow locked cabinet on the port bulkhead, with an empty drying shelf underneath.
 panel((4.84,1.16,3.55),(.54,1.29,.37),olive)
 panel((4.84,1.16,3.354),(.506,1.235,.018),steel)
@@ -159,25 +166,18 @@ for i in range(6):
     panel((3.91,.147,2.93+.014*i),(.105,.004,.006),rubber)
 # Turn the wash assembly onto the starboard liner with its tap handles toward the passage.
 verts[wash_start:] = [(8.75-bx, -(3.84+by), h) for bx,by,h in verts[wash_start:]]
+flush('vestibule')
 save('vestibule')
 
 # A landing at the cabin sill, a fixed ladder, and a dogged two-skin hatch.
-# The original side skin and porthole form the leaf. A narrow rubber seam and
-# pressed retainer surround it without covering Snupp's paint or glazing.
-for z in (-.453,.453):
-    panel((4.219,3.02,z),(.028,1.86,.021),rubber)
-for y in (2.09,3.95):
-    panel((4.219,y,0),(.028,.022,.92),rubber)
-panel((4.238,2.39,0),(.012,.32,.74),worn)
+# In this frame x points outboard and z runs along the door width.
+# Four deep reveal faces bridge the cabin liner and the painted exterior skin.
+for z in (-.454,.454):
+    panel((4.163,2.989,z),(.111,1.826,.021),rubber)
+for y in (2.08,3.899):
+    panel((4.163,y,0),(.111,.018,.924),steel)
 for y in (2.46,3.60):
-    panel((4.277,y,-.389),(.039,.072,.155),steel)
-    rod((4.295,y-.056,-.433),(4.295,y+.056,-.433),.02,worn)
-rod((4.259,3.02,0),(4.325,3.02,0),.033,steel)
-rim=[(4.332,3.02+.116*cos(i*pi/12),.116*sin(i*pi/12)) for i in range(24)]
-for i,a in enumerate(rim):
-    rod(a,rim[(i+1)%24],.012,red,8)
-    if i%8==0:
-        rod((4.325,3.02,0),a,.01,steel)
+    rod((4.295,y-.062,-.433),(4.295,y+.062,-.433),.020,worn)
 for z in (-.31,.31):
     rod((4.74,.34,z),(4.52,2.07,z),.021,steel)
     rod((4.52,2.04,z),(4.21,2.04,z),.021,worn)
@@ -192,7 +192,64 @@ for z in (-.56,.56):
     hand=[(4.20,2.21,z),(4.36,2.21,z),(4.39,2.27,z),(4.39,2.86,z),(4.36,2.91,z),(4.20,2.91,z)]
     for a,b in zip(hand,hand[1:]):
         rod(a,b,.017,brass)
-# Author in the hatch's normal/tangent frame, then register to the measured last
-# port window. Outboard steps clear the hull skirt above the port track.
-verts[:] = [(3.395+by, -(2.012 + bx-4.20), h) for bx,by,h in verts]
+flush('Boarding frame and steps', True)
+
+# The pressed leaf is hollow through the port. Connect its circular reveal
+# to the rectangular perimeter, including all four corners in the angular sweep.
+cy,r=3.51,.237
+top,bottom,half=3.89,2.089,.445
+angles=sorted(set([2*pi*i/48 for i in range(48)]+
+                  [atan2(z,y-cy)%(2*pi) for z in (-half,half) for y in (top,bottom)]))
+# One manifold shell; the outer face carries the faded hull enamel.
+for depth,outer,color in ((4.110,False,olive),(4.110,True,olive),
+                          (4.207,True,(.62,.22,.16)),(4.207,False,(.62,.22,.16))):
+    for a in angles:
+        dy,dz=cos(a),sin(a)
+        edge=min((top-cy if dy>0 else bottom-cy)/dy if abs(dy)>1e-8 else 10,
+                 half/max(1e-8,abs(dz))) if outer else r
+        verts.append((depth,-dz*edge,cy+dy*edge))
+        colors.append(color)
+n=len(angles)
+for layer in range(4):
+    for i in range(n):
+        j=(i+1)%n
+        faces.append((layer*n+i,layer*n+j,(layer+1)%4*n+j,(layer+1)%4*n+i))
+for x,radius,color in ((4.107,.242,rubber),(4.213,.242,worn)):
+    # A rolled bead is one continuous tube, with no discs between segments.
+    start=len(verts)
+    for i in range(40):
+        angle=i*2*pi/40
+        for j in range(8):
+            section=j*2*pi/8
+            rr=radius+.012*cos(section)
+            verts.append((x+.012*sin(section),-rr*sin(angle),cy+rr*cos(angle)))
+            colors.append(color)
+            k=start+i*8
+            nxt=start+(i+1)%40*8
+            faces.append((k+j,k+(j+1)%8,nxt+(j+1)%8,nxt+j))
+panel((4.212,3.09,0),(.009,.078,.889),(.15,.33,.44),.003)
+for z in (-.406,.406):
+    for y in (2.19,2.53,2.92,3.31,3.73):
+        rod((4.103,y,z),(4.11,y,z),.009,worn,8)
+for x in (4.101,4.216):
+    panel((x,2.39,0),(.012,.26,.72),worn)
+for y in (2.46,3.60):
+    panel((4.251,y,-.390),(.081,.071,.145),steel)
+    rod((4.295,y-.035,-.433),(4.295,y+.035,-.433),.025,steel)
+for x in (4.106,4.219):
+    rod((x-.040,3.10,0),(x+.041,3.10,0),.040,steel)
+flush('Boarding leaf', True)
+
+for x,color,name in ((4.041,brass,'Inside wheel'),(4.275,red,'Outside wheel')):
+    rim=[(x,3.10+.115*cos(i*pi/18),.115*sin(i*pi/18)) for i in range(36)]
+    for i,a in enumerate(rim):
+        rod(a,rim[(i+1)%36],.012,color,8)
+        if i%6==0:
+            rod((x,3.10,0),a,.009,color,8)
+    rod((x-.015,3.10,0),(x+.015,3.10,0),.027,steel,12)
+    flush(name,True)
+for y,name in ((2.64,'Lower dog'),(3.48,'Upper dog')):
+    panel((4.092,y,.380),(.018,.033,.132),steel)
+    rod((4.074,y,.332),(4.105,y,.332),.024,brass,10)
+    flush(name,True)
 save('aft-hatch')

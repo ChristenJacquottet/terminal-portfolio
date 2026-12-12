@@ -66,7 +66,7 @@ async function run(desk: DeskApi, pis: Object3D, sfx: (cue: string, at?: Object3
 
 const pis: Feature = {
   name: "consequences-pis",
-  hotspots: { picluster: { kind: "picluster", label: "Pi cluster", hint: "run the build" } },
+  hotspots: { picluster: { kind: "picluster", tooltip: false, label: "Pi cluster", hint: "run build" } },
   actions: {
     picluster({ object, desk, sfx }) {
       const d = desk();

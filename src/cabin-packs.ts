@@ -1,6 +1,7 @@
 import { compactTouch } from "./device";
 
 const packed = new Map([
+  ["/models/boarding-hull.glb", "/cabin-gpu/boarding-hull.glb"],
   ["/models/bench.glb", "/cabin-gpu/bench.glb"],
   ["/models/fittings.glb", "/cabin-gpu/fittings.glb"],
   ["/models/realism/galley-phone.glb", "/cabin-gpu/lite/galley-phone.glb"],

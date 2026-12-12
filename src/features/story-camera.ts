@@ -194,7 +194,7 @@ function printOf(photo: HTMLCanvasElement): Print {
     (o as Mesh).castShadow = true;
     (o as Mesh).receiveShadow = true;
   });
-  root.userData.hotspot = { kind: "polaroid", label: "a polaroid", hint: "look at it" };
+  root.userData.hotspot = { kind: "polaroid", label: "Polaroid", hint: "view photo" };
   return { root, photo, taken: new Date(), develop, material, slot: 0 };
 }
 
@@ -363,18 +363,18 @@ function open(print: Print) {
 const cameras: Feature = {
   name: "story-camera",
   hotspots: {
-    camera: { kind: "photo", label: "35mm camera", hint: "take a picture" },
-    kiev: { kind: "photo", label: "Kiev rangefinder", hint: "take a picture" },
+    camera: { kind: "photo", tooltip: false, label: "35mm camera", hint: "take photo" },
+    kiev: { kind: "photo", tooltip: false, label: "Kiev rangefinder", hint: "take photo" },
   },
   label(object, spot) {
     if (spot.kind === "polaroid") {
       const p = prints.find((x) => x.root === object);
       if (!p) return null;
-      return ["a polaroid", p.develop.value < 0.98 ? "still developing · look at it" : "look at it"];
+      return ["Polaroid", p.develop.value < 0.98 ? "developing · view" : "view photo"];
     }
     if (spot.kind === "photo") {
       const n = prints.length;
-      return [spot.label, n ? `take another · ${n} on the desk` : "take a picture"];
+      return [spot.label, n ? `take photo · ${n} on desk` : "take photo"];
     }
     return null;
   },

@@ -1,17 +1,14 @@
 import {
-  BoxGeometry,
   Group,
   Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   PointLight,
-  TorusGeometry,
   Vector3,
   type Object3D,
   type Texture,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cabinLoader } from './cabin';
+import { cabinInteractions } from './cabin-interactions';
 import type { CabinStation } from './cabin-stations';
 import { applySurfaces } from './expedition-surfaces';
 import { portGrow } from './port-grow';
@@ -19,27 +16,6 @@ import { salvageFittings, pantryShift } from './period-salvage';
 import { realismSurfaces } from './period-realism';
 import { weatherCabin } from './period-weathering';
 import { winterMarks } from './period-winter';
-
-function boardingWheel() {
-  const group = new Group();
-  const rim = new TorusGeometry(0.115, 0.012, 8, 36);
-  const spokes = [0, Math.PI / 3, (2 * Math.PI) / 3].map((a) => new BoxGeometry(0.22, 0.014, 0.019).rotateZ(a));
-  const wheel = new Mesh(
-    mergeGeometries([rim, ...spokes]),
-    new MeshStandardMaterial({ color: 0x986548, metalness: 0.48, roughness: 0.53 }),
-  );
-  wheel.position.set(3.395, 1.06, 1.85);
-  wheel.rotation.y = Math.PI;
-  wheel.name = 'aft hatch wheel';
-  wheel.userData.hotspot = { kind: 'exterior', label: 'Aft boarding wheel', hint: 'step outside' };
-  const base = new Mesh(
-    new BoxGeometry(0.12, 0.12, 0.064),
-    new MeshStandardMaterial({ color: 0x535849, metalness: 0.48 }),
-  );
-  base.position.set(3.395, 1.06, 1.888);
-  group.add(wheel, base);
-  return group;
-}
 
 export function playableQuarters(
   deck: Group,
@@ -69,6 +45,8 @@ export function playableQuarters(
   let weather: Awaited<ReturnType<typeof weatherCabin>> | undefined;
   let snow: Texture | undefined;
   const cargoLabels: { mark: Object3D; name: string; support?: Object3D }[] = [];
+  // Hover labels and click actions for the bays and for every fitting tier that streams in later.
+  const touch = cabinInteractions(deck, request);
   const detailed = realismSurfaces([liner], overlay, request, deck.position, warm);
   const winter = winterMarks()
     .then(async (result) => {
@@ -110,6 +88,7 @@ export function playableQuarters(
       fitRack();
     },
     true, warm,
+    (key, model) => touch.fitting(key, model),
   );
   for (const light of deck.children) {
     if (light instanceof PointLight && light.userData.practicalRange) light.distance = light.userData.practicalRange;
@@ -118,16 +97,16 @@ export function playableQuarters(
   const plates = (root: Group) => {
     root.traverse((o) => {
       if (o.name.startsWith('repair-log__')) {
-        o.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read the watch log' };
+        o.userData.hotspot = { kind: 'radioLog', nav: true, label: 'Dusk watch', hint: 'read watch log' };
       }
       if (o.name.startsWith('airlock-checklist__') || o.name.startsWith('repair-galley-note__') || o.name.startsWith('core-charge-note__')) {
         const galley = o.name.startsWith('repair-galley-note__');
         o.userData.plateDirection = galley ? new Vector3(0,0,1) : new Vector3(-1,0,0);
-        const label = galley ? 'Irving pantry note' : o.name.startsWith('core-') ? 'Cold battery reminder' : 'Hatch reminder';
-        o.userData.hotspot = { kind: 'cabinPlate', label, hint: 'read the note' };
+        const label = galley ? 'Irving pantry note' : o.name.startsWith('core-') ? 'Cold battery note' : 'Hatch reminder';
+        o.userData.hotspot = { kind: 'cabinPlate', label, hint: 'read note' };
       }
       if (o.name.startsWith('route-sheet__'))
-        o.userData.hotspot = { kind: 'routeChart', label: 'North Texas route chart', hint: 'read the map' };
+        o.userData.hotspot = { kind: 'routeChart', label: 'DFW route chart', hint: 'read map' };
     });
   };
 
@@ -146,8 +125,10 @@ export function playableQuarters(
           if (o instanceof PointLight) o.visible = false;
         });
         root.add(plants);
+        touch.growRack(plants);
       }
-      if (key === 'service') root.add(boardingWheel());
+      // Cut the touchable parts free before the rack positions and finishes are taken per mesh.
+      touch.bay(key, root);
       if (key === 'galley') {
         galley = root;
         fitRack();

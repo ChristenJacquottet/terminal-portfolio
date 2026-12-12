@@ -1,0 +1,242 @@
+{
+  "pr": {
+    "number": 6,
+    "branch": "feat/cabin-ui-and-interactivity",
+    "head": "ca946fbcb33a5dca32e93e6881dc54722257185b",
+    "url": "https://github.com/ChristenJacquottet/terminal-portfolio/pull/6",
+    "links": [
+      {
+        "title": "Terminal",
+        "href": "/"
+      },
+      {
+        "title": "Enter cabin",
+        "href": "/#exit"
+      },
+      {
+        "title": "1958 cutaway",
+        "href": "/period.html",
+        "readonly": true
+      },
+      {
+        "title": "Expedition",
+        "href": "/expedition.html",
+        "readonly": true
+      }
+    ]
+  },
+  "telemetry": [
+    [
+      "Cold exit",
+      "1.55 s",
+      "PR #5 · local desktop median, three cold starts"
+    ],
+    [
+      "Terminal",
+      "29.11 kB",
+      "Vite build report · 29,211 UTF-8 bytes on disk"
+    ],
+    [
+      "Stationary DPR",
+      "2.0×",
+      "Desktop · Retina at rest"
+    ],
+    [
+      "Idle weather",
+      "2 draws",
+      "Median · cached cabin + snow"
+    ],
+    [
+      "Look / walk / ladder",
+      "59.5–60 FPS",
+      "Desktop · unrecorded input on RTX 4090"
+    ],
+    [
+      "Console errors",
+      "0",
+      "PR #6 · desktop verification"
+    ]
+  ],
+  "clips": [
+    {
+      "id": "01-exit-seated-tooltips",
+      "title": "Seated at the Apple II",
+      "text": "Switch to amber and type exit. Look from the porthole to the rack. Compare the labels on RAG Crawler, the phone and the lamp with the quiet rims on the duck and breadboard."
+    },
+    {
+      "id": "02-chair-choreography",
+      "title": "The chair in motion",
+      "text": "Stand and turn back. The chair parks at 9.5° under the desk. Click the cushion to pull it out 24 cm, swivel 30° and settle back in."
+    },
+    {
+      "id": "03-cabin-interactivity",
+      "title": "Hands on the cabin",
+      "text": "Switch the grow tubes, brush the chard and try both work lights. Watch the middle burner under the kettle and check the pump readout."
+    },
+    {
+      "id": "04-aft-hatch-ladder-roundtrip",
+      "title": "Aft hatch & ladder",
+      "text": "Turn the wheel, cross the sill and descend seven rungs. Switch from Walk to Orbit, then click the hatch and watch the latch close behind you."
+    },
+    {
+      "id": "05-mobile-portrait",
+      "title": "Portrait walk-through",
+      "text": "Exit on an emulated 390 × 844 touch screen. Stand, walk with the pad and tap the pump to check the full-width readout."
+    }
+  ],
+  "columns": [
+    {
+      "title": "Shipped",
+      "context": "main",
+      "items": [
+        {
+          "title": "Apple II • live CRT",
+          "ref": "78089fa / a387160",
+          "text": "The portfolio stays selectable HTML inside a CSS3D tube. One continuous move joins the terminal to the desk."
+        },
+        {
+          "title": "Walkman & desk loading",
+          "ref": "PR #3 · 8eb6af0",
+          "text": "Keep playback in place and smooth the progress bar as the desk wakes."
+        },
+        {
+          "title": "Kharkivchanka prototype",
+          "ref": "PR #4 · a55216d",
+          "text": "The first explorable crawler puts the Apple II in the radio room."
+        },
+        {
+          "title": "The solo conversion",
+          "ref": "PR #5 · d9687f6 / 351ef43",
+          "text": "The story bible places Christen six months into the North Texas freeze, sheltered inside a half-refitted 1958 hull."
+        },
+        {
+          "title": "GPU texture packs",
+          "ref": "Sprint 1 · 6209c9a",
+          "text": "KTX2, batching and prewarmed finishes cut desk residency from 364.5 to 226.5 MiB on desktop."
+        },
+        {
+          "title": "Frozen prairie & flurries",
+          "ref": "Sprint 2 · ad0ae56 / b7de29d",
+          "text": "Dallas, the Spire and windblown snow share one horizon. Color and depth reuse bring idle window weather down to two draws."
+        },
+        {
+          "title": "Spatial field audio",
+          "ref": "Sprint 3 · c528648 / bda5cce",
+          "text": "Ten ElevenLabs cues place machinery, footsteps and wind in the cabin and out on the snow."
+        }
+      ]
+    },
+    {
+      "title": "In Review",
+      "context": "PR #6",
+      "items": [
+        {
+          "title": "2032 instrument HUD",
+          "ref": "f6c3e5f / cc2570e",
+          "text": "Smoked plates, corner ticks, lamps and tooltips inherit the terminal theme. Held captions wrap on narrow screens.",
+          "clip": 1
+        },
+        {
+          "title": "69 hotspots across seven bays",
+          "ref": "6d6fb14 / 618b3fa",
+          "text": "The power bus, lamps, leaves, burner and pump respond to touch and show their state in the readout.",
+          "clip": 3
+        },
+        {
+          "title": "Retina & frame pacing",
+          "ref": "0975f0f",
+          "text": "Adaptive resolution under load restores 2.0× desktop detail at rest. The window cache retains two idle draws.",
+          "clip": 5
+        },
+        {
+          "title": "Selective silhouette labels",
+          "ref": "0975f0f / ca946fb",
+          "text": "Tight c-na.dev-style tags follow projected edges on useful actions. Small tactile props keep a rim only.",
+          "clip": 1
+        },
+        {
+          "title": "A real seat at the desk",
+          "ref": "ca946fb",
+          "text": "The eye rests 1.21 m above the deck. The chair rolls, tucks and opens to meet the returning camera.",
+          "clip": 2
+        },
+        {
+          "title": "Port-side boarding loop",
+          "ref": "618b3fa / ca946fb",
+          "text": "A hinged steel leaf opens onto a seven-rung ladder. Walk, orbit and return through the same hatch.",
+          "clip": 4
+        }
+      ]
+    },
+    {
+      "title": "Proposed Next",
+      "context": "Astra 6.3 Audit",
+      "items": [
+        {
+          "id": "touch",
+          "ref": "01 · Touch · ½–1 day",
+          "title": "Clear the walk pad",
+          "text": "On portrait screens the movement hint crosses the right arrow when the pump caption wraps. Reserve room for both and let the hint yield.",
+          "clip": 5,
+          "cue": "Water pump"
+        },
+        {
+          "id": "paper",
+          "ref": "02 · Portfolio · 1–2 days",
+          "title": "Find the printout from the shell",
+          "text": "After reading RAG Crawler, exit to a brief paper lift. Follow the same project back to the screen without losing your place.",
+          "clip": 1,
+          "cue": "RAG Crawler"
+        },
+        {
+          "id": "radio",
+          "ref": "03 · Story · 2–3 days",
+          "title": "Try 7.18 again tonight",
+          "text": "Let the pencilled frequency, receiver and field log tell one quiet story. Leave space for a reply that never comes.",
+          "clip": 1,
+          "cue": "Desk lamp"
+        },
+        {
+          "id": "hatch",
+          "ref": "04 · Light & sound · 2–3 days",
+          "title": "Let the cold in with the door",
+          "text": "Bring a sliver of blue across the sill with the hinge angle. Match the wind and let the last edge of light disappear under the seal.",
+          "clip": 4,
+          "cue": "Opening"
+        },
+        {
+          "id": "chair",
+          "ref": "05 · Wayfinding · 1–2 days",
+          "title": "Point to the visible chair",
+          "text": "Land the tag on the exposed backrest. Preserve the caster motion and the clean view of the desk as you sit.",
+          "clip": 2,
+          "cue": "My chair"
+        },
+        {
+          "id": "heat",
+          "ref": "06 · Materials · 1 day",
+          "title": "Keep the flame blue",
+          "text": "Preserve the individual burner ports under the kettle. A cool reflection should distinguish the lit ring from bright steel even with the HUD hidden.",
+          "clip": 3,
+          "cue": "middle ring lit"
+        },
+        {
+          "id": "snow",
+          "ref": "07 · Exterior · 2–3 days",
+          "title": "Carry the snow back aboard",
+          "text": "Leave a pair of compressed heel marks at the ladder and a small thawing print on the grate. Keep the red 23 and Dallas skyline clear.",
+          "clip": 4,
+          "cue": "Aft boarding hatch"
+        },
+        {
+          "id": "pacing",
+          "ref": "08 · Engineering · 1–2 days",
+          "title": "Test the turn back to the desk",
+          "text": "Replay the first chair turn, resolution recovery and return from the ladder. Check sharpness and idle draws separately from the video frame rate.",
+          "clip": 2,
+          "cue": "My chair"
+        }
+      ]
+    }
+  ]
+}

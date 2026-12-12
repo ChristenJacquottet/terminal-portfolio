@@ -1,4 +1,5 @@
 import { writeWalkGrid } from './playable-walk-grid.mjs';
+import { boardingAperture, buildBoardingHull } from './boarding-aperture.mjs';
 // Partition the approved cutaway meshes by sightline, retaining the source geometry and UVs.
 import fs from 'node:fs/promises';
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -92,6 +93,7 @@ for (const file of ['expedition-period', 'forward-radio', 'port-bay']) {
 }
 await fs.mkdir('public/models/playable', { recursive: true });
 for (const [key, doc] of packs) {
+  if (key === 'liner') boardingAperture(doc);
   // TEXCOORD_0 drives the weather and swatches installed at runtime. The only
   // texture referenced by most source materials is their separate AO atlas.
   await doc.transform(
@@ -103,3 +105,4 @@ for (const [key, doc] of packs) {
   await io.write('public/models/playable/' + key + '.glb', doc);
 }
 await writeWalkGrid(packs);
+await buildBoardingHull();

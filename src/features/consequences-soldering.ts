@@ -179,7 +179,7 @@ async function switchOff(desk: DeskApi) {
 
 const soldering: Feature = {
   name: "consequences-soldering",
-  hotspots: { soldering: { kind: "soldering", label: "soldering station", hint: "the tip's cold" } },
+  hotspots: { soldering: { kind: "soldering", tooltip: false, label: "Soldering station", hint: "switch on" } },
   actions: {
     soldering({ object, desk, sfx }) {
       const d = desk();
@@ -191,8 +191,8 @@ const soldering: Feature = {
   },
   label(object) {
     if (object.name !== "soldering") return null;
-    if (on) return ["soldering station", heat < 0.95 ? "heating up…" : "hot · careful"];
-    return ["soldering station", heat > 0.1 ? "cooling down" : "the tip's cold"];
+    if (on) return ["Soldering station", heat < 0.95 ? "heating up…" : "hot · switch off"];
+    return ["Soldering station", heat > 0.1 ? "cooling down" : "switch on"];
   },
   onDesk(desk) {
     iron = build(desk);

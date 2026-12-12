@@ -1,12 +1,12 @@
 # Frozen prairie and cabin sightlines
 
-The playable exit has a walkable 21 m radius around the crawler. Click the aft boarding wheel to step onto the snow. The station menu opens the exterior in orbit. Switching between walking and orbit preserves the outside position. Back inside restores the cabin camera.
+The playable exit has a walkable 21 m radius around the crawler. Walk aft to the airlock and click the aft boarding wheel to step through the hatch onto the snow on foot. Switching between walking and orbit preserves the outside position, and stepping back inside returns you standing in the aft airlock.
 
 [Desktop dusk and night views](progression/37-prairie-desktop.jpg) · [Emulated touch dusk and night views](progression/37-prairie-touch.jpg)
 
 ## What travels with the camera
 
-The eight bays and individual fittings have texture-free previews built from their real deck-space meshes. The loader matches their vertex colours to the original surfaces. They stream after the opening desk becomes interactive. A whole room or fitting can disappear behind a solid bulkhead when the entire bounding envelope projects onto it. Approaching within about 2.5 m requests finer detail. A continuously visible fitting holds its best loaded mesh and textures until it goes off screen or behind a solid partition. The pantry can also stream its textured half-resolution pack at a distance. The eight room shortcuts still load their destination before the camera arrives.
+The eight bays and individual fittings have texture-free previews built from their real deck-space meshes. The loader matches their vertex colours to the original surfaces. They stream after the opening desk becomes interactive. A whole room or fitting can disappear behind a solid bulkhead when the entire bounding envelope projects onto it. Approaching within about 2.5 m requests finer detail. A continuously visible fitting holds its best loaded mesh and textures until it goes off screen or behind a solid partition. The pantry can also stream its textured half-resolution pack at a distance.
 
 The sky plate is 4096 × 2048. Its packed copy stores the upper 1056 rows at source resolution and clamps the constant haze below them. The prairie, foreground fence and scrub, Reunion Tower, downtown and the Spire sit in a common metre-scale world. The city is an art-directed silhouette about 3.6 km away. The cabin and exterior reuse the same geometry and sky texture. Flakes follow the viewer through the cabin windows and the exterior camera. Low spindrift stays outdoors. Reduced motion freezes the scene at a gust strength of 0.45. Interior weather stops requesting idle frames when the windows are out of view. Sky photograph by Sergej Majboroda, CC0. [Winter Lake 01](https://polyhaven.com/a/winter_lake_01)
 

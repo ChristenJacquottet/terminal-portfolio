@@ -35,7 +35,7 @@ export function radioSwitchgear(cardTexture: Texture) {
   // A latching isolator with a labelled faceplate and a strain-relieved feed.
   const isolator = block(0.126, 0.108, 0.044, -1.027, 1.055, -1.896, enamel);
   const handle = block(0.026, 0.05, 0.02, -1.027, 1.049, -1.861, rubber);
-  const action = { kind: 'powerstrip', label: 'Air-gap breaker', hint: 'throw the isolation switch' };
+  const action = { kind: 'powerstrip', label: 'Air-gap breaker', hint: 'isolate rack' };
   isolator.userData.hotspot = handle.userData.hotspot = action;
   handle.name = 'isolation-handle';
   handle.rotation.x = -0.28;
@@ -83,12 +83,12 @@ export function radioSwitchgear(cardTexture: Texture) {
   badge.anisotropy = cardTexture.anisotropy = 4;
   const plate = new Mesh(new PlaneGeometry(.111,.034), new MeshStandardMaterial({map: badge, roughness: .82}));
   plate.position.set(-1.027,1.087,-1.872);
-  plate.userData.hotspot = {kind: 'cabinPlate', label: 'Rack isolation plate', hint: 'inspect plate'};
+  plate.userData.hotspot = {kind: 'cabinPlate', tooltip: false, label: 'Rack isolation plate', hint: 'inspect plate'};
   const card = new Mesh(new PlaneGeometry(.194,.112),
     new MeshStandardMaterial({map: cardTexture, roughness: .94, alphaTest: .44}));
   card.position.set(-1.236,1.075,-1.916);
   card.rotation.z = -.025;
-  card.userData.hotspot = {kind: 'cabinPlate', label: 'Dusk RF frequency card', hint: 'read the card'};
+  card.userData.hotspot = {kind: 'cabinPlate', label: 'Dusk RF card', hint: 'read card'};
   hardware.add(plate,card);
   return hardware;
 }
@@ -120,6 +120,6 @@ export function shortwaveReceiver() {
     knob.rotation.x = Math.PI / 2; knob.position.set(x, -.037, .076); set.add(knob);
   }
   set.name = "shortwave-receiver";
-  set.userData.hotspot = { kind: "radioLog", nav: true, label: "shortwave receiver", hint: "read the last transmission" };
+  set.userData.hotspot = { kind: "radioLog", nav: true, label: "Shortwave receiver", hint: "read watch log" };
   return set;
 }

@@ -569,13 +569,13 @@ export function addMapPostcards(mapHolder: Object3D) {
 
 const PAPER_DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const;
 
-function storySpot(slug: string, label: string, shortHint: string): Hotspot {
+function storySpot(slug: string, label: string, hint = "read project"): Hotspot {
   const project = projects.find((p) => p.slug === slug);
   const found = findFile(project ? fileName(project) : slug);
   return {
     kind: "paper",
     label,
-    hint: `${shortHint} · read it`,
+    hint,
     nav: true,
     command: found ? `cat ${display(found.path)}` : "projects",
   };
@@ -732,7 +732,7 @@ export function crawlerPrintout(): Mesh {
     return ridge + lip;
   });
   const mesh = new Mesh(geo, new MeshStandardMaterial({ map: texture, roughness: 0.9, ...PAPER_DECAL }));
-  mesh.userData.hotspot = storySpot("rag-crawler", "I built a crawler to get my own experiments unstuck", "RAG Crawler");
+  mesh.userData.hotspot = storySpot("rag-crawler", "RAG Crawler");
   return mesh;
 }
 
@@ -873,7 +873,7 @@ export function converterPinout(): Mesh {
 
   const merged = mergeGeos([listing, blueprint, pin]);
   const mesh = new Mesh(merged, new MeshStandardMaterial({ map: texture, roughness: 0.9 }));
-  mesh.userData.hotspot = storySpot("lerma-hq", "I wrote the converter when the model wouldn't fit", "LERMA/HQ");
+  mesh.userData.hotspot = storySpot("lerma-hq", "LERMA/HQ");
   return mesh;
 }
 
@@ -984,11 +984,7 @@ export function avocadoSheet(): Mesh {
 
   const geo = deskSheetGeo(0.122, 0.152, 6, 8, (u, v) => (u * u * 0.6 + v * v * 0.4) * 0.0018);
   const mesh = new Mesh(geo, new MeshStandardMaterial({ map: texture, roughness: 0.88, ...PAPER_DECAL }));
-  mesh.userData.hotspot = storySpot(
-    "avocado-ripeness-detector",
-    "I tried simple pixel math before I trained a model",
-    "Avocado Ripeness Detector",
-  );
+  mesh.userData.hotspot = storySpot("avocado-ripeness-detector", "Avocado Ripeness");
   return mesh;
 }
 
@@ -1107,7 +1103,7 @@ export function voiceStrip(): Mesh {
 
   const geo = deskSheetGeo(0.164, 0.062, 8, 4, (u) => (1 - u * u) * 0.0014);
   const mesh = new Mesh(geo, new MeshStandardMaterial({ map: texture, roughness: 0.9, ...PAPER_DECAL }));
-  mesh.userData.hotspot = storySpot("william-booth-ai", "I built a voice you could ask a question", "William Booth AI");
+  mesh.userData.hotspot = storySpot("william-booth-ai", "William Booth AI");
   return mesh;
 }
 
@@ -1223,11 +1219,7 @@ export function pantryMap(): Mesh {
     return fold + corner;
   });
   const mesh = new Mesh(geo, new MeshStandardMaterial({ map: texture, roughness: 0.92, ...PAPER_DECAL }));
-  mesh.userData.hotspot = storySpot(
-    "minecraft-bingo-mayhem",
-    "I built a little world to let people try the idea",
-    "Minecraft Food Pantry",
-  );
+  mesh.userData.hotspot = storySpot("minecraft-bingo-mayhem", "Minecraft Pantry");
   return mesh;
 }
 
