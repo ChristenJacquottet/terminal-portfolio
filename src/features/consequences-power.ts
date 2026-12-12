@@ -56,7 +56,7 @@ let stripOff = () => false;
 
 const power: Feature = {
   name: "consequences-power",
-  hotspots: { powerstrip: { kind: "powerstrip", label: "power strip", hint: "switch power off" } },
+  hotspots: { powerstrip: { kind: "powerstrip", label: "Power strip", hint: "switch power off" } },
   actions: {
     async powerstrip({ object, desk, sfx, leave }) {
       const d = desk();
@@ -65,9 +65,11 @@ const power: Feature = {
       await switchPower(d, object, sfx);
     },
   },
-  label(object) {
-    if (object.name !== "powerstrip") return null;
-    return ["power strip", mains.busy ? "switching…" : stripOff() ? "switch power on" : "switch power off"];
+  label(object, spot) {
+    if (spot.kind !== "powerstrip") return null;
+    const isBreaker = object.name !== "powerstrip";
+    if (mains.busy) return [spot.label, "switching…"];
+    return [spot.label, stripOff() ? (isBreaker ? "restore power" : "switch power on") : (isBreaker ? "isolate rack" : "switch power off")];
   },
   onDesk(desk) {
     stripOff = desk.stripOff;

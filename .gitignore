@@ -34,3 +34,6 @@ __pycache__/
 # Downloaded model sources (rebuilt into public/models by scripts/build-props.sh)
 art/sources/
 research/
+
+# Local Tailnet playtest captures, thumbnails and scratch frames
+review/media/

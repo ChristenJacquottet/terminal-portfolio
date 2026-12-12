@@ -107,7 +107,7 @@ async function outage(desk: DeskApi, ups: Object3D, sfx: (cue: string, at?: Obje
 
 const ups: Feature = {
   name: "consequences-ups",
-  hotspots: { ups: { kind: "ups", label: "the UPS", hint: "relay backup power · pull the plug" } },
+  hotspots: { ups: { kind: "ups", label: "The UPS", hint: "test outage" } },
   actions: {
     async ups({ object, desk, sfx, leave }) {
       const d = desk();
@@ -117,7 +117,7 @@ const ups: Feature = {
     },
   },
   label(object) {
-    if (object.name === "ups" && onBattery) return ["the UPS", "on battery"];
+    if (object.name === "ups" && onBattery) return ["The UPS", "on battery"];
     return null;
   },
 };

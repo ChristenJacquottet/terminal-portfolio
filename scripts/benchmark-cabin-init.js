@@ -18,9 +18,9 @@ window.__THREE_DEVTOOLS__.addEventListener(
 
 // Sample the same visible, enabled controls a visitor can actually use.
 const openingControls = new MutationObserver(() => {
-  const menu = document.querySelector('select[aria-label="Explore cabin"]');
-  const hint = document.querySelector('#desk-hint');
-  if (!menu || menu.disabled || !hint || hint.hidden) return;
+  const rail = document.querySelector('.hud-rail');
+  const walk = rail?.querySelector('.hud-seg button:not(:disabled)');
+  if (!rail || rail.hidden || !walk) return;
   window.deskInteractiveAt = performance.now();
   openingControls.disconnect();
 });

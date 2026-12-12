@@ -1,3 +1,4 @@
+import { workingChair } from './forward-desk-layout';
 import { openingSurfaces, readBootResponse, readOpeningFile, releaseOpeningFile, bootWork } from "./cabin-boot";
 import { deskResidency, deskShadowLayer } from './desk-residency';
 import { packedModel } from "./cabin-packs";
@@ -64,12 +65,15 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { locateMachine } from "./cabin-acoustics";
-import { cabinWalk, clearToStand } from "./cabin-walk";
-import { cabinStations, stations, type CabinStation } from "./cabin-stations";
+import { locateMachine, setFieldOutside } from "./cabin-acoustics";
+import { SILL } from "./boarding-hatch";
+import { cabinWalk, clearToStand, STANDING_EYE, walkingFov } from "./cabin-walk";
+import { cabinRoute } from "./cabin-route";
+import { cabinStations } from "./cabin-stations";
+import { infoPopover, veil } from "./hud";
 import { bus } from "./bus";
 import { MODEL_CREDIT } from "./credit";
-import { editing, locked } from "./layout";
+import { editing } from "./layout";
 import { fileName, projects } from "./content";
 import { display, findFile } from "./fs";
 import type { Cue } from "./audio";
@@ -84,10 +88,8 @@ import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } 
 /** The tube's shape (4:3). In the monitor the terminal keeps the window's text size, see `fitTube`. */
 const SCREEN_W = 800;
 const SCREEN_H = 600;
-/** Never let the terminal in the tube get shorter than this (CSS px), or a phone's tube is a postage stamp. */
-const TUBE_MIN_H = 360;
 const FOV = 35;
-/** How much of the window the screen fills in the close-up pose, which must match the fullscreen hand-off. */
+/** Initial close-up fill while warming the monitor. */
 const FILL = 0.94;
 /** The frame budget: the render loop never draws faster than 60 fps, whatever the display's refresh rate. */
 const FRAME_MS = 1000 / 60;
@@ -432,9 +434,17 @@ export function mergeStaticLeaves(propName: string, root: Object3D, skipNode?: (
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-/** Out of a move that's already going (stepping back), and into one that keeps going (sitting down). */
-const easeOut = (t: number) => 1 - (1 - t) ** 1.8;
-const easeIn = (t: number) => t ** 1.8;
+/**
+ * Leaning back from the screen: from rest, quickly under way, then a long settle into the chair.
+ * One curve for the whole move, so the shrinking terminal and the camera that carries it on never
+ * change speed where one hands over to the other. `leanIn` is its mirror, for the way back in.
+ */
+const leanOut = (t: number) => 1 - (1 - t) ** 3 * (1 + 3 * t);
+const leanIn = (t: number) => t ** 3 * (4 - 3 * t);
+/** Rest to rest with no jolt at either end: a body getting up, walking, sitting. */
+const smooth = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
+/** A smooth phase of a larger gesture, with overlapping starts and stops. */
+const phase = (t: number, start: number, end: number) => smooth(Math.max(0, Math.min(1, (t - start) / (end - start))));
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
@@ -641,9 +651,11 @@ export async function createDesk(opts: {
 
   // Render the cabin directly to the antialiased canvas, with the live terminal behind the glass.
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  // Start at full detail. Sustained slow navigation can reduce just the 3D drawing buffer.
-  const nativeRatio = Math.min(window.devicePixelRatio, isPhone ? 1.25 : 1.5);
-  renderer.setPixelRatio(nativeRatio);
+  // Start at crisp native detail when stationary; adapt gently during active movement on laptops.
+  const sharpRatio = () => Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 2);
+  const motionCap = () => Math.min(sharpRatio(), isPhone ? 1.25 : 1.5);
+  let motionRatio = motionCap();
+  renderer.setPixelRatio(sharpRatio());
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -893,12 +905,13 @@ export async function createDesk(opts: {
     registerBlackoutFittings?.(room.deck);
     request();
   }, async group => { await renderer.compileAsync(group, camera, scene); }, revealFittings);
+  let openingExterior = false;
   let walking = false;
+  let atMess = false;
   let walkReturn: { position: Vector3; target: Vector3 } | null = null;
   const canWalkOnSupply = () => !darken || !!restoreStrip;
   const walk = cabinWalk(() => !outside?.active && walking && look.active && !seated && !transitioning && canWalkOnSupply() && !document.hidden, request);
   host.append(walk.pad);
-  let station: CabinStation | null = null;
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 14000);
   const bounds = new Box3().setFromObject(root);
@@ -906,9 +919,6 @@ export async function createDesk(opts: {
   // Props flank the computer and the wall has things on it, so the wide shot frames the desk, not just the machine.
   size.x += 0.62;
   size.y += 0.12;
-  // Looking at the desk from just above head height, nearly straight on, the computer in the middle:
-  // the whole desk, the window on the left, the map behind, the shelf and the lab corner on the right.
-  const target = new Vector3(0.05, 0.28, -0.1);
   const camTarget = new Vector3();
   let controls: OrbitControls | null = null;
 
@@ -917,14 +927,19 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
-  const deskFov = () => camera.aspect < 1 ? 94 : 68;
-  const stationFov = () => camera.aspect < 1 ? 72 : 61;
+  // Tall screens need more height to hold the Apple II and its drives.
+  const deskFov = () => camera.aspect < 1 ? 80 : 60;
+  // Keep the near corners of the folded paper inside the horizontal field on a phone.
+  const messFov = () => Math.max(42, Math.atan(.594 / camera.aspect) * 360 / Math.PI);
+  const walkFov = () => walkingFov(camera.aspect);
   const resize = () => {
     vw = window.innerWidth;
     vh = window.innerHeight;
     camera.aspect = vw / vh;
-    if (!transitioning && !seated && !monitorFocused) camera.fov = station || walking ? stationFov() : framedNow ? FOV : deskFov();
+    if (!transitioning && !seated && !monitorFocused) camera.fov = walking ? walkFov() : atMess ? messFov() : framedNow ? FOV : deskFov();
     camera.updateProjectionMatrix();
+    motionRatio = Math.min(motionRatio, motionCap());
+    applyPixelRatio(sharpRatio());
     renderer.setSize(vw, vh);
     css.setSize(vw, vh);
     fitTube();
@@ -933,7 +948,7 @@ export async function createDesk(opts: {
     // At the desk, keep where you're looking but sit where the new window shape puts you.
     if (monitorFocused && !transitioning) place(monitorPose());
     if (!seated && !transitioning && !editing && look.active && !walking) {
-      sitAt(station ? quarters.pose(station) : widePose());
+      sitAt(atMess ? messPose() : widePose());
       const [minYaw, maxYaw] = yawBounds();
       look.toYaw = clamp(look.toYaw, minYaw, maxYaw);
       updateLook(true);
@@ -941,42 +956,43 @@ export async function createDesk(opts: {
     request();
   };
 
-  /**
-   * The terminal's CSS size in the tube: exactly the close-up rect, so stepping back changes the
-   * screen's shape but never its text size (the hand-off is at scale 1).
-   */
-  let tubeW = SCREEN_W;
-  let tubeH = SCREEN_H;
+  // Preserve the terminal's viewport line breaks, including on portrait screens.
+  // Measure once per layout change. Empty rows beneath the prompt needn't force
+  // the type into a narrow strip down the middle of a much wider tube.
+  const term = screenEl.querySelector<HTMLElement>(".term")!;
+  const prompt = screenEl.querySelector<HTMLElement>(".prompt-line")!;
+  let textHeight = 0;
+  let glassProgress = 0;
   function fitTube() {
-    const term = screenEl.querySelector<HTMLElement>(".term");
-    const atBottom = term && term.scrollHeight - term.scrollTop - term.clientHeight < 3;
-    // Match the projected size for reading in the monitor. The wider desk view uses the
-    // fullscreen hand-off dimensions so the slide into and out of the glass still lines up.
-    tubeH = monitorFocused
-      ? Math.max(210, Math.round(monitorPose().rect.h))
-      : Math.max(TUBE_MIN_H, Math.round(closeUp().rect.h));
-    tubeW = Math.round((tubeH * SCREEN_W) / SCREEN_H);
-    holder.style.width = `${tubeW}px`;
-    holder.style.height = `${tubeH}px`;
-    screenObject.scale.setScalar(worldH / tubeH);
-    if (term && atBottom) term.scrollTop = term.scrollHeight;
+    holder.style.width = `${vw}px`;
+    holder.style.height = `${vh}px`;
+    textHeight = prompt.hidden ? vh : Math.min(vh, prompt.offsetTop + prompt.offsetHeight + 22);
+    projectTerminal(glassProgress);
   }
+  function projectTerminal(p: number) {
+    glassProgress = p;
+    const k = phase(p, 0, .91);
+    const cover = coverHeight();
+    const fit = Math.max(textHeight, vw * worldH / worldW);
+    screenObject.scale.setScalar(worldH / (cover * (fit / cover) ** k));
+    screenEl.style.transform = `translateY(${(vh - textHeight) * .5 * k}px)`;
+  }
+  new ResizeObserver(() => {
+    if (monitorFocused && !transitioning) { fitTube(); request(); }
+  }).observe(term.querySelector(".output")!);
 
-  /** Camera distance where the screen fills FILL of the window, and the rect it lands on. */
+  /** Camera distance at which the tube fills a fraction of the limiting dimension. */
   const closeUp = (fill = FILL) => {
     const tan = Math.tan((FOV * Math.PI) / 360);
     const k = Math.min(fill, (fill * camera.aspect * worldH) / worldW);
     const distance = worldH / (2 * tan * k);
-    const h = k * vh;
-    const w = (worldW / worldH) * h;
     return {
       position: screen.center.clone().addScaledVector(screen.normal, distance),
       target: screen.center.clone(),
-      rect: { x: (vw - w) / 2, y: (vh - h) / 2, w, h },
     };
   };
 
-  const monitorPose = () => closeUp(camera.aspect < 1 ? 0.51 : 0.56); // leave the housing and the desk around the tube in view
+  const monitorPose = () => closeUp(camera.aspect < 1 ? .84 : .67); // leave the housing and the desk around the tube in view
 
   /** Far enough back to frame the room around the desk (about 2.4 m of it). */
   function wideDistance() {
@@ -985,27 +1001,37 @@ export async function createDesk(opts: {
     const fit = Math.max(size.y, (2.25 * (camera.aspect < 1 ? 0.5 : 1)) / camera.aspect);
     return fit / (2 * tan);
   }
-  // A three-quarter view from the front right: the window's light comes across from the left, the
-  // lamp is in the foreground. The layout editor can replace it (`view` in layout.json).
-  const savedView = (locked as unknown as { view?: { dir: number[]; target: number[]; k: number } }).view;
-  const widePose = () => {
-    const dir = new Vector3(...((savedView?.dir ?? [0.7, 0.57, 2.05]) as [number, number, number])).normalize();
-    const at = savedView ? new Vector3(...(savedView.target as [number, number, number])) : target.clone();
-    // In portrait, sight diagonally down the oak from the navigator end. The cab
-    // frame masks the cameras if the eye moves too far back into the passage.
-    const portrait = camera.aspect < 1;
-    at.x += portrait ? .47 : .275;
-    at.y += portrait ? .092 : .05;
-    at.z -= .07;
-    const rearLimit = room.deck.position.z - (portrait ? .40 : .20);
-    const distance = Math.min(wideDistance() * (savedView?.k ?? 1), (rearLimit - at.z) / dir.z);
-    const eye = at.clone().addScaledVector(dir, distance);
-    eye.x -= portrait ? 1.14 : .28;
-    eye.y = room.floorY + 1.44;
-    return { position: eye, target: at };
+  // ── where a body is in the cabin (deck coordinates, as in forward-desk-layout.ts and quarters.ts) ──
+  const onDeck = (x: number, y: number, z: number) => new Vector3(x, y, z).add(room.deck.position);
+  // Sit square to the keyboard. Keep the tube centred in portrait, where
+  // even a few centimetres of lateral gaze shift are conspicuous.
+  const widePose = () => ({
+    position: onDeck(workingChair.x, 1.20, workingChair.z + .035),
+    target: camera.aspect < 1 ? screen.center.clone() : screen.center.clone().add(new Vector3(.045, -.082, 0)),
+  });
+  // The chart reads toward -X, with east to the reader's right (-Z). Lean off
+  // the middle cushion, leaving the stowed bag on the window seat behind us.
+  const messPose = () => ({
+    position: onDeck(1.74, 1.31, 1.19),
+    target: onDeck(1.155, .782, 1.19),
+  });
+  /** Space for the sidestep beside the chair. */
+  const besideChair = () => {
+    const spot = [[-0.95, -0.42], [-1.15, -0.42], [-2.1, -0.42], [-1.62, -0.15]]
+      .find(([x, z]) => clearToStand(x + room.deck.position.x, z + room.deck.position.z - room.wallZ)) ?? [-0.95, -0.42];
+    return onDeck(spot[0], STANDING_EYE, spot[1]);
+  };
+  /** Standing, working the wheel, and crossing the port sill in deck coordinates. */
+  const HATCH = {
+    stand: () => onDeck(3.37, STANDING_EYE, 1.0), // square to the wheel, an arm's length off it
+    wheel: () => onDeck(3.395, 1.06, 1.85),
+    threshold: (out: boolean) => ({
+      position: onDeck(SILL.x, STANDING_EYE, SILL.z),
+      target: onDeck(SILL.x, STANDING_EYE + Math.tan(out ? SILL.pitchOut : SILL.pitchIn), SILL.z + (out ? 1 : -1)),
+    }),
   };
 
-  // ── looking around, as someone sitting at the desk: the head stays put, the eyes turn ─────────
+  // ── looking around: the head stays put, the eyes turn ─────────────────────────────────────
   // Drag turns your head (grab the room and pull it), the wheel leans you in or back a little.
   const LIMITS = { yaw: 0.62, up: 0.32, down: 0.5, lean: [-0.08, 0.32] as const };
   const look = { active: false, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0, baseYaw: 0, basePitch: 0, head: new Vector3() };
@@ -1026,17 +1052,23 @@ export async function createDesk(opts: {
     look.pitch += (look.toPitch - look.pitch) * k;
     look.lean += (look.toLean - look.lean) * k;
     // Lift the sightline from the keyboard to the equipment as the chair turns right.
-    const rackTurn = station || walking ? 0 : clamp(-look.yaw / 0.9, 0, 1);
+    const rackTurn = walking || atMess ? 0 : clamp(-look.yaw / 0.9, 0, 1);
     lookEuler.set(look.basePitch + look.pitch + 0.15 * rackTurn * rackTurn, look.baseYaw + look.yaw, 0);
     camera.quaternion.setFromEuler(lookEuler);
     forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
     camera.position.copy(look.head).addScaledVector(forward, look.lean);
+    if (atMess) {
+      // A portrait overview fits the whole spread. Pinching in narrows the
+      // field too, so even small annotations can be read without leaving the seat.
+      const zoom = 1 + (camera.aspect < 1 ? 3.7 : .8) * Math.max(0, look.lean);
+      setFov(Math.atan(Math.tan(messFov() * Math.PI / 360) / zoom) * 360 / Math.PI);
+    }
     return Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean) > 1e-4;
   }
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   // Portrait screens crop horizontally, so let the head turn a bit further left to the window and right to the rack.
   const yawBounds = () => {
-    if (station) return [-1.3, 1.3] as const;
+    if (atMess) return [-.94, .94] as const;
     const yawToRack = Math.atan2(room.desk.maxX + 0.5 - look.head.x, look.head.z - (room.wallZ + 0.22));
     return [-Math.max(LIMITS.yaw, yawToRack + look.baseYaw), camera.aspect < 1 ? 0.72 : LIMITS.yaw] as const;
   };
@@ -1050,12 +1082,12 @@ export async function createDesk(opts: {
     }
     const [minYaw, maxYaw] = yawBounds();
     look.toYaw = clamp(look.toYaw + (dx / vw) * 1.6, minYaw, maxYaw);
-    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down, LIMITS.up);
+    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down, atMess ? .74 : LIMITS.up);
     request();
   }
   function leanBy(amount: number) {
     if (walking) return;
-    look.toLean = clamp(look.toLean + amount, LIMITS.lean[0], LIMITS.lean[1]);
+    look.toLean = clamp(look.toLean + amount, LIMITS.lean[0], atMess ? .27 : LIMITS.lean[1]);
     request();
   }
   /** Whatever you're looking at becomes the target the flight back into the screen starts from. */
@@ -1083,38 +1115,65 @@ export async function createDesk(opts: {
   const weatherCache = portWeatherCache(renderer, assets.prairie.flakes);
   let weatherOnly = false;
   let weatherTimer = 0, weatherFrame = 0, weatherDue = 0;
-  let slowFrames = 0, fastFrames = 0, weatherPaused = false;
+  let settleSharpTimer = 0, sharpPending = false;
+  let slowFrames = 0, severeFrames = 0, fastFrames = 0, weatherPaused = false;
+  function applyPixelRatio(next: number) {
+    if (Math.abs(renderer.getPixelRatio() - next) <= 0.005) return false;
+    weatherCache.release();
+    renderer.setPixelRatio(next);
+    return true;
+  }
+  function clearSettleSharp() {
+    if (settleSharpTimer) {
+      clearTimeout(settleSharpTimer);
+      settleSharpTimer = 0;
+    }
+  }
+  function scheduleSharpRestore() {
+    if (editing || settleSharpTimer || sharpPending || seated || host.hidden || document.hidden) return;
+    if (Math.abs(renderer.getPixelRatio() - sharpRatio()) <= 0.005) return;
+    settleSharpTimer = window.setTimeout(() => {
+      settleSharpTimer = 0;
+      if (editing || seated || host.hidden || document.hidden || activePointers.size) return;
+      if (Math.abs(renderer.getPixelRatio() - sharpRatio()) <= 0.005) return;
+      sharpPending = true;
+      request();
+    }, 180);
+  }
   function sampleBudget(drawMs: number, interval = 0) {
     if (editing) return;
     // Submission time catches a busy main thread. Consecutive missed refreshes
     // also catch a saturated GPU without a synchronous readback.
-    const slow = drawMs >= 23 || interval > 35;
+    const slow = drawMs >= 22 || interval > 34;
+    const severe = drawMs >= 38 || interval > 52;
     slowFrames = slow ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    severeFrames = severe ? severeFrames + 1 : Math.max(0, severeFrames - 1);
     if (slowFrames >= 3) {
       weatherPaused = true;
       weatherCache.release();
       fastFrames = slowFrames = 0;
-      const ratio = renderer.getPixelRatio();
-      if (ratio > .75) {
-        renderer.setPixelRatio(Math.max(.75, ratio - .25));
-        request(); // resizing clears the default framebuffer
+      const floor = isPhone || severeFrames >= 2 ? 0.85 : 1.0;
+      if (severeFrames >= 2) severeFrames = 0;
+      if (motionRatio > floor) {
+        motionRatio = Math.max(floor, Math.round((motionRatio - 0.25) * 100) / 100);
+        if (renderer.getPixelRatio() > motionRatio + 0.005) pendingDraw = true;
       }
     } else if (interval > 0) {
-      fastFrames = !slow && interval < 24 && drawMs < 12 ? fastFrames + 1 : 0;
-      if (fastFrames >= 180) {
+      fastFrames = !slow && interval < 24 && drawMs < 13 ? fastFrames + 1 : 0;
+      if (fastFrames >= 60) {
         fastFrames = 0;
         weatherPaused = false;
         weatherGpuMs = 0;
-        if (renderer.getPixelRatio() < nativeRatio) {
-          renderer.setPixelRatio(Math.min(nativeRatio, renderer.getPixelRatio() + .25));
-          weatherCache.release();
-          request();
+        const cap = motionCap();
+        if (motionRatio < cap) {
+          motionRatio = Math.min(cap, Math.round((motionRatio + 0.25) * 100) / 100);
+          if (renderer.getPixelRatio() < motionRatio - 0.005) pendingDraw = true;
         }
       }
     }
   }
   function idleAllowed() {
-    return !weatherPaused && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
+    return !weatherPaused && !settleSharpTimer && !sharpPending && !outside?.active && !document.hidden && !host.hidden && !seated && !reduced();
   }
   const weatherGL = renderer.getContext() as WebGL2RenderingContext;
   let gpuTimer = weatherGL.getExtension("EXT_disjoint_timer_query_webgl2");
@@ -1196,8 +1255,22 @@ export async function createDesk(opts: {
     const striding = walk.step(now, look.head, room.wallZ, look.baseYaw + look.yaw, angle => {
       look.toYaw += angle;
     });
+    if (striding && !lastMotionFrame) touch.leave();
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
+    const lookDelta = look.active
+      ? Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean)
+      : 0;
+    const inMotion = !editing && !seated && !host.hidden && !document.hidden &&
+      ((transitioning && !outside?.active && (openingExterior || room.hatch.hinge.rotation.y > 0)) || striding || (moving && (!look.active || lookDelta > 0.004)) || tweening || activePointers.size > 0 || Boolean(outside?.active && outside.moving));
+    if (inMotion) {
+      clearSettleSharp();
+      sharpPending = false;
+      applyPixelRatio(motionRatio);
+    } else if (sharpPending) {
+      sharpPending = false;
+      applyPixelRatio(sharpRatio());
+    }
     weatherCache.invalidate();
     // Seated, the canvas is hidden: motions still finish, but nothing is drawn that nobody sees.
     let weatherVisible=!!outside?.active;
@@ -1207,18 +1280,18 @@ export async function createDesk(opts: {
       weatherVisible=room.seesWeather(camera);
       // At the radio bench the galley bounds can graze the camera even though
       // the worktop is behind the chair. Fetch bay fittings once we look away.
-      const exploring = walking || station || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
+      const exploring = walking || editing || Math.abs(look.yaw) + Math.abs(look.pitch) > .02;
       if (!editing) {
         const lookingAway = Math.abs(look.yaw) > .24 || Math.abs(look.pitch) > .24;
-        deskBays.update(camera, !!(walking || station || lookingAway) && !motions.size);
+        deskBays.update(camera, walking || (lookingAway && !motions.size));
       }
       // Sightline previews already cover a seated turn. Start expensive bay uploads
       // when the head settles, or on entry to the walking/station view.
-      const streamBays = exploring && (walking || !!station || (!moving && !activePointers.size));
+      const streamBays = exploring && (walking || (!moving && !activePointers.size));
       quarters.visible(camera, streamBays && !transitioning && !seated && canWalkOnSupply());
       updateLens?.();
       renderer.render(scene, camera);
-      css.render(terminalScene, camera);
+      if (!restoreStrip) css.render(terminalScene, camera);
       const server = props.get("server");
       if (server && opts.sound) {
         camera.worldToLocal(server.getWorldPosition(fanPosition));
@@ -1235,10 +1308,12 @@ export async function createDesk(opts: {
       frameMs = performance.now() - t0;
       stats.frames++;
     }
-    const navigating = !transitioning && !seated && !host.hidden && !document.hidden &&
-      (striding || moving || outside?.active);
+    const navigating = (!transitioning || outside?.active) && !seated && !host.hidden && !document.hidden &&
+      (striding || moving || Boolean(outside?.active && (outsideMoving || outside.moving)));
     if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
     lastMotionFrame = navigating ? now : 0;
+    const stillMotion = inMotion || Boolean(outsideMoving);
+    if (!stillMotion) scheduleSharpRestore();
     const outsideWeather = outside?.active && !reduced() && !document.hidden;
     if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
       pendingDraw = false;
@@ -1408,37 +1483,304 @@ export async function createDesk(opts: {
     updateLook(true);
   }
 
-  async function startWalk(pose?: { position: Vector3; target: Vector3 }) {
-    if (seated || transitioning || !canWalkOnSupply()) return;
-    const eye = camera.position.clone();
-    // Leaning over a fitting can place the eye closer than a standing body's radius.
-    if (!clearToStand(eye.x, eye.z - room.wallZ)) {
-      if (station) eye.copy(quarters.pose(station).position);
-      else eye.set(0, 0, room.wallZ + 1.75);
+  // The neutral pose is occupied; negative travel parks it under the oak.
+  const CHAIR = { back: .21, aside: .035, swivel: -.38, tucked: -1.28 };
+  const chairRig = { out: 0, home: null as { position: Vector3; turn: number } | null, run: 0, lazy: false };
+  /** Travel runs from tucked through seated (0) to open (1). */
+  function poseChair(k: number) {
+    chairRig.out = k;
+    const chair = props.get("chair");
+    if (!chair) return; // it arrives with the fittings, and takes this pose then
+    chairRig.home ??= { position: chair.position.clone(), turn: chair.rotation.y };
+    const { position, turn } = chairRig.home;
+    // The empty chair retains a slight angle under the desk.
+    const swing = k >= 0 ? smooth(k) : -k * .32;
+    chair.position.set(position.x + CHAIR.aside * swing, position.y, position.z + CHAIR.back * k);
+    chair.rotation.y = turn + CHAIR.swivel * swing;
+  }
+  function setChairLazyShadow(lazy: boolean) {
+    chairRig.lazy = lazy;
+    props.get("chair")?.traverse((o) => {
+      if ((o as Mesh).isMesh) o.userData.lazyShadow = lazy;
+    });
+  }
+  /** Roll on the casters, panning the sound from the chair. */
+  function moveChair(to: number, ms: number) {
+    const from = chairRig.out;
+    if (from === to && !chairRig.lazy) return Promise.resolve();
+    const id = ++chairRig.run;
+    const chair = props.get("chair");
+    if (chair && opts.sound) {
+      camera.worldToLocal(chair.getWorldPosition(fanPosition));
+      const distance = Math.max(0.01, fanPosition.length());
+      opts.sound.play("chairRoll", { pan: 0.7 * fanPosition.x / distance, volume: Math.min(to < 0 ? .43 : .75, 1.3 / (0.4 + distance)) });
     }
-    eye.y = room.floorY + 1.56;
-    const destination = pose ?? { position: eye, target: station ? quarters.pose(station).target :
-      new Vector3(-3.6, room.floorY + 1.28, room.wallZ + 1.75) };
+    // Defer the full-room shadow redraw until the chair comes to rest.
+    setChairLazyShadow(true);
+    return animate(ms, (t) => {
+      if (id === chairRig.run) poseChair(from + (to - from) * smooth(t));
+    }).then(() => {
+      if (id === chairRig.run) {
+        poseChair(to);
+        setChairLazyShadow(false);
+        relight();
+      }
+    });
+  }
+
+  type CameraPose = { position: Vector3; target: Vector3 };
+  const lookRotation = (pose: CameraPose) => new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(pose.position, pose.target, camera.up));
+  /** Runs `step(t)` (0 → 1) as the camera's move for `ms`: one at a time, timed by the clock. */
+  const moveCamera = (ms: number, step: (t: number, elapsed: number) => void) =>
+    new Promise<void>((done) => {
+      const start = performance.now();
+      const duration = reduced() ? 0 : ms;
+      tween = (now) => {
+        const elapsed = Math.max(0, now - start);
+        const t = duration ? Math.min(1, elapsed / duration) : 1;
+        step(t, elapsed);
+        if (t < 1) return true;
+        done();
+        return false;
+      };
+      request();
+    });
+  const setFov = (fov: number) => {
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
+  /** A quadratic arc from `a` to `b` bent towards `via`, as points to walk. */
+  const arc = (a: Vector3, via: Vector3, b: Vector3, n = 12) =>
+    Array.from({ length: n }, (_, i) => {
+      const k = (i + 1) / n;
+      return a.clone().multiplyScalar((1 - k) ** 2).addScaledVector(via, 2 * k * (1 - k)).addScaledVector(b, k * k);
+    });
+  /**
+   * Carries the camera along `points` (the first is where it is now) and brings it to rest with
+   * `end`'s gaze and lens. A short move turns as it goes; a long one looks where it's walking and
+   * only turns to the closing gaze over the last strides.
+   */
+  function glideAlong(points: Vector3[], end: { rotation: Quaternion; fov: number }, ms: number) {
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
+    const total = lengths[lengths.length - 1];
+    const at = (d: number, out: Vector3) => {
+      let i = 1;
+      while (i < points.length - 1 && lengths[i] < d) i++;
+      const span = lengths[i] - lengths[i - 1];
+      return out.lerpVectors(points[i - 1], points[i], span > 1e-6 ? clamp((d - lengths[i - 1]) / span, 0, 1) : 1);
+    };
+    const fromRotation = camera.quaternion.clone();
+    const fromFov = camera.fov;
+    const ahead = new Vector3();
+    const heading = fromRotation.clone();
+    const facing = new Matrix4();
+    const long = total > 1.7;
+    return moveCamera(ms, (t, elapsed) => {
+      const k = smooth(t);
+      const d = k * total;
+      at(d, camera.position);
+      if (long) {
+        at(Math.min(total, d + 0.9), ahead);
+        ahead.y = camera.position.y - 0.07; // eyes a little down the aisle, as you walk
+        if (ahead.distanceToSquared(camera.position) > 0.04) heading.setFromRotationMatrix(facing.lookAt(camera.position, ahead, camera.up));
+        camera.quaternion.copy(fromRotation)
+          .slerp(heading, smooth(clamp(elapsed / 720, 0, 1)))
+          .slerp(end.rotation, smooth(clamp(1 - (total - d) / 1.35, 0, 1)));
+      } else camera.quaternion.slerpQuaternions(fromRotation, end.rotation, k);
+      setFov(lerp(fromFov, end.fov, k));
+      if (t === 1) camera.quaternion.copy(end.rotation);
+    });
+  }
+  /** The walkable way from the camera to `to` (world), at standing height; a straight line if the deck mask has none. */
+  function aisleTo(to: Vector3) {
+    const from = camera.position;
+    const route = cabinRoute({ x: from.x, z: from.z - room.wallZ }, { x: to.x, z: to.z - room.wallZ });
+    const points = [from.clone()];
+    const y = room.floorY + STANDING_EYE;
+    if (route) for (const p of route.slice(1, -1)) points.push(new Vector3(p.x, y, p.z + room.wallZ));
+    points.push(to.clone());
+    // Come up (or down) to walking height over the first stride, not in a step.
+    if (points.length > 2) points[1].y = lerp(from.y, y, 0.6);
+    return points;
+  }
+  const pathLength = (points: Vector3[]) => points.reduce((sum, p, i) => sum + (i ? p.distanceTo(points[i - 1]) : 0), 0);
+  /** How long a body takes over `metres`: brisk, never a dash, never a crawl. */
+  const strideMs = (metres: number, floor = 900) => clamp(floor + 470 * metres, floor, 3400);
+
+  /** Crosses the cabin on foot to `to`, coming to rest with `rotation`. */
+  function walkOver(to: Vector3, rotation: Quaternion, floor = 700) {
+    const points = aisleTo(to);
+    return glideAlong(points, { rotation, fov: walkFov() }, strideMs(pathLength(points), floor));
+  }
+
+  /** Where a scripted move is taking you: the HUD shows that from the first frame, not the last. */
+  let moving: "walk" | "sit" | null = null;
+  /** Takes the camera off the visitor's hands for a scripted move that ends on foot or in the chair. */
+  function beginMove(to: "walk" | "sit") {
+    notice = null;
+    moving = to;
     if (look.active) camTarget.copy(lookTarget());
     look.active = false;
-    station = null;
-    walkReturn = null;
+    walking = false;
+    walk.clear();
+    walk.pad.hidden = true;
+    setMonitorFocus(false);
     setTransitioning(true);
     framedNow = true;
-    touch.leave();
-    await fly(destination, 460, 1, ease, stationFov, true);
+    if (touch.leave()) request();
+  }
+  /** Hands it back, on foot, at `pose`. */
+  function endMoveWalking(pose: CameraPose) {
+    moving = null;
+    walkReturn = null;
     walking = true;
-    stand(destination);
+    stand(pose);
+    setFov(walkFov());
     setTransitioning(false);
     updateHint();
     renderer.domElement.focus({ preventScroll: true });
     request();
   }
 
+  /**
+   * On your feet. From the chair: it rolls back and swings aside as you rise and step into the
+   * aisle, turning to face down the cabin. With `pose` (coming back from a close-up), straight to it.
+   */
+  async function startWalk(pose?: CameraPose) {
+    if (seated || transitioning || !canWalkOnSupply()) return;
+    beginMove("walk");
+    if (pose) {
+      if (camera.position.distanceTo(pose.position) > 1.8) await walkOver(pose.position, lookRotation(pose));
+      else await fly(pose, 460, 1, ease, walkFov, true);
+      endMoveWalking(pose);
+      return;
+    }
+    endMoveWalking(await leaveChair());
+  }
+
+  async function leaveChair() {
+    const from = camera.position.clone(), fov = camera.fov;
+    const start = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    const position = besideChair();
+    const pitch = clamp(start.x - .14, -.46, .04);
+    // The feet move sideways, the eyes keep their heading. Transfer weight
+    // over the toes before extending the legs, then clear the open seat.
+    const target = position.clone().add(new Vector3(-Math.sin(start.y), Math.tan(pitch), -Math.cos(start.y)));
+    const toes = onDeck(workingChair.x, STANDING_EYE, workingChair.z - .055);
+    await Promise.all([
+      moveChair(1, 810),
+      moveCamera(1620, (t) => {
+        const push = phase(t, 0, .24), rise = phase(t, .21, .68), step = phase(t, .5, 1);
+        camera.position.lerpVectors(from, toes, phase(t, .16, .5));
+        camera.position.z += .065 * push * (1 - phase(t, .17, .47));
+        camera.position.y = lerp(from.y, toes.y, rise) - .034 * Math.sin(Math.PI * phase(t, .1, .39));
+        camera.position.lerp(position, step);
+        camera.position.y -= .016 * Math.sin(Math.PI * step);
+        camera.rotation.set(lerp(start.x, pitch, rise), start.y, 0, "YXZ");
+        setFov(lerp(fov, walkFov(), rise));
+      }),
+    ]);
+    return { position, target };
+  }
+
+  async function sitAtDesk() {
+    if (seated || transitioning || (!walking && !walkReturn && !framedNow)) return;
+    beginMove("sit");
+    walkReturn = null;
+    const seat = widePose();
+    const beside = besideChair();
+    // Approach looking across the desk, keeping the chair in peripheral view.
+    if (camera.position.distanceTo(beside) > .13) {
+      await walkOver(beside, lookRotation({ position: beside, target: seat.target }), 380);
+    }
+    const from = camera.position.clone(), gaze = camera.quaternion.clone();
+    const over = onDeck(workingChair.x, STANDING_EYE, workingChair.z - .07);
+    const turn = lookRotation(seat);
+    const pull = chairRig.out < .99;
+    await Promise.all([
+      moveChair(1, 530),
+      moveCamera(pull ? 990 : 800, (t) => {
+        camera.position.lerpVectors(from, over, phase(t, pull ? .19 : 0, 1));
+        camera.quaternion.slerpQuaternions(gaze, turn, smooth(t));
+      }),
+    ]);
+    const open = seat.position.clone().add(new Vector3(CHAIR.aside, 0, CHAIR.back));
+    let roll: Promise<void> | undefined;
+    await moveCamera(960, (t) => {
+      const lower = phase(t, 0, .66), scoot = phase(t, .43, 1);
+      camera.position.lerpVectors(over, open, lower).lerp(seat.position, scoot);
+      camera.position.z -= .045 * Math.sin(Math.PI * lower);
+      if (!roll && t >= .43) roll = moveChair(0, 547);
+      setFov(lerp(walkFov(), deskFov(), smooth(t)));
+    });
+    await roll;
+    stand(widePose());
+    setFov(deskFov());
+    framedNow = false;
+    moving = null;
+    setTransitioning(false);
+    updateHint();
+    request();
+  }
+
+  const messAisle = () => ({
+    position: onDeck(1.64, STANDING_EYE, -.115), target: onDeck(1.1, 1.01, 1.19),
+  });
+
+  /** Slide past the near cushion, sit back on the middle pad, then lean
+   * over the paper. On the way out bring the head over the feet before
+   * rising. Yaw and pitch turn independently so the horizon stays level. */
+  async function crossBench(sitting: boolean) {
+    const aisle = messAisle(), seat = messPose();
+    const from = camera.position.clone(), fov = camera.fov;
+    const gaze = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    const end = new Euler().setFromQuaternion(lookRotation(sitting ? seat : aisle), "YXZ");
+    const yaw = Math.atan2(Math.sin(end.y - gaze.y), Math.cos(end.y - gaze.y));
+    const feet = onDeck(1.625, STANDING_EYE, 1.145);
+    const upright = onDeck(1.86, 1.335, 1.145);
+    const aislePitch = sitting ? gaze.x : end.x, readingPitch = sitting ? end.x : gaze.x;
+    await moveCamera(sitting ? 2130 : 1960, (t) => {
+      const u = sitting ? t : 1 - t;
+      const slide = phase(u, 0, .59), lower = phase(u, .5, .83), lean = phase(u, .75, 1);
+      camera.position.lerpVectors(sitting ? from : aisle.position, feet, slide)
+        .lerp(upright, lower).lerp(sitting ? seat.position : from, lean);
+      camera.position.y -= .014 * Math.sin(2 * Math.PI * slide) ** 2;
+      const turn = sitting ? phase(t, .03, .64) : phase(t, .41, .99);
+      // The sightline is steepest while standing at the table edge.
+      const edgePitch = lerp(aislePitch, -.88, phase(u, .08, .56));
+      const pitch = lerp(edgePitch, readingPitch, phase(u, .5, .91));
+      camera.rotation.set(pitch, gaze.y + yaw * turn, 0, "YXZ");
+      setFov(lerp(fov, sitting ? messFov() : walkFov(), sitting ? phase(t, .47, 1) : phase(t, 0, .53)));
+    });
+    if (!sitting) {
+      atMess = false;
+      endMoveWalking(aisle);
+      return;
+    }
+    atMess = true;
+    stand(seat);
+    moving = null;
+    setTransitioning(false);
+    updateHint();
+    request();
+  }
+
+  async function readMessChart() {
+    if (transitioning || seated || atMess) return;
+    const fromDesk = !walking && !framedNow;
+    beginMove("sit");
+    walkReturn = null;
+    if (fromDesk) await leaveChair();
+    const aisle = messAisle();
+    if (camera.position.distanceTo(aisle.position) > .15) await walkOver(aisle.position, lookRotation(aisle), 350);
+    await crossBench(true);
+  }
+
   const frameOn = async (target: Object3D | Box3, o: { dir?: Vector3; fill?: number; ms?: number } = {}) => {
     if (seated || transitioning) return;
     leaveWalk(true);
-    station = null;
     setMonitorFocus(false);
     const box = target instanceof Box3 ? target.clone() : new Box3().setFromObject(target);
     const centre = box.getCenter(new Vector3());
@@ -1458,17 +1800,19 @@ export async function createDesk(opts: {
   };
   const unframe = async (ms = 900) => {
     if (!framedNow || seated || transitioning) return;
+    if (atMess) {
+      beginMove("walk");
+      return crossBench(false);
+    }
+    if (walking) return sitAtDesk(); // on your feet, "back" is the chair
     if (walkReturn) { setMonitorFocus(false); return startWalk(walkReturn); }
     leaveWalk();
     if (look.active) camTarget.copy(lookTarget());
     look.active = false;
-    station = null;
     setMonitorFocus(false);
     setTransitioning(true);
     await fly(widePose, ms, glass.uniforms.uStrength.value as number, ease, deskFov, true);
-    sitAt(widePose());
-    Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
-    updateLook(true);
+    stand(widePose());
     framedNow = false;
     updateHint();
     setTransitioning(false);
@@ -1478,7 +1822,6 @@ export async function createDesk(opts: {
     if (e.key === "Escape" && !outside?.active && framedNow && !seated && !transitioning) void unframe();
   });
 
-  type CameraPose = { position: Vector3; target: Vector3 };
   const fly = (destination: CameraPose | (() => CameraPose), ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease, fov: number | (() => number) = FOV, alongAisle = false) =>
     new Promise<void>((done) => {
       const glassFrom = glass.uniforms.uStrength.value as number;
@@ -1544,120 +1887,113 @@ export async function createDesk(opts: {
     camera.lookAt(pose.target);
   };
 
-  type Rect = { x: number; y: number; w: number; h: number };
-  // Keep the terminal centred throughout the hand-off, including when a phone rotates.
-  // Interpolate layout and projected size separately to preserve text proportions.
-  async function morphScreen(intoTube: boolean) {
-    const term = screenEl.querySelector<HTMLElement>(".term");
-    const bottom = term && term.scrollHeight - term.scrollTop - term.clientHeight < 4;
-    const duration = reduced() ? 0 : 260;
-    let start: number | undefined;
-    let width = 0, height = 0, glassHeight = 0, mask: string | null = null;
-    for (;;) {
-      if (width !== vw || height !== vh) {
+  type Away = { position: Vector3; rotation: Quaternion; fov: number; offset?: Quaternion };
+  // Start inside the rounded aperture. Both the room and the terminal now
+  // travel on the same camera from the first frame, in either direction.
+  const coverHeight = () => 1.16 * Math.max(vh, vw * worldH / worldW);
+  const glassPose = () => ({
+    position: screen.center.clone().addScaledVector(screen.normal,
+      worldH * vh / (2 * coverHeight() * Math.tan(FOV * Math.PI / 360))),
+    target: screen.center,
+  });
+
+  const leanFrom = new Vector3();
+  const leanTo = new Vector3();
+  const leanGaze = new Quaternion();
+  const leanFacing = new Matrix4();
+  /**
+   * The camera `p` of the way from the close-up (0) to `away` (1). Its distance from the glass
+   * grows by the same ratio each moment and the lens opens the same way, so the screen shrinks at
+   * an even rate; the eyes stay on the screen as the head leaves it and come round to the room as
+   * it settles, so nothing slides sideways at the hand-off.
+   */
+  function leanCamera(p: number, close: CameraPose, away: Away) {
+    const d0 = leanFrom.subVectors(close.position, screen.center).length();
+    const d1 = leanTo.subVectors(away.position, screen.center).length();
+    leanFrom.divideScalar(d0).lerp(leanTo.divideScalar(d1), p).normalize();
+    camera.position.copy(screen.center).addScaledVector(leanFrom, d0 * (d1 / d0) ** p);
+    leanGaze.setFromRotationMatrix(leanFacing.lookAt(camera.position, screen.center, camera.up));
+    camera.quaternion.copy(leanGaze);
+    if (camera.aspect < 1) {
+      // Interpolate only the visitor's head turn relative to the glass.
+      // Blending absolute orientations here displaced the tube mid-flight
+      // even when both endpoint cameras looked directly at its centre.
+      away.offset ??= lookRotation({ position: away.position, target: screen.center }).invert().multiply(away.rotation);
+      camera.quaternion.multiply(leanGaze.identity().slerp(away.offset, smooth(p)));
+    } else camera.quaternion.slerp(away.rotation, smooth(p));
+    const t0 = Math.tan((FOV * Math.PI) / 360);
+    const t1 = Math.tan((away.fov * Math.PI) / 360);
+    setFov((Math.atan(t0 * (t1 / t0) ** p) * 360) / Math.PI);
+  }
+  /**
+   * One live DOM surface behind the actual WebGL bezel. Centre the viewport
+   * layout on the overscanned tube at exactly one CSS pixel per screen pixel.
+   * Only transforms change during motion. The live text never switches layout
+   * or carrier mid-flight and the curved aperture clips it at every angle.
+   */
+  async function travelScreen(out: boolean) {
+    const top = term.scrollTop;
+    const origin = { position: camera.position.clone(), rotation: camera.quaternion.clone(), fov: camera.fov };
+    const destination = (): Away => {
+      if (!out) return origin;
+      const pose = widePose();
+      return { position: pose.position, rotation: lookRotation(pose), fov: deskFov() };
+    };
+    let width = vw, height = vh, close = glassPose(), away = destination();
+    if (out) {
+      holder.append(screenEl);
+      term.scrollTop = top;
+      opts.sound?.setInside(0);
+    }
+    await moveCamera(out ? 1570 : 1210, (t) => {
+      const p = out ? leanOut(t) : 1 - leanIn(t);
+      const resized = width !== vw || height !== vh;
+      if (resized) {
         width = vw;
         height = vh;
-        const close = closeUp();
-        place(close);
-        mask = glassMask(close.rect);
-        glassHeight = close.rect.h;
-        request();
+        close = glassPose();
+        away = destination();
       }
-      start ??= performance.now();
-      const t = duration ? clamp((performance.now() - start) / duration, 0, 1) : 1;
-      const k = intoTube ? easeIn(t) : easeIn(1 - t);
-      const h = lerp(vh, tubeH, k);
-      const projectedHeight = lerp(vh, glassHeight, k);
-      screenEl.style.width = `${lerp(vw, tubeW, k)}px`;
-      screenEl.style.height = `${h}px`;
-      screenEl.style.inset = "50% auto auto 50%";
-      screenEl.style.transformOrigin = "center";
-      screenEl.style.transform = `translate(-50%, -50%) scale(${projectedHeight / h})`;
-      setMask(mask, 1 - k);
-      if (bottom) term.scrollTop = term.scrollHeight;
-      if (t === 1) return;
-      await nextFrame();
+      leanCamera(p, close, away);
+      glass.uniforms.uStrength.value = phase(p, 0, .54);
+      projectTerminal(p);
+    });
+    if (out) {
+      camTarget.copy(widePose().target);
+      controls?.target.copy(camTarget);
+    } else {
+      document.body.append(screenEl);
+      screenEl.style.transform = "";
+      term.scrollTop = top;
     }
   }
-  /** Moving the element to another parent resets its scroll; this carries it across. */
-  const moveScreen = (to: HTMLElement) => {
-    const term = screenEl.querySelector<HTMLElement>(".term");
-    const top = term?.scrollTop ?? 0;
-    to.append(screenEl);
-    if (term) term.scrollTop = top;
-  };
-  /**
-   * The glass as it's seen at the close-up pose (the hole the bezel leaves), as a mask image in the
-   * terminal's own box: one small render. The shrinking screen fades into this shape, so the frame
-   * where it hands over to the real glass is the same picture.
-   */
-  let maskCache: { key: string; url: string } | null = null;
-  const glassMask = (rect: Rect) => {
-    if (!loaded) return null;
-    // The same window gives the same picture; reusing it also skips decoding a new mask image.
-    const key = `${vw}x${vh}`;
-    if (maskCache?.key === key) return maskCache.url;
-    const W = 400;
-    const H = 300;
-    const rt = new WebGLRenderTarget(W, H);
-    // Only the Apple II's shell can cover the tube at this camera pose. A
-    // silhouette pass avoids shading the entire room before the GPU readback.
-    const silhouette = new Scene();
-    silhouette.background = new Color(0);
-    const frameMaterial = new MeshBasicMaterial({ color: 0, toneMapped: false });
-    const tubeMaterial = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    root.updateWorldMatrix(true, true);
-    root.traverseVisible(o => {
-      if (!(o instanceof Mesh)) return;
-      const face = new Mesh(o.geometry, o === tube ? tubeMaterial : frameMaterial);
-      face.matrixAutoUpdate = false;
-      face.matrix.copy(o.matrixWorld);
-      silhouette.add(face);
-    });
-    camera.setViewOffset(vw, vh, rect.x, rect.y, rect.w, rect.h);
-    renderer.setRenderTarget(rt);
-    renderer.render(silhouette, camera);
-    const px = new Uint8Array(W * H * 4);
-    renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
-    renderer.setRenderTarget(null);
-    camera.clearViewOffset();
-    rt.dispose();
-    frameMaterial.dispose();
-    tubeMaterial.dispose();
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d")!;
-    const img = g.createImageData(W, H);
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) img.data[(y * W + x) * 4 + 3] = px[((H - 1 - y) * W + x) * 4] >= 128 ? 255 : 0;
-    }
-    g.putImageData(img, 0, 0);
-    maskCache = { key, url: c.toDataURL() };
-    return maskCache.url;
-  };
-  /** `open` 1 shows the whole screen, 0 only the glass shape; in between, the corners fade. */
-  const setMask = (url: string | null, open: number) => {
-    const image = url ? `linear-gradient(rgba(0,0,0,${open}), rgba(0,0,0,${open})), url(${url})` : "";
-    for (const prefix of ["", "-webkit-"]) {
-      screenEl.style.setProperty(`${prefix}mask-image`, image);
-      screenEl.style.setProperty(`${prefix}mask-size`, url ? "100% 100%" : "");
-    }
-  };
-  const release = () => {
-    setMask(null, 1);
-    for (const p of ["width", "height", "inset", "transform", "transform-origin"]) screenEl.style.removeProperty(p);
-  };
 
   opts.sound?.mount(host); // the mute button, shown with the desk once stepped back
   const soundToggle = host.querySelector<HTMLElement>(".sound-toggle");
   if (soundToggle) soundToggle.hidden = true;
-  const hint = document.getElementById("desk-hint");
-  // The caption strip: what you're looking at, named (features set it; see DeskApi.caption).
-  const captionEl = document.createElement("p");
-  captionEl.className = "desk-caption";
-  captionEl.hidden = true;
-  host.append(captionEl);
+  // ── the cabin's HUD: one rail along the bottom edge (style.css `.hud-rail`) ─────────────────
+  // On the left, a readout of what you're looking at; on the right, the console: a line of help
+  // and the only two ways to be in the cabin, seated at the desk or walking around it. Getting
+  // outside is not on it: that takes the aft boarding hatch.
+  const hud = document.getElementById("desk-hud") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "desk-hud" }));
+  hud.className = "hud-rail";
+  hud.hidden = true;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, html = "") => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.innerHTML = html;
+    return node;
+  };
+  const button = (className: string, html: string, action: () => void) => {
+    const node = el("button", className, html);
+    node.type = "button";
+    node.onclick = action;
+    return node;
+  };
+  // The readout: what the view is centred on, named (features set it; see DeskApi.caption).
+  const readout = el("p", "hud-readout", `<i class="hud-led"></i><b></b><span></span>`);
+  readout.hidden = true;
+  const [readoutName, readoutState] = [readout.querySelector("b")!, readout.querySelector("span")!];
   // Two layers: the ambient caption (what the view is centred on, rewritten all the time) and a
   // held one (a game, a take on the slate) that wins until it's released with null.
   let ambientCaption: string | null = null;
@@ -1667,140 +2003,226 @@ export async function createDesk(opts: {
   const showCaption = () => {
     captionText = heldCaption ?? ambientCaption;
     if (captionShown !== captionText) {
-      // "Floppy box · 6 disks": the thing on the left, its count or state on the right
+      // "Floppy box · 6 disks": the thing, then its count or state
       captionShown = captionText;
       const [thing, ...rest] = (captionText ?? "").split(" · ");
-      const left = document.createElement("span");
-      const right = document.createElement("span");
-      left.textContent = thing;
-      right.textContent = rest.join(" · ");
-      captionEl.replaceChildren(left, right);
+      readoutName.textContent = thing;
+      readoutState.textContent = rest.join(" · ");
+      readoutState.hidden = !rest.length;
     }
-    captionEl.hidden = !captionText || seated || (transitioning && !framedNow) || editing; // a close-up keeps it
+    readout.classList.toggle("held", heldCaption !== null);
+    readout.hidden = !captionText || seated || (transitioning && !framedNow) || editing; // a close-up keeps it
   };
-  const wideHint = coarsePointer ? "drag to look · pinch to lean · tap the Apple II to zoom in" : hint?.textContent ?? "";
-  const backButton = document.createElement("button");
-  backButton.textContent = "Back to desk";
-  backButton.onclick = () => void unframe();
-  const stationSelect = document.createElement("select");
-  stationSelect.setAttribute("aria-label", "Explore cabin");
-  stationSelect.add(new Option("Explore cabin", ""));
-  stationSelect.options[0].disabled = true;
-  for (const [key, view] of Object.entries(stations)) stationSelect.add(new Option(view.label, key));
-  const walkButton = document.createElement("button");
-  walkButton.textContent = "Walk";
-  walkButton.onclick = () => void startWalk();
-  stationSelect.add(new Option("Vehicle exterior", "exterior"));
-  stationSelect.onchange = () => stationSelect.value === "exterior" ? void openExterior() : void visitStation(stationSelect.value as CabinStation);
-  let openingExterior = false;
-  async function openExterior(wheel?: Object3D) {
+  new ResizeObserver(([entry]) => {
+    walk.pad.style.setProperty("--rail-height", `${Math.ceil(entry.contentRect.height)}px`);
+  }).observe(hud);
+  const tip = el("p", "hud-tip");
+  const sitButton = button("", `Sit<span class="hud-wide"> at desk</span>`, () => void (walking && sitAtDesk()));
+  const walkButton = button("", `Walk<span class="hud-wide"> around</span>`, () => void (!walking && startWalk()));
+  const modes = el("div", "hud-seg");
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", "In the cabin");
+  modes.append(sitButton, walkButton);
+  const backButton = button("hud-btn", "Back to desk", () => void unframe());
+  const enterButton = button("hud-btn hud-go", "Enter terminal", () => void api.sitDown());
+  const deck = el("div", "hud-console");
+  const controlRow = el("div", "hud-controls");
+  deck.append(tip, controlRow);
+  hud.append(readout, deck);
+  /** A line that outranks the usual help for a few seconds (the hatch wouldn't open). */
+  let notice: string | null = null;
+  let noticeTimer = 0;
+  function say(text: string) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => {
+      notice = null;
+      updateHint();
+    }, 6000);
+    updateHint();
+  }
+
+  async function openExterior() {
     if (openingExterior || outside?.active || transitioning || seated || !canWalkOnSupply()) return;
     openingExterior = true;
-    walk.clear();
-    stationSelect.value = station ?? "";
-    stationSelect.disabled = true;
+    const night = time === "night";
+    const fromChair = !walking && !walkReturn && !framedNow;
+    beginMove("walk");
+    walkReturn = null;
+    const hatch = HATCH.stand();
     try {
-      const [{ crawlerExterior }] = await Promise.all([
-        import("./crawler-exterior"),
-        wheel && animate(360, t => { wheel.rotation.z = -.5 * Math.PI * ease(t); }),
-      ]);
-      outside ??= crawlerExterior(renderer, assets.prairie, request, () => (stationSelect.isConnected ? stationSelect : renderer.domElement).focus({ preventScroll: true }));
-      if (!transitioning && !seated && canWalkOnSupply()) {
-        touch.leave();
-        deskBays.update(camera, false, true);
-        quarters.park();
-        weatherCache.release();
-        outside.open(time === "night", !!wheel);
-      }
-    } catch {
-      hint?.prepend(document.createTextNode("Exterior unavailable. Select it again to retry. "));
-    } finally {
-      if (wheel) { wheel.rotation.z = 0; request(); }
-      openingExterior = false;
-      stationSelect.disabled = false;
-    }
-  }
-  async function visitStation(key: CabinStation) {
-    if (!stations[key] || transitioning || seated || darken) return;
-    setTransitioning(true);
-    stationSelect.disabled = true;
-    leaveWalk();
-    try {
-      await quarters.load(key);
-      if (look.active) camTarget.copy(lookTarget());
-      look.active = false;
-      framedNow = true;
-      station = key;
+      const module = import("./crawler-exterior");
+      void module.then((m) => m.prefetchExterior()).catch(() => {});
+      if (fromChair) await leaveChair();
+      const facing = lookRotation({ position: hatch, target: HATCH.wheel().add(new Vector3(0, 0.17, 0)) });
+      await Promise.all([walkOver(hatch, facing, 620), quarters.load("service")]);
+      opts.sound?.play("hatch-open", { pan: 0.08 });
+      await animate(720, (t) => room.hatch.unlock(smooth(t)));
+      opts.sound?.play("leverCreak", { pan: -0.28, volume: 0.58 });
+      setFieldOutside(true);
+      await animate(1020, (t) => room.hatch.swing(smooth(t)));
+      const through = HATCH.threshold(true);
+      const turned = lookRotation(through),
+        fromRotation = camera.quaternion.clone();
+      opts.sound?.play("deck-step", { pan: -0.1 });
+      await moveCamera(800, (t) => {
+        const k = smooth(t);
+        camera.position.lerpVectors(hatch, through.position, k);
+        camera.position.y += 0.053 * Math.sin(Math.PI * k);
+        camera.quaternion.slerpQuaternions(fromRotation, turned, k);
+      });
+      // Still in the final render tick, before awaiting the exterior bundle.
+      veil.hold(renderer.domElement);
+      const { crawlerExterior } = await module;
+      outside ??= crawlerExterior(renderer, assets.prairie, request, comeAboard, room.deck);
       touch.leave();
-      setMonitorFocus(false);
-      await fly(() => quarters.pose(key), 1050, 1, ease, stationFov, true);
-      sitAt(quarters.pose(key));
-      Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
-      updateLook(true);
+      deskBays.update(camera, false, true);
+      quarters.park();
+      weatherCache.release();
+      outside.open(night);
     } catch (err) {
-      console.warn("Could not open cabin station", err);
+      console.warn("Exterior unavailable", err);
+      room.hatch.swing(0);
+      room.hatch.unlock(0);
+      setFieldOutside(false);
+      void veil.lower(180);
+      endMoveWalking({ position: hatch, target: HATCH.wheel() });
+      say("the hatch won't cycle · try the wheel again");
     } finally {
-      setTransitioning(false);
-      stationSelect.disabled = false;
-      updateHint();
+      openingExterior = false;
       request();
     }
   }
-  const enterButton = document.createElement("button");
-  enterButton.textContent = "Enter terminal";
-  enterButton.onclick = () => void api.sitDown();
+
+  async function comeAboard() {
+    const hatch = HATCH.stand();
+    const into = HATCH.threshold(false);
+    const sill = into.position;
+    const atWheel = { position: hatch, target: HATCH.wheel().add(new Vector3(0, 0.16, 0)) };
+    place(into);
+    request();
+    await veil.lower(150);
+    opts.sound?.play("deck-step", { pan: 0.12 });
+    await glideAlong(
+      [
+        sill,
+        ...arc(
+          sill,
+          sill
+            .clone()
+            .lerp(hatch, 0.5)
+            .add(new Vector3(0, 0.085, 0)),
+          hatch,
+        ),
+      ],
+      { rotation: lookRotation(atWheel), fov: walkFov() },
+      950,
+    );
+    opts.sound?.play("leverCreak", { pan: -0.24, volume: 0.45 });
+    await animate(910, (t) => room.hatch.swing(1 - smooth(t)));
+    setFieldOutside(false);
+    opts.sound?.play("hatch-seal", { pan: 0.12 });
+    await animate(660, (t) => room.hatch.unlock(1 - smooth(t)));
+    const inside = { position: onDeck(3.19, STANDING_EYE, 0.99), target: onDeck(3.15, 1.39, -0.72) };
+    await glideAlong([hatch, inside.position], { rotation: lookRotation(inside), fov: walkFov() }, 720);
+    endMoveWalking(inside);
+    relight();
+  }
   function setTransitioning(active: boolean) {
     transitioning = active;
-    for (const button of [backButton, walkButton, enterButton, stationSelect]) button.disabled = active;
+    for (const control of [backButton, sitButton, walkButton, enterButton, restoreButton]) control.disabled = active;
   }
   function setMonitorFocus(focused: boolean) {
     const changed = monitorFocused !== focused;
     monitorFocused = focused;
-    if (changed) { fitTube(); opts.sound?.setInside(seated ? 1 : focused ? .75 : 0); }
+    if (changed) opts.sound?.setInside(seated ? 1 : focused ? .75 : 0);
     updateHint();
   }
+  let hudState = "";
   function updateHint() {
     screenEl.inert = !!restoreStrip || (!seated && !monitorFocused);
-    if (!hint) return;
-    stationSelect.value = station ?? "";
-    backButton.textContent = walkReturn ? "Resume walk" : "Back to desk";
     walk.pad.hidden = !walking;
+    const onFoot = moving ? moving === "walk" : walking; // on the way there counts
+    const upClose = framedNow && !moving;
+    const atDesk = !onFoot && !upClose; // leaned back in the chair
+    bus.emit("desk:mode", { walking: onFoot, atDesk });
+    backButton.textContent = atMess ? "Stand up" : walkReturn ? "Resume walk" : monitorFocused ? "Lean back" : "Back to desk";
+    sitButton.setAttribute("aria-pressed", String(!onFoot));
+    walkButton.setAttribute("aria-pressed", String(onFoot));
+    // The help: short phrases; those marked wide are dropped where there's no room (style.css).
+    let help: [text: string, wide?: boolean][];
+    let controls: HTMLElement[];
     if (restoreStrip) {
-      hint.replaceChildren(restoreButton);
-      if (framedNow || walking) hint.append(backButton);
-      if (!walking && !walkReturn) hint.append(walkButton);
+      help = [["the rack strip is off"]];
+      controls = [restoreButton, onFoot || atDesk ? modes : backButton];
+    } else if (monitorFocused) {
+      help = [[coarsePointer ? "tap the screen to type" : "click the screen to type"]];
+      controls = [backButton, enterButton];
+    } else if (atMess && !moving) {
+      help = [["drag to look"], [coarsePointer ? "pinch to lean" : "scroll to lean"]];
+      controls = [backButton];
+    } else if (onFoot) {
+      help = [[coarsePointer ? "pad to walk" : "WASD to walk"], ["drag to look"], ["touch anything", true], ["chair back to roll · seat to sit", true]];
+      controls = [modes];
+    } else if (upClose) {
+      help = [];
+      controls = [backButton];
+    } else {
+      help = coarsePointer
+        ? [["drag to look"], ["pinch to lean", true], ["tap the Apple II to zoom in"]]
+        : [["touch anything", true], ["the floppies are my work", true], ["click the Apple II to zoom in"]];
+      controls = [modes];
     }
-    else if (monitorFocused) hint.replaceChildren(backButton, enterButton);
-    else if (walking) hint.replaceChildren(document.createTextNode(coarsePointer ? "Drag to look · tap a plate to inspect " : "WASD to walk · drag to look · click a plate to inspect "), backButton);
-    else if (station) hint.replaceChildren(stationSelect, walkButton, backButton);
-    else if (framedNow) hint.replaceChildren(backButton);
-    else hint.replaceChildren(document.createTextNode(wideHint + " "), stationSelect, walkButton);
+    if (notice) help = [[notice]];
+    const state = JSON.stringify([help, controls.map((c) => c.className || c.textContent)]);
+    if (state === hudState) return; // only rebuilt when it says something else: focus and hover survive
+    hudState = state;
+    tip.replaceChildren(...help.map(([text, wide]) => {
+      const part = el("span", wide ? "hud-wide" : "");
+      part.textContent = text;
+      return part;
+    }));
+    tip.hidden = !help.length;
+    controlRow.replaceChildren(...controls);
   }
-  setMonitorFocus(false);
 
   async function focusMonitor() {
     if (restoreStrip || monitorFocused || seated || transitioning) return;
+    if (atMess) await unframe();
     if (look.active) {
       camTarget.copy(lookTarget());
       look.active = false;
     }
     leaveWalk(true);
-    station = null;
     setTransitioning(true);
     framedNow = true;
     touch.leave();
     bus.emit("desk:focus", { name: "computer" });
+    // From the far end of the cabin, walk back to the desk first: the camera never cuts a bulkhead.
+    const beside = besideChair();
+    if (camera.position.distanceTo(beside) > 2.2) await walkOver(beside, lookRotation({ position: beside, target: screen.center }));
     await fly(monitorPose, 650, 1, ease, FOV, true);
     place(monitorPose()); // account for a resize during the flight
     setTransitioning(false);
     setMonitorFocus(true);
     request();
   }
+  // The models' attribution (CC BY 4.0 asks for it wherever they're shown): behind a quiet info
+  // button in the corner, in full the moment it's asked for.
   const credit = document.getElementById("credit");
   if (credit && loaded) {
     const c = MODEL_CREDIT;
     const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-    credit.innerHTML = `${a(c.url, `“${c.title}”`)} by ${c.author} · ${a(c.licenseUrl, c.license)} · the other models: <code>credits</code>`;
+    const info = infoPopover(credit, "Credits", `
+      <p>${a(c.url, `“${c.title}”`)} by ${c.author} · ${a(c.licenseUrl, c.license)}</p>
+      <p>${a("https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3", "“Kharkovchanka”")} by Snupp · ${a(c.licenseUrl, c.license)}</p>
+      <p class="hud-pop-note">Every other model, texture and sound: run <button type="button" class="hud-link">credits</button> at the terminal.</p>`);
+    info.panel.querySelector<HTMLButtonElement>(".hud-link")!.onclick = () => {
+      info.close();
+      void focusMonitor().then(() => {
+        if (monitorFocused && !restoreStrip) opts.run("credits");
+      });
+    };
   }
 
   // The canvas is on top, so clicks on the glass are found by ray: a click (not a drag) sits you down.
@@ -1823,6 +2245,7 @@ export async function createDesk(opts: {
   };
   canvas.addEventListener("pointerdown", (e) => {
     clearTouchChip();
+    hoverEvent = null; // a queued hover must not put the old action back after a click
     if (e.pointerType === "touch" && e.isPrimary) activePointers.clear();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (look.active) {
@@ -1849,6 +2272,8 @@ export async function createDesk(opts: {
     if (activePointers.size < 2) pinchDist = 0;
     if (down?.id === e.pointerId) down = null;
   });
+  // Backrest and cushion share a single mesh. The seat is below the back pad.
+  const chairAction = (y: number) => chairRig.out < 0 ? "pull out" : y - room.floorY > .56 ? "push in" : "sit down";
   canvas.addEventListener("pointerup", (e) => {
     activePointers.delete(e.pointerId);
     if (activePointers.size < 2) pinchDist = 0;
@@ -1861,11 +2286,27 @@ export async function createDesk(opts: {
     }
     if (seated || transitioning || editing) return;
     const target = touch.pick(e, vw, vh);
+    if (atMess && target && target.spot.kind !== "cabin") return;
     if (target?.object === root) {
       if (restoreStrip) return;
       void (monitorFocused ? api.sitDown() : focusMonitor());
+    } else if (target && walking && target.object.name === "chair") {
+      touch.leave();
+      if (chairRig.lazy) return;
+      const action = chairAction(target.hit.point.y);
+      if (action === "sit down") void sitAtDesk();
+      else {
+        void moveChair(action === "pull out" ? 1 : CHAIR.tucked, 610);
+        say(action === "pull out" ? "seat to sit · backrest to push in" : "chair tucked · pull out by the backrest");
+      }
+    } else if (target?.spot.kind === "exterior") {
+      touch.leave();
+      void openExterior(); // the aft boarding wheel: the whole way out is staged here
     } else if (target) {
       touch.click(target);
+      // The leaf moves out from under the pointer. Its held caption carries
+      // the state until the visitor points at the new surface.
+      if (target.object.name === "cabin:galley-bar") { touch.leave(); return; }
       if (e.pointerType === "touch" && !target.spot.nav && target.spot.kind !== "routeChart" && target.spot.kind !== "cabinPlate" && target.spot.kind !== "exterior") {
         if (touch.hover(target, e)) request(); // the bubble sits over the prop itself
         touchChipTimer = window.setTimeout(() => {
@@ -1873,7 +2314,7 @@ export async function createDesk(opts: {
           if (touch.leave()) request();
         }, 1800);
       }
-    } else if (framedNow && !station && !walking) void unframe(); // a click on nothing comes back from a close-up
+    } else if (framedNow && !walking) void unframe(); // a click on nothing comes back from a close-up
   });
   // Hover: one raycast per frame at most, however fast the pointer moves.
   let hoverEvent: PointerEvent | null = null;
@@ -1905,12 +2346,17 @@ export async function createDesk(opts: {
     if (e.pointerType === "touch") return;
     if (!hoverEvent) {
       requestAnimationFrame(() => {
-        const ev = hoverEvent!;
+        const ev = hoverEvent;
+        if (!ev) return;
         hoverEvent = null;
         if (seated || transitioning) return touch.leave();
-        const target = touch.pick(ev, vw, vh);
+        const hit = touch.pick(ev, vw, vh);
+        const target = atMess && hit?.spot.kind !== "cabin" ? null : hit;
         const glassy = target?.object === root && !restoreStrip;
-        if (glassy ? touch.say("Apple II", monitorFocused ? "enter terminal" : "zoom in", ev, tube) : touch.hover(target, ev)) request();
+        const emptyChair = walking && !chairRig.lazy && target?.object.name === "chair";
+        if (glassy ? touch.say("Apple II", monitorFocused ? "enter terminal" : "zoom in", ev, tube)
+          : emptyChair ? touch.say("My chair", chairAction(target.hit.point.y), ev, null, target.object)
+          : touch.hover(target, ev)) request();
         canvas.style.cursor = glassy ? "zoom-in" : target ? "pointer" : "grab";
       });
     }
@@ -1957,11 +2403,12 @@ export async function createDesk(opts: {
   }
 
   // for poking at it from devtools; `draw()` is one full frame (scene, post, terminal), `api()` the DeskApi
-  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(terminalScene, camera); }, api: () => deskApi, captureRoom } });
+  if (import.meta.env.DEV) Object.assign(window, { __desk: { scene, renderer, camera, look, stats, idle: () => !running, mode: () => ({ walking, framedNow, transitioning, seated, chair: chairRig.out }), three: { Raycaster, Vector2, Vector3, Box3 }, draw: () => { renderer.render(scene, camera); css.render(terminalScene, camera); }, api: () => deskApi, captureRoom } });
   let deskApi: DeskApi | null = null;
   const touch = createInteractions({
     desk: () => deskApi,
     openExterior,
+    readMessChart,
     scene,
     camera,
     host,
@@ -2005,26 +2452,14 @@ export async function createDesk(opts: {
       screenEl.inert = true;
       host.hidden = false;
       resize();
+      poseChair(0); // you're in it
       relight(); // the shadow maps must be current before the first frame anyone sees
 
-      // Fullscreen → the tube rect, still as a plain fixed element above the canvas, taking on the
-      // shape of the glass as it goes. It speeds up into the hand-off and the camera carries the
-      // motion on, so it reads as one move back from the screen.
-      await morphScreen(true);
-
-      // Hand the element to CSS3D; at the close-up pose it projects onto the same rect. The room's
-      // sound opens up as you lean back.
-      release();
-      moveScreen(holder);
-      opts.sound?.setInside(0);
-      await fly(widePose, 1050, 1, easeOut, deskFov);
+      // Fullscreen → the glass → leaned back in the chair, as one move.
+      await travelScreen(true);
       if (editing && controls) controls.enabled = true; // the layout editor's free camera
-      else {
-        sitAt(widePose());
-        Object.assign(look, { active: true, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0 });
-        updateLook(true);
-      }
-      if (hint) hint.hidden = editing; // the editor panel has its own help
+      else stand(widePose());
+      hud.hidden = editing; // the editor panel has its own help
       if (credit && loaded) credit.hidden = false;
       if (soundToggle) soundToggle.hidden = false;
       setTransitioning(false);
@@ -2046,7 +2481,6 @@ export async function createDesk(opts: {
       if (restoreStrip || seated || transitioning) return;
       setTransitioning(true);
       leaveWalk();
-      station = null;
       framedNow = false;
       screenEl.inert = true;
       touch.leave();
@@ -2060,20 +2494,14 @@ export async function createDesk(opts: {
         controls?.target.copy(at);
         look.active = false;
       }
-      if (hint) hint.hidden = true;
+      hud.hidden = true;
       if (credit) credit.hidden = true;
       if (soundToggle) soundToggle.hidden = true;
-      captionEl.hidden = true;
       opts.sound?.setInside(1);
-      await fly(closeUp, 800, 0, easeIn);
-
-      // Back out of CSS3D onto the same rect, in the glass's shape, then grow to fill the window,
-      // still moving, so the camera's push in carries straight through.
-      moveScreen(document.body);
-      await morphScreen(false);
-      release();
+      await travelScreen(false);
       host.hidden = true;
       seated = true;
+      poseChair(0);
       setMonitorFocus(false);
       screenEl.inert = false;
       setTransitioning(false);
@@ -2150,12 +2578,11 @@ export async function createDesk(opts: {
       restore();
     }
   };
-  const restoreButton = document.createElement("button");
-  restoreButton.textContent = "Switch power on";
-  restoreButton.onclick = () => {
+  const restoreButton = button("hud-btn hud-go", "Switch power on", () => {
     const strip = props.get("powerstrip");
     if (strip) touch.activate(strip);
-  };
+  });
+  setMonitorFocus(false); // the HUD's first state, now that every control exists
   const setStripPower = (on: boolean) => {
 
     const isolator = room.deck.getObjectByName("isolation-handle");
@@ -2284,6 +2711,8 @@ export async function createDesk(opts: {
   function loadFittings() {
     fittingsStarted = true;
     return fittingsJob ??= propsReady.then(load => load?.()).then(() => {
+      poseChair(chairRig.out);
+      setChairLazyShadow(chairRig.lazy);
       for (const prop of props.values()) deskBays.register(prop);
     }).catch(err => {
       fittingsJob = undefined;
@@ -2333,7 +2762,8 @@ export async function createDesk(opts: {
         ambientCaption = text;
         showCaption();
       },
-      holdCaption: (text) => {
+      holdCaption: (text, expected) => {
+        if (text === null && expected !== undefined && heldCaption !== expected) return;
         heldCaption = text;
         showCaption();
       },

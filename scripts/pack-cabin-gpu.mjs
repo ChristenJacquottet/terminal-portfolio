@@ -9,6 +9,7 @@ import sharp from "sharp";
 
 const work = await fs.mkdtemp(path.join(tmpdir(), "crawler-basis-"));
 const out = "public/cabin-gpu";
+const hullOnly = process.argv.includes("--hull-only");
 await fs.mkdir(out, { recursive: true });
 const memo = new Map();
 async function encode(bytes, srgb, detailed, maxSize = 4096) {
@@ -99,11 +100,14 @@ async function pack(name, limited = false) {
       .filter((k) => k >= 0);
     if (!slots.some((k) => sampled.has(k))) continue;
     const hero = /walkman|apple.?ii|oak[_ -]/i.test(img.name);
+    const hullPaint = name === "boarding-hull" && slots.some(k => color.has(k));
+    const resolution = hullPaint ? (limited ? 1024 : 2048)
+      : hero ? 1024 : slots.some(k => normal.has(k)) ? (limited ? 256 : 384) : limited ? 512 : 1024;
     const data = await encode(
       bytes,
       slots.some((k) => color.has(k)),
       hero || slots.some((k) => normal.has(k)),
-      hero ? 1024 : slots.some((k) => normal.has(k)) ? (limited ? 256 : 384) : limited ? 512 : 1024,
+      resolution,
     );
     candidates.push({
       i,
@@ -180,12 +184,13 @@ async function pack(name, limited = false) {
 }
 try {
   await fs.mkdir(path.join(out, "lite"), { recursive: true });
-  for (const name of ["bench", "fittings", "realism/galley"]) {
+  for (const name of ["bench", "fittings", "realism/galley", "boarding-hull"]) {
+    if(hullOnly && name !== "boarding-hull") continue;
     if(process.argv.includes("--galley-only") && name!=="realism/galley")continue;
     await pack(name);
     await pack(name === "realism/galley" ? "realism/galley-phone" : name, true);
   }
-  if (!process.argv.includes("--models-only")) for (const dir of ["", "half/", "realism/", "realism/half/"]) {
+  if (!hullOnly && !process.argv.includes("--models-only")) for (const dir of ["", "half/", "realism/", "realism/half/"]) {
     await fs.mkdir(out + "/" + dir, { recursive: true });
     for (const f of await fs.readdir("public/textures/" + dir)) {
       if (

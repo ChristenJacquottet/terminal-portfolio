@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "review": "node scripts/serve-review.mjs",
+    "playtest": "uv run --with playwright python scripts/record-playtest.py",
     "model": "scripts/build-model.sh",
     "props": "scripts/build-props.sh",
     "map": "node scripts/world-map.mjs"

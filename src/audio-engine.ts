@@ -775,7 +775,7 @@ function syncField() {
       pan = open ? .05 : -.28;
     } else {
       const loc = acoustics.sources[id];
-      gain = (id === "utility-pump" ? .22 : .29) * (solo ? 1 : loc.presence);
+      gain = (id === "utility-pump" ? .22 : .29) * (solo ? 1 : loc.presence * loc.trim);
       pan = solo ? 0 : loc.pan;
     }
     if (voice.gain !== gain) {

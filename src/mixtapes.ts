@@ -107,7 +107,7 @@ export function cassette(volume: Volume) {
     g.fillText("A   STEREO    C-60", 20, 115, 720);
   });
   tape.userData.volume = volume;
-  tape.userData.hotspot = { kind: "mixtape", label: mixTitle(volume), hint: "load the Walkman" };
+  tape.userData.hotspot = { kind: "mixtape", label: mixTitle(volume), hint: "load mixtape" };
   return tape;
 }
 
@@ -153,6 +153,6 @@ export function walkman() {
     g.fillText("WALKMAN  TPS-L2", 338, 106, 410);
   });
   deck.add(lid);
-  deck.userData.hotspot = { kind: "walkman", label: "Walkman", hint: "choose a mixtape" };
+  deck.userData.hotspot = { kind: "walkman", label: "Walkman", hint: "load mixtape" };
   return deck;
 }

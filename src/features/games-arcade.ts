@@ -441,8 +441,8 @@ document.addEventListener("visibilitychange", () => {
 const arcade: Feature = {
   name: "games-arcade",
   hotspots: {
-    c64: { kind: "games-arcade", label: "Commodore 64", hint: "1982 · 64 kilobytes · press play" },
-    joystick: { kind: "games-arcade", label: "joystick", hint: "play on the PVM" },
+    c64: { kind: "games-arcade", label: "Commodore 64", hint: "play arcade" },
+    joystick: { kind: "games-arcade", label: "Joystick", hint: "play on PVM" },
   },
   props({ props }) {
     const joystick = props.get("joystick");

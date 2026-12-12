@@ -56,7 +56,9 @@ const replaced:Record<string,string>={'utility-gloves':'core-proxy-gloves','util
   'cot-sleeping-bag':'repair-proxy-sleeping-bag','galley-kit':'galley-folded'};
 
 export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void, dress:(root:Group)=>void,
-  forward:()=>Group|undefined, onGalleyReady:()=>void, playable=false, warm?: (group:Group)=>Promise<void>) {
+  forward:()=>Group|undefined, onGalleyReady:()=>void, playable=false, warm?: (group:Group)=>Promise<void>,
+  /** Called once per streamed file, after it joins the cabin: every detail tier of a fitting passes through here. */
+  mounted?: (key:string, model:Group, tier:string)=>void) {
   const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
   const eyeLocal = new Vector3();
   const folder = matchMedia('(max-width: 650px), (pointer: coarse)').matches ? 'salvage/half' : 'salvage';
@@ -161,6 +163,7 @@ export function salvageFittings(parent:Group, loader:GLTFLoader, redraw:()=>void
         if (warm) await warm(scene);
         scene.visible=false;
         parent.add(scene);slot.models.set(tier,scene);
+        mounted?.(slot.key,scene,tier);
         if(slot.key==='galley-kit')onGalleyReady();
         redraw();
       }).catch(error=>{slot.failed.add(tier);console.warn('Unable to load salvage',slot.key,error);})

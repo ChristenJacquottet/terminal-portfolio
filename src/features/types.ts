@@ -116,7 +116,7 @@ export type DeskApi = {
    * A caption that wins over the ambient one (which chrome-caption rewrites a few times a
    * second) until it's released with null: a game being played, a take on the slate.
    */
-  holdCaption: (text: string | null) => void;
+  holdCaption: (text: string | null, expected?: string) => void;
   /** The interactive object visible at the center of the view. */
   lookingAt: () => Object3D | null;
   /** The heartbeat (about 1 Hz while the desk is in view): add a function to run on it. */

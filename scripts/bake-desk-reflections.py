@@ -50,7 +50,7 @@ with sync_playwright() as playwright:
         };
       });""")
     page.goto(args.origin.rstrip("/") + "/?bake-room#exit")
-    page.get_by_label("Explore cabin").wait_for(timeout=90000)
+    page.locator(".hud-rail:not([hidden]) .hud-seg button:not(:disabled)").first.wait_for(timeout=90000)
     if args.time == "night":
         page.evaluate("window.duskProbe = __desk.scene.environment; __desk.api().setTime('night')")
         page.wait_for_function("__desk.scene.environment !== window.duskProbe")

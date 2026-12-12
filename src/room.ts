@@ -14,11 +14,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { cabinSwatches, applySurfaces } from "./expedition-surfaces";
 import { buildCabin, cabinLoader } from "./cabin";
 
-export type RoomAssets = { radioCard: Texture; liner:Group; prairie:ReturnType<typeof texasPrairie>; horizon: Texture | null; tiles: Record<string,Texture> };
+export type RoomAssets = { radioCard: Texture; liner:Group; hatch:Group; prairie:ReturnType<typeof texasPrairie>; horizon: Texture | null; tiles: Record<string,Texture> };
 
 /** What the props need to know about the room. Desk top is y = 0; the wall faces +z. */
 export type Room = {
   deck: Group;
+  hatch: ReturnType<typeof buildCabin>["hatch"];
   windowCenter: Vector3;
   wallZ: number;
   floorY: number;
@@ -58,7 +59,7 @@ export const ROOM_TEXTURES = [
 export async function loadRoom(gpuReady:Promise<void>, surfaceImages: Promise<unknown>): Promise<RoomAssets> {
   Cache.enabled = true;
   const images = new ImageLoader();
-  const [liner, horizon, surfaceAtlas, radioCard, prairie] = await Promise.all([
+  const [liner, horizon, surfaceAtlas, radioCard, prairie, hatch] = await Promise.all([
     cabinLoader.loadAsync('/models/playable/liner.glb', e=>bootBytes('liner','/models/playable/liner.glb',e.loaded,e.total))
       .then(g=>{ bootWork('liner',1); return g.scene; }),
     gpuReady.then(()=>loadSkyMap(horizonUrl)).catch(() => null),
@@ -66,6 +67,7 @@ export async function loadRoom(gpuReady:Promise<void>, surfaceImages: Promise<un
     new TextureLoader().loadAsync(radioCardUrl),
     // Build the shared landscape while the liner, sky and desk are in flight.
     Promise.resolve().then(texasPrairie),
+    cabinLoader.loadAsync("/models/aft-hatch.glb").then(g => g.scene),
     surfaceImages.then(() => Promise.all(ROOM_TEXTURES.slice(0, -1).map(url => images.loadAsync(url).catch(() => null)))),
   ] as const);
   if (horizon) horizon.colorSpace = SRGBColorSpace;
@@ -76,7 +78,7 @@ export async function loadRoom(gpuReady:Promise<void>, surfaceImages: Promise<un
   const tiles = surfaceAtlas?.image ? cabinSwatches(surfaceAtlas.image,4) : {};
   surfaceAtlas?.dispose();
   applySurfaces(liner,tiles);
-  return { liner, prairie, horizon, tiles, radioCard };
+  return { liner, hatch, prairie, horizon, tiles, radioCard };
 }
 
 const boxGeo = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
@@ -146,7 +148,7 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
   const floorY = deskBox.min.y;
   const wallZ = deskBox.min.z - 0.03;
 
-  const cabin = buildCabin(scene, floorY, wallZ, assets.horizon, assets.liner, assets.radioCard, assets.prairie);
+  const cabin = buildCabin(scene, floorY, wallZ, assets.horizon, assets.liner, assets.radioCard, assets.prairie, assets.hatch);
   const { x: cx, y: cy, radius } = cabin;
   const win = { x0: cx - radius, x1: cx + radius, y0: cy - radius, y1: cy + radius };
 
@@ -183,7 +185,7 @@ export function buildRoom(scene: Scene, assets: RoomAssets, computer: Box3, opts
 
 
   return {
-    deck:cabin.deck, seesWeather:cabin.seesWeather,
+    deck:cabin.deck, hatch:cabin.hatch, seesWeather:cabin.seesWeather,
     windowCenter: new Vector3(cx, cy, wallZ),
     wallZ,
     floorY,
