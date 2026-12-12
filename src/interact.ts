@@ -10,6 +10,7 @@ import type { Liquid } from "./mug";
 import { bus } from "./bus";
 import { featureActions, featureHotspots, features } from "./features";
 import type { ActionCtx, DeskApi } from "./features/types";
+import type { povHands } from "./features/pov-hands";
 import type { CabinHotspot } from "./cabin-interactions";
 import {
   AdditiveBlending,
@@ -96,12 +97,13 @@ const BY_NAME: Record<string, Hotspot> = {
   corkboard: { kind: "swing", label: "the pinboard", hint: "workbench notes" },
   books: { kind: "wiggle", label: "books" },
   computer: { kind: "computer", label: "Apple II", nav: true },
-  rack: { kind: "rack", label: "Home lab", hint: "inspect shelves" },
+  rack: { kind: "rack", label: "Home lab", hint: "ask Relay 23", nav: true },
+  "shortwave-receiver": { kind: "receiver", label: "7.18 MHz", hint: "ask Relay 23", nav: true },
   crt: { kind: "crt", label: "Sony PVM", hint: "run neofetch", nav: true, command: "neofetch" },
   c64: { kind: "wiggle", label: "Commodore 64", hint: "1982 · 64 kilobytes" },
   switch: { kind: "wiggle", label: "8-port switch", hint: "link lights on" },
   nas: { kind: "wiggle", label: "the NAS", hint: "backups" },
-  server: { kind: "server", label: "build server", hint: "check the fans" },
+  server: { kind: "server", label: "Build server", hint: "ask Relay 23", nav: true },
   thinkpad: { kind: "wiggle", label: "ThinkPad", hint: "docked on the build server" },
   macbook: { kind: "wiggle", label: "MacBook", hint: "the second build machine" },
   pegboard: { kind: "swing", label: "the pegboard" },
@@ -566,6 +568,7 @@ export function propHover(host: HTMLElement, camera: PerspectiveCamera) {
 }
 
 export function createInteractions(o: {
+  hands: ReturnType<typeof povHands>;
   scene: Scene;
   camera: PerspectiveCamera;
   host: HTMLElement;
@@ -611,7 +614,8 @@ export function createInteractions(o: {
     if (!renderer?.getRenderTarget?.()) placeChip();
   };
   // ── finding what's under the pointer ──────────────────────────────────────────────
-  const spotOf = (object: Object3D): Hotspot | undefined => (object.name && featureHotspots[object.name]) || (object.userData.hotspot as Hotspot | undefined) || (object.name ? HOTSPOTS[object.name] : undefined);
+  const spotOf = (object: Object3D): Hotspot | undefined => object.name === "shortwave-receiver" ? HOTSPOTS[object.name] :
+    (object.name && featureHotspots[object.name]) || (object.userData.hotspot as Hotspot | undefined) || (object.name ? HOTSPOTS[object.name] : undefined);
   function pick(e: Pick<PointerEvent, "clientX" | "clientY">, width: number, height: number): Target | null {
     pointer.set((e.clientX / width) * 2 - 1, -(e.clientY / height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
@@ -917,9 +921,18 @@ export function createInteractions(o: {
 
   /** In and out of the drive, along its slot: 0 is all the way in, 1 is just outside. */
   function slide(disk: Object3D, drive: Drive, from: number, to: number) {
-    return o.animate(320, (t) => {
-      const k = from + (to - from) * ease(t);
+    const insert = from > to;
+    let clicked = false;
+    return o.animate(insert ? 1060 : 320, (t) => {
+      const k = from + (to - from) * ease(insert ? Math.min(1, Math.max(0, (t - .3) / .39)) : t);
       disk.position.copy(drive.slot).addScaledVector(drive.out, k * 0.15);
+      if (insert) {
+        if (!clicked && t >= .3) {
+          clicked = true;
+          sfx("diskInsert", disk);
+        }
+        o.hands.disk(disk, drive.out, t);
+      }
     });
   }
 
@@ -931,8 +944,11 @@ export function createInteractions(o: {
     const desk = o.desk();
     if (!desk || desk.seated()) return;
     const box = new Box3().setFromObject(part ?? object);
-    if (also) box.expandByPoint(also);
-    const flight = desk.frame(box, { fill: also ? 0.85 : part ? 0.8 : 0.72, ms: 460 });
+    if (also) box.expandByPoint(also.clone().add(new Vector3(-.075, .075, 0)));
+    const flight = desk.frame(box, {
+      dir: also ? new Vector3(-.4, .53, 1) : undefined,
+      fill: also ? Math.min(.86, camera.aspect * 1.32) : part ? .8 : .72, ms: 460,
+    });
     bus.emit("desk:focus", { name: object.name || null }); // framed from here: the caption names it
     await flight;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) await new Promise((r) => setTimeout(r, 130));
@@ -959,7 +975,6 @@ export function createInteractions(o: {
         await flyTo(disk, lifted, 260, 0);
         const outside = drive.slot.clone().addScaledVector(drive.out, 0.15);
         await flyTo(disk, { position: outside, quaternion: drive.quaternion, scale: lifted.scale }, 750, 0.06);
-        sfx("diskInsert", disk);
         await slide(disk, drive, 1, 0);
         inDrive = disk;
         drive.led.visible = true;
@@ -1203,26 +1218,12 @@ export function createInteractions(o: {
           await o.sitDownAndRun("email");
         });
         return;
-      case "rack": {
-        const desk = o.desk();
-        if (!desk) return;
-        const box = new Box3();
-        for (const name of ["crt", "server", "thinkpad", "c64", "soldering", "ups"]) {
-          const item = desk.props.get(name);
-          if (item) box.expandByObject(item, true);
-        }
-        if (box.isEmpty()) return;
-        sfx("rackTap", object);
-        const dir = new Vector3(0, 0.12, 1).applyQuaternion(object.quaternion);
-        void desk.frame(box, { dir, fill: Math.min(1.19, camera.aspect * 1.48) });
-        bus.emit("desk:focus", { name: "rack" });
-        return;
-      }
+      case "rack":
+      case "receiver":
       case "server":
-        if (o.desk()?.lights.lab.intensity) void once(object, async () => {
-          sfx("fanTest", object);
-          await new Promise((resolve) => setTimeout(resolve, 1350));
-        });
+        leave();
+        sfx(spot.kind === "receiver" ? "shortwave-carrier" : spot.kind === "server" ? "fanTest" : "rackTap", object);
+        if (!stay) void o.sitDownAndRun("ask");
         return;
       case "headphones": {
         const now = o.muted();

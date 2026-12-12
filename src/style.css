@@ -78,6 +78,43 @@ body {
 
 .line.live > .c-dim:last-child { display: inline-block; }
 
+.snowcat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45em .65em;
+  margin: .85em 0;
+  font-size: .92em;
+}
+
+.term .snowcat .run {
+  min-height: 2.45em;
+  padding: .4em .8em;
+  border: 1px solid color-mix(in srgb, currentColor 46%, transparent);
+  text-decoration: none;
+  white-space: pre;
+}
+
+.term .snowcat .run:first-child {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.term .snowcat .run:first-child::after {
+  content: "  [Esc]";
+  opacity: .76;
+}
+
+.term .snowcat .run:is(:focus-visible, :active, :hover) {
+  color: var(--bg);
+  background: var(--accent);
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .term .snowcat .run:first-child::after { content: none; }
+  .term .snowcat .run { min-height: 44px; padding-inline: .55em; }
+  .snowcat { font-size: min(.92em, 3.38vw); }
+}
+
 .c-dim {
   color: var(--dim);
 }
