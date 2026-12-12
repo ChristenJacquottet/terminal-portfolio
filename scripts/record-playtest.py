@@ -192,6 +192,8 @@ class Tour:
             self.command("theme amber")
             self.wait(500)
         self.command("exit")
+        if show or self.mobile:
+            self.movie.cue("Exit")
         self.until("window.deskInteractiveAt && probe.scene?.getObjectByName('Aft threshold pilot')")
         self.js(GUIDE)
         self.wait(1050)
@@ -201,9 +203,14 @@ class Tour:
             self.movie.cue("Desk")
 
     def stand(self, measure=False):
+        heading = "(() => {const [x,,z] = direction(); return Math.atan2(-x, -z)})()"
+        yaw = self.js(heading)
+        self.movie.cue("Rise")
         button = self.page.locator("#desk-hud .hud-seg button").last
         (button.tap if self.mobile else button.click)()
         self.until("document.querySelector('#desk .walk-pad:not([hidden])') && !document.querySelector('#desk-hud button:disabled')")
+        if abs(math.remainder(self.js(heading) - yaw, 2 * math.pi)) > .02 or not 1.63 <= self.js("eye()[1]") <= 1.65:
+            raise RuntimeError("Standing changed heading or missed eye height")
         if not measure:
             self.wait(360)
 
@@ -364,7 +371,7 @@ class Tour:
         self.stand()
         self.face(-.46, 1.22, 1.47)
         self.wait(440)
-        tube = [-.76, 1.62, 1.51]
+        tube = [-.76, 1.68, 1.51]
         self.use("Grow-rack tubes", tube, "tubes off")
         self.use("Grow-rack tubes", tube, "tubes on")
         self.use(None, [-.99, 1.30, 1.47], "Chard")
@@ -382,7 +389,7 @@ class Tour:
         stand = self.page.get_by_role("button", name="Stand up")
         stand.wait_for()
         self.until("!document.querySelector('#desk-hud button:disabled')")
-        if not 1.18 <= self.js("eye()[1]") <= 1.26:
+        if not 1.28 <= self.js("eye()[1]") <= 1.34:
             raise RuntimeError("Missed the mess bench")
         self.wait(440)
         self.movie.cue("Bench")
@@ -425,6 +432,7 @@ class Tour:
         orbit = dialog.get_by_role("button", name=re.compile("^Orbit"))
         orbit.wait_for()
         self.until("document.querySelector('dialog[open] .hud-seg button:enabled')")
+        self.movie.cue("Sill")
         with self.sample("Descent"):
             self.wait(4800)
         self.wait(750)

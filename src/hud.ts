@@ -39,48 +39,30 @@ export function infoPopover(root: HTMLElement, label: string, html: string) {
   return { panel, close: () => set(false) };
 }
 
-let sheet: HTMLDivElement | undefined;
-function node() {
-  if (!sheet) {
-    sheet = document.createElement("div");
-    sheet.className = "threshold-veil";
-    sheet.setAttribute("aria-hidden", "true");
-    sheet.hidden = true;
-    document.body.append(sheet);
-  }
-  return sheet;
-}
-let fading = 0;
-function fade(to: number, ms: number) {
-  const el = node();
-  const id = ++fading;
-  const duration = reduced() ? Math.min(ms, 90) : ms;
-  return new Promise<void>((resolve) => {
-    el.hidden = false;
-    el.style.transition = `opacity ${duration}ms ${to ? "cubic-bezier(.45,0,.75,1)" : "cubic-bezier(.2,.1,.3,1)"}`;
-    void el.offsetWidth;
-    el.style.opacity = String(to);
-    window.setTimeout(() => {
-      if (id === fading && !to) el.hidden = true;
-      resolve();
-    }, duration + 34);
-  });
-}
-
-/**
- * The hatch threshold: a breath of cold air over the whole view while the scene behind it changes
- * between the cabin and the prairie. Pale frost at dusk, dark steel at night.
- */
+// Copy only the last rendered sill frame, before WebGL discards its
+// drawing buffer. Hold that view through loading, then dissolve into the
+// matching camera. The snapshot can move in and out of the modal top layer.
+let sheet: HTMLCanvasElement | undefined;
 export const veil = {
-  raise(night: boolean, ms: number) {
-    node().dataset.night = String(night);
-    return fade(1, ms);
+  hold(source: HTMLCanvasElement) {
+    sheet?.remove();
+    const frame = document.createElement("canvas");
+    frame.className = "threshold-veil";
+    frame.setAttribute("aria-hidden", "true");
+    frame.width = source.width;
+    frame.height = source.height;
+    frame.getContext("2d")?.drawImage(source, 0, 0);
+    sheet = frame;
+    document.body.append(frame);
   },
-  lower(ms: number) {
-    return fade(0, ms);
-  },
-  /** Carries the veil, as it is, into another layer (the exterior's modal dialog, and back). */
   mount(parent: HTMLElement) {
-    if (node().parentElement !== parent) parent.append(node());
+    if (sheet) parent.append(sheet);
+  },
+  async lower(ms: number) {
+    const frame = sheet;
+    if (!frame) return;
+    sheet = undefined;
+    if (!reduced()) await frame.animate({ opacity: [1, 0] }, { duration: ms, easing: "ease-in-out" }).finished;
+    frame.remove();
   },
 };

@@ -1,8 +1,8 @@
-import { boardingHatch } from './boarding-hatch';
+import { boardingHatch, SILL } from './boarding-hatch';
 import { usePackedModels } from './cabin-compression';
 import { audio } from "./audio";
 import { setFieldOutside } from "./cabin-acoustics";
-import { cabinWalk } from "./cabin-walk";
+import { cabinWalk, STANDING_EYE, walkingFov } from "./cabin-walk";
 import { snowHeight, type texasPrairie } from "./texas-prairie";
 import { compactTouch } from "./device";
 import { loadPrairieReflections } from "./post";
@@ -37,10 +37,10 @@ export function prefetchExterior() {
 
 // Stepping out: you leave the hatch at the head of the boarding ladder and come to rest clear of
 // it on the snow, turned to look forward along the port flank.
-const SILL = {x: 3.36, z: 2.245, yaw: Math.PI, pitch: -.12};
 const BASE = {x: 3.395, z: 3.08};
 const LANDING = {x: 3.64, z: 3.75, yaw: 1.09, pitch: .015};
 const STRIDE_MS = 345;
+const SILL_BLEND_MS = 180;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
@@ -152,9 +152,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const [retry, onFootButton, orbitButton, back] = dialog.querySelectorAll<HTMLButtonElement>(".hud-console button");
   // On foot you see with your own eyes; the orbit is a long lens on the whole machine.
   const ORBIT_FOV = 38;
-  const footFov = () => (camera.aspect < 1 ? 72 : 58);
   function lens() {
-    const fov = walking ? footFov() : ORBIT_FOV;
+    const fov = walking ? walkingFov(camera.aspect) : ORBIT_FOV;
     if (camera.fov === fov) return;
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -180,7 +179,6 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   let snowMaterial: MeshStandardMaterial | undefined;
   let oldAspect = 0;
   let session = 0;
-  let dark = false;
 
   let walking = false, yaw = 0, pitch = 0, lift = 0;
   type Passage = {
@@ -196,7 +194,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   let pointer:number|undefined, lastX=0, lastY=0, lastMoveAt=0;
   function noteMove() { lastMoveAt = performance.now(); }
   function face(){
-    camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+1.56+lift;
+    camera.position.copy(feet); camera.position.y=snowHeight(feet.x,feet.z)+STANDING_EYE+lift;
     camera.rotation.set(pitch,yaw,0,'YXZ');
   }
   /** The line of help beside the readout: what the controls are, in the mode you're in. */
@@ -345,14 +343,10 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       readyToDraw = true;
       onFootButton.disabled = orbitButton.disabled = false;
       tell();
-      // Down the ladder and onto the snow as the veil clears (straight to the landing without motion).
-      if (walking && !reduced()) {
-        passage = startPassage(true);
-        tread(performance.now());
-        face();
-      }
+      // Start the clock on the first exterior draw, after shader compilation.
+      if (walking && !reduced()) passage = startPassage(true);
       request();
-      void veil.lower(reduced() ? 75 : 200);
+      void veil.lower(SILL_BLEND_MS);
     } catch {
       if (!dialog.open || id !== session) return;
       tell("the prairie could not load");
@@ -401,7 +395,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   }
 
   let leaving = false;
-  /** Back up the ladder and through the hatch: the seal is heard, the veil closes, and the cabin stands you in the airlock. */
+  /** Back up the ladder and through the hatch: hold the final view until the airlock takes over. */
   async function stepInside() {
     if (!dialog.open || leaving) return;
     leaving = true;
@@ -418,8 +412,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
         passage = startPassage(false,resolve);
         request();
       });
+      veil.hold(renderer.domElement);
     }
-    await veil.raise(dark, 140);
     passage = undefined; walking=false; lift=0; walk.pad.hidden=true;
     dialog.close();
     veil.mount(document.body);
@@ -483,8 +477,9 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   function tread(now: number) {
     const move = passage;
     if (!move) return false;
-    move.start ||= now;
-    const elapsed = reduced() ? Infinity : now - move.start;
+    // Hold the matched line of sight until the last cabin pixels are gone.
+    move.start ||= now + (move.down ? SILL_BLEND_MS : 0);
+    const elapsed = reduced() ? Infinity : Math.max(0, now - move.start);
     const walkMs = move.distance * 590;
     if (!move.down && elapsed < walkMs) {
       const covered = smooth(elapsed / walkMs) * move.distance;
@@ -526,14 +521,14 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     if (clock < headMs) {
       const k = smooth(clock / headMs);
       feet.set(mix(SILL.x, BASE.x, k), 0, mix(SILL.z, 2.78, k));
-      yaw = mix(move.down ? SILL.yaw : 0, 0.36, k);
-      pitch = mix(move.down ? SILL.pitch : -0.05, -0.99, k);
-      height = 2.05;
+      yaw = mix(move.down ? Math.PI : 0, 0.36, k);
+      pitch = mix(move.down ? SILL.pitchOut : SILL.pitchIn, -0.99, k);
+      height = dimensions.deck;
     } else if (clock < headMs + climbMs) {
       const phase = (clock - headMs) / STRIDE_MS,
         i = Math.floor(phase),
         k = smooth(phase - i);
-      const level = (j: number) => (j === 0 ? 2.05 : j === 8 ? snowHeight(BASE.x, BASE.z) : 0.37 + (7 - j) * 0.27);
+      const level = (j: number) => (j === 0 ? dimensions.deck : j === 8 ? snowHeight(BASE.x, BASE.z) : 0.37 + (7 - j) * 0.27);
       height = mix(level(i), level(i + 1), k);
       const progress = phase / 8;
       const sway = Math.sin(phase * Math.PI) * 0.026;
@@ -570,7 +565,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     /** Opens onto the prairie, on foot: the default out here. Orbit is a button away. */
     open(night: boolean) {
       if (dialog.open) return;
-      dark = night; leaving = false; passage = undefined; lift = 0;
+      leaving = false; passage = undefined; lift = 0;
       where.textContent = night ? "North Texas night" : "North Texas dusk";
       world = new Scene();
       world.background = field.air.uniforms.uFogScatter.value;

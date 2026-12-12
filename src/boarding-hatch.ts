@@ -1,5 +1,8 @@
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
 
+// The two cameras meet here, with the same line of sight in either direction.
+export const SILL = { x: 3.36, z: 2.245, pitchOut: -.12, pitchIn: -.09 } as const;
+
 // Coordinates are in metres above the snow, shared by both sides of the threshold.
 export function boardingHatch(model: Group) {
   function pivot(parent: Object3D, x: number, y: number, z: number, ...parts: Object3D[]) {

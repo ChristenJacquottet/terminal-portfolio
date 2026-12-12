@@ -66,7 +66,8 @@ import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { locateMachine, setFieldOutside } from "./cabin-acoustics";
-import { cabinWalk, clearToStand } from "./cabin-walk";
+import { SILL } from "./boarding-hatch";
+import { cabinWalk, clearToStand, STANDING_EYE, walkingFov } from "./cabin-walk";
 import { cabinRoute } from "./cabin-route";
 import { cabinStations } from "./cabin-stations";
 import { infoPopover, veil } from "./hud";
@@ -929,8 +930,8 @@ export async function createDesk(opts: {
   // Tall screens need more height to hold the Apple II and its drives.
   const deskFov = () => camera.aspect < 1 ? 80 : 60;
   // Keep the near corners of the folded paper inside the horizontal field on a phone.
-  const messFov = () => Math.max(47, Math.atan(.675 / camera.aspect) * 360 / Math.PI);
-  const walkFov = () => camera.aspect < 1 ? 72 : 61;
+  const messFov = () => Math.max(42, Math.atan(.594 / camera.aspect) * 360 / Math.PI);
+  const walkFov = () => walkingFov(camera.aspect);
   const resize = () => {
     vw = window.innerWidth;
     vh = window.innerHeight;
@@ -1002,29 +1003,32 @@ export async function createDesk(opts: {
   }
   // ── where a body is in the cabin (deck coordinates, as in forward-desk-layout.ts and quarters.ts) ──
   const onDeck = (x: number, y: number, z: number) => new Vector3(x, y, z).add(room.deck.position);
-  const STANDING_EYE = 1.56;
-  // Keyboard centre x = -1.699. Sit over its centreline and look just below the tube.
+  // Sit square to the keyboard. Keep the tube centred in portrait, where
+  // even a few centimetres of lateral gaze shift are conspicuous.
   const widePose = () => ({
     position: onDeck(workingChair.x, 1.20, workingChair.z + .035),
-    target: screen.center.clone().add(new Vector3(.045, -.082, 0)),
+    target: camera.aspect < 1 ? screen.center.clone() : screen.center.clone().add(new Vector3(.045, -.082, 0)),
   });
   // The chart reads toward -X, with east to the reader's right (-Z). Lean off
   // the middle cushion, leaving the stowed bag on the window seat behind us.
   const messPose = () => ({
-    position: onDeck(1.71, 1.235, 1.19),
+    position: onDeck(1.74, 1.31, 1.19),
     target: onDeck(1.155, .782, 1.19),
   });
-  /** On your feet in the aisle beside the chair, facing down the length of the cabin (not the windshield). */
-  const standPose = () => {
+  /** Space for the sidestep beside the chair. */
+  const besideChair = () => {
     const spot = [[-0.95, -0.42], [-1.15, -0.42], [-2.1, -0.42], [-1.62, -0.15]]
       .find(([x, z]) => clearToStand(x + room.deck.position.x, z + room.deck.position.z - room.wallZ)) ?? [-0.95, -0.42];
-    return { position: onDeck(spot[0], STANDING_EYE, spot[1]), target: onDeck(2.3, 1.2, -0.3) };
+    return onDeck(spot[0], STANDING_EYE, spot[1]);
   };
   /** Standing, working the wheel, and crossing the port sill in deck coordinates. */
   const HATCH = {
     stand: () => onDeck(3.37, STANDING_EYE, 1.0), // square to the wheel, an arm's length off it
     wheel: () => onDeck(3.395, 1.06, 1.85),
-    threshold: () => ({ position: onDeck(3.36, STANDING_EYE, 2.245), target: onDeck(3.36, 1.42, 3.4) }),
+    threshold: (out: boolean) => ({
+      position: onDeck(SILL.x, STANDING_EYE, SILL.z),
+      target: onDeck(SILL.x, STANDING_EYE + Math.tan(out ? SILL.pitchOut : SILL.pitchIn), SILL.z + (out ? 1 : -1)),
+    }),
   };
 
   // ── looking around: the head stays put, the eyes turn ─────────────────────────────────────
@@ -1657,25 +1661,28 @@ export async function createDesk(opts: {
   }
 
   async function leaveChair() {
-    const to = standPose();
-    const from = camera.position.clone(), gaze = camera.quaternion.clone(), fov = camera.fov;
-    const ahead = widePose().position;
-    ahead.z -= .085;
-    const turn = lookRotation(to);
-    // Transfer weight to the feet before lifting, then step right. Leave the empty
-    // seat where the casters stopped so the visitor can push it under the desk.
+    const from = camera.position.clone(), fov = camera.fov;
+    const start = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    const position = besideChair();
+    const pitch = clamp(start.x - .14, -.46, .04);
+    // The feet move sideways, the eyes keep their heading. Transfer weight
+    // over the toes before extending the legs, then clear the open seat.
+    const target = position.clone().add(new Vector3(-Math.sin(start.y), Math.tan(pitch), -Math.cos(start.y)));
+    const toes = onDeck(workingChair.x, STANDING_EYE, workingChair.z - .055);
     await Promise.all([
-      moveChair(1, 760),
-      moveCamera(1480, (t) => {
-        const rise = phase(t, .12, .61), step = phase(t, .36, 1);
-        camera.position.lerpVectors(from, ahead, phase(t, 0, .31));
-        camera.position.y += (to.position.y - camera.position.y) * rise - .027 * Math.sin(Math.PI * phase(t, 0, .35));
-        camera.position.lerp(to.position, step);
-        camera.quaternion.slerpQuaternions(gaze, turn, phase(t, .13, .97));
+      moveChair(1, 810),
+      moveCamera(1620, (t) => {
+        const push = phase(t, 0, .24), rise = phase(t, .21, .68), step = phase(t, .5, 1);
+        camera.position.lerpVectors(from, toes, phase(t, .16, .5));
+        camera.position.z += .065 * push * (1 - phase(t, .17, .47));
+        camera.position.y = lerp(from.y, toes.y, rise) - .034 * Math.sin(Math.PI * phase(t, .1, .39));
+        camera.position.lerp(position, step);
+        camera.position.y -= .016 * Math.sin(Math.PI * step);
+        camera.rotation.set(lerp(start.x, pitch, rise), start.y, 0, "YXZ");
         setFov(lerp(fov, walkFov(), rise));
       }),
     ]);
-    return to;
+    return { position, target };
   }
 
   async function sitAtDesk() {
@@ -1683,7 +1690,7 @@ export async function createDesk(opts: {
     beginMove("sit");
     walkReturn = null;
     const seat = widePose();
-    const beside = standPose().position;
+    const beside = besideChair();
     // Approach looking across the desk, keeping the chair in peripheral view.
     if (camera.position.distanceTo(beside) > .13) {
       await walkOver(beside, lookRotation({ position: beside, target: seat.target }), 380);
@@ -1722,20 +1729,30 @@ export async function createDesk(opts: {
     position: onDeck(1.64, STANDING_EYE, -.115), target: onDeck(1.1, 1.01, 1.19),
   });
 
-  /** Sidle through the gap along the table's +X edge before sitting or after rising. */
+  /** Slide past the near cushion, sit back on the middle pad, then lean
+   * over the paper. On the way out bring the head over the feet before
+   * rising. Yaw and pitch turn independently so the horizon stays level. */
   async function crossBench(sitting: boolean) {
     const aisle = messAisle(), seat = messPose();
-    const from = camera.position.clone(), gaze = camera.quaternion.clone(), fov = camera.fov;
-    const end = sitting ? seat : aisle;
-    const turn = lookRotation(end);
-    const gap = onDeck(1.605, STANDING_EYE, 1.12);
-    await moveCamera(1580, (t) => {
-      const stride = sitting ? phase(t, 0, .66) : phase(t, .34, 1);
-      const shift = sitting ? phase(t, .49, 1) : phase(t, 0, .51);
-      if (sitting) camera.position.lerpVectors(from, gap, stride).lerp(end.position, shift);
-      else camera.position.lerpVectors(from, gap, shift).lerp(end.position, stride);
-      camera.quaternion.slerpQuaternions(gaze, turn, smooth(t));
-      setFov(lerp(fov, sitting ? messFov() : walkFov(), shift));
+    const from = camera.position.clone(), fov = camera.fov;
+    const gaze = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    const end = new Euler().setFromQuaternion(lookRotation(sitting ? seat : aisle), "YXZ");
+    const yaw = Math.atan2(Math.sin(end.y - gaze.y), Math.cos(end.y - gaze.y));
+    const feet = onDeck(1.625, STANDING_EYE, 1.145);
+    const upright = onDeck(1.86, 1.335, 1.145);
+    const aislePitch = sitting ? gaze.x : end.x, readingPitch = sitting ? end.x : gaze.x;
+    await moveCamera(sitting ? 2130 : 1960, (t) => {
+      const u = sitting ? t : 1 - t;
+      const slide = phase(u, 0, .59), lower = phase(u, .5, .83), lean = phase(u, .75, 1);
+      camera.position.lerpVectors(sitting ? from : aisle.position, feet, slide)
+        .lerp(upright, lower).lerp(sitting ? seat.position : from, lean);
+      camera.position.y -= .014 * Math.sin(2 * Math.PI * slide) ** 2;
+      const turn = sitting ? phase(t, .03, .64) : phase(t, .41, .99);
+      // The sightline is steepest while standing at the table edge.
+      const edgePitch = lerp(aislePitch, -.88, phase(u, .08, .56));
+      const pitch = lerp(edgePitch, readingPitch, phase(u, .5, .91));
+      camera.rotation.set(pitch, gaze.y + yaw * turn, 0, "YXZ");
+      setFov(lerp(fov, sitting ? messFov() : walkFov(), sitting ? phase(t, .47, 1) : phase(t, 0, .53)));
     });
     if (!sitting) {
       atMess = false;
@@ -1870,7 +1887,7 @@ export async function createDesk(opts: {
     camera.lookAt(pose.target);
   };
 
-  type Away = { position: Vector3; rotation: Quaternion; fov: number };
+  type Away = { position: Vector3; rotation: Quaternion; fov: number; offset?: Quaternion };
   // Start inside the rounded aperture. Both the room and the terminal now
   // travel on the same camera from the first frame, in either direction.
   const coverHeight = () => 1.16 * Math.max(vh, vw * worldH / worldW);
@@ -1896,7 +1913,14 @@ export async function createDesk(opts: {
     leanFrom.divideScalar(d0).lerp(leanTo.divideScalar(d1), p).normalize();
     camera.position.copy(screen.center).addScaledVector(leanFrom, d0 * (d1 / d0) ** p);
     leanGaze.setFromRotationMatrix(leanFacing.lookAt(camera.position, screen.center, camera.up));
-    camera.quaternion.copy(leanGaze).slerp(away.rotation, smooth(p));
+    camera.quaternion.copy(leanGaze);
+    if (camera.aspect < 1) {
+      // Interpolate only the visitor's head turn relative to the glass.
+      // Blending absolute orientations here displaced the tube mid-flight
+      // even when both endpoint cameras looked directly at its centre.
+      away.offset ??= lookRotation({ position: away.position, target: screen.center }).invert().multiply(away.rotation);
+      camera.quaternion.multiply(leanGaze.identity().slerp(away.offset, smooth(p)));
+    } else camera.quaternion.slerp(away.rotation, smooth(p));
     const t0 = Math.tan((FOV * Math.PI) / 360);
     const t1 = Math.tan((away.fov * Math.PI) / 360);
     setFov((Math.atan(t0 * (t1 / t0) ** p) * 360) / Math.PI);
@@ -2037,7 +2061,7 @@ export async function createDesk(opts: {
       opts.sound?.play("leverCreak", { pan: -0.28, volume: 0.58 });
       setFieldOutside(true);
       await animate(1020, (t) => room.hatch.swing(smooth(t)));
-      const through = HATCH.threshold();
+      const through = HATCH.threshold(true);
       const turned = lookRotation(through),
         fromRotation = camera.quaternion.clone();
       opts.sound?.play("deck-step", { pan: -0.1 });
@@ -2047,9 +2071,10 @@ export async function createDesk(opts: {
         camera.position.y += 0.053 * Math.sin(Math.PI * k);
         camera.quaternion.slerpQuaternions(fromRotation, turned, k);
       });
+      // Still in the final render tick, before awaiting the exterior bundle.
+      veil.hold(renderer.domElement);
       const { crawlerExterior } = await module;
       outside ??= crawlerExterior(renderer, assets.prairie, request, comeAboard, room.deck);
-      await veil.raise(night, 140);
       touch.leave();
       deskBays.update(camera, false, true);
       quarters.park();
@@ -2071,8 +2096,8 @@ export async function createDesk(opts: {
 
   async function comeAboard() {
     const hatch = HATCH.stand();
-    const sill = HATCH.threshold().position;
-    const into = { position: sill, target: onDeck(3.35, 1.4, 0.7) };
+    const into = HATCH.threshold(false);
+    const sill = into.position;
     const atWheel = { position: hatch, target: HATCH.wheel().add(new Vector3(0, 0.16, 0)) };
     place(into);
     request();
@@ -2174,7 +2199,7 @@ export async function createDesk(opts: {
     touch.leave();
     bus.emit("desk:focus", { name: "computer" });
     // From the far end of the cabin, walk back to the desk first: the camera never cuts a bulkhead.
-    const beside = standPose().position;
+    const beside = besideChair();
     if (camera.position.distanceTo(beside) > 2.2) await walkOver(beside, lookRotation({ position: beside, target: screen.center }));
     await fly(monitorPose, 650, 1, ease, FOV, true);
     place(monitorPose()); // account for a resize during the flight

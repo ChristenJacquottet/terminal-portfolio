@@ -1093,19 +1093,12 @@ body {
 body:has(.crawler-exterior[open]) :is(.hud-rail, .hud-info, .sound-toggle, .desk-css, .mix-player, .prop-label, .walk-pad) { visibility: hidden; }
 body:has(.crawler-exterior[open]) .crawler-exterior :is(.hud-rail, .hud-info, .sound-toggle, .prop-label, .walk-pad) { visibility: visible; }
 
-/*
- * The hatch threshold (hud.ts): cold air over the whole view while the scene behind it changes
- * between the cabin and the prairie. Blown snow at dusk, the dark at night.
- */
+/* Frozen sill view while the renderer changes scenes (hud.ts). */
 .threshold-veil {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
   z-index: 9;
-  opacity: 0;
-  background: radial-gradient(130% 95% at 50% 44%, #f1f5f7 0%, #dde6eb 42%, #b3c1cb 100%);
-  will-change: opacity;
 }
-.threshold-veil[data-night="true"] {
-  background: radial-gradient(130% 95% at 50% 44%, #1d2630 0%, #121920 45%, #06090c 100%);
-}
-.threshold-veil[hidden] { display: none; }

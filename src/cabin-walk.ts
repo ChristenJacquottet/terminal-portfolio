@@ -3,6 +3,10 @@ import type { Vector3 } from 'three';
 import { deskDatumX, starboardDatum } from './cabin';
 import grid from './playable-walk-grid.json';
 
+// Keep eye height and lens continuous across the aft sill.
+export const STANDING_EYE = 1.64;
+export const walkingFov = (aspect: number) => aspect < 1 ? 72 : 61;
+
 // This mask already includes the body radius and is available before bay meshes stream.
 const blocked=Uint8Array.from(atob(grid.bits),byte=>byte.charCodeAt(0));
 export function clearToStand(x:number,z:number){
