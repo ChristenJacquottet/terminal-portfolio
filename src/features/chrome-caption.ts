@@ -82,7 +82,7 @@ const CAPTIONS: Record<string, Say> = {
   longhorn: ["Steer skull", "DFW"],
   biplane: ["Toy plane", "propeller and all"],
   rugby: ["Rugby ball", "the oval one"],
-  chair: () => ["My chair", onFoot ? "empty · click it to sit back down" : "you're in it"],
+  chair: () => ["My chair", onFoot ? "backrest to roll · seat to sit" : "you're in it"],
   suitcase: ["The suitcase", "always moving"],
   skateboard: ["Skateboard", "I built them for friends"],
   breadboard: ["Breadboard", "something half wired"],

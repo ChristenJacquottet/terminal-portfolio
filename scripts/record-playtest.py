@@ -197,6 +197,8 @@ class Tour:
         self.wait(1050)
         if not (show or self.mobile):
             self.movie.start()
+        else:
+            self.movie.cue("Desk")
 
     def stand(self, measure=False):
         button = self.page.locator("#desk-hud .hud-seg button").last
@@ -306,22 +308,29 @@ class Tour:
                        arg=caption, timeout=1800)
             self.wait(880)
             self.movie.cue(caption)
+            if self.mobile:
+                gap, hint = self.js("""() => {
+                    const pad = document.querySelector('#desk .walk-pad').getBoundingClientRect();
+                    const rail = document.querySelector('#desk-hud').getBoundingClientRect();
+                    return [rail.top - pad.bottom, document.querySelector('#desk-hud .hud-tip').offsetHeight];
+                }""")
+                if gap < 10 or hint:
+                    raise RuntimeError(f"Caption overlaps movement controls: gap {gap}, hint {hint}")
 
     def seated(self):
         self.enter(show=True)
         self.movie.poster()
-        self.movie.cue("Desk")
         self.drag(405, 175)  # left porthole
         self.drag(-405, -175)
-        for label, x, y in [(None, 169, 583), ("RAG Crawler", 659, 707),
-                            ("The phone", 927, 474), (None, 1040, 483)]:
+        for label, x, y in [(None, 316, 397), (None, 447, 584),
+                            ("RAG Crawler", 976, 772), ("The phone", 1310, 506)]:
             self.hover(label, x, y)
             if not label:
                 self.until("document.querySelector('#desk canvas').style.cursor === 'pointer'", timeout=800)
             self.wait(370)
         with self.sample("Seated pan"):
-            self.drag(-528, 13)
-        self.hover("Desk lamp", 685, 298)
+            self.drag(-830, 33)
+        self.hover("Desk lamp", *self.js("project([-.51,1.19,-1.405])"))
         self.wait(600)
 
     def chair(self):
@@ -329,9 +338,24 @@ class Tour:
         with self.sample("Stand"):
             self.stand(measure=True)
         self.wait(360)
-        self.face(-1.58, .61, -.92)
-        self.movie.poster()
-        self.use("My chair", [-1.58, .65, -.92])
+        self.face(-1.69, .64, -.57)
+        for action, at in [
+            ("push in", [-1.72, .78, -.306]),
+            ("pull out", [-1.71, .78, -.788]),
+            ("sit down", [-1.655, .483, -.53]),
+        ]:
+            point = self.hover("My chair", *self.js("p => project(p)", at))
+            hint = self.js("document.querySelector('.prop-label span').textContent")
+            if hint != action:
+                raise RuntimeError(f"Chair offered {hint} instead of {action}")
+            if action == "pull out":
+                self.movie.poster()
+            self.movie.cue(action)
+            self.wait(490)
+            self.page.mouse.click(*point)
+            self.page.mouse.move(8, 90)
+            if action != "sit down":
+                self.wait(1050)
         self.until("document.querySelector('#desk .walk-pad').hidden && !document.querySelector('#desk-hud button:disabled')")
         self.wait(950)
 
@@ -343,12 +367,35 @@ class Tour:
         tube = [-.76, 1.62, 1.51]
         self.use("Grow-rack tubes", tube, "tubes off")
         self.use("Grow-rack tubes", tube, "tubes on")
-        self.movie.poster()
         self.use(None, [-.99, 1.30, 1.47], "Chard")
         self.use("Bench task lamp", [.06, 1.18, .56], "Bench task lamp")
-        self.walk(1.4, -.16, "Aisle walk")
+        self.walk(.64, -.08, "Aisle walk")
+        self.face(1.33, .8, -.326)
+        self.until("probe.scene?.getObjectByName('cabin:galley-bar')")
+        self.use("Galley bar", [1.33, .909, -.31], "folded down")
+        self.use("Galley bar", [1.33, .75, -.34], "latched up")
+        self.walk(1.4, -.16)
         self.face(.89, 1.06, 1.45)
-        self.use("Mess clamp lamp", [.788, 1.244, 1.49], "Mess clamp lamp")
+        self.use("Mess clamp lamp", [.788, 1.244, 1.49], "the map keeps")
+        self.use("Mess clamp lamp", [.788, 1.244, 1.49], "7 W over the atlas")
+        self.use("DFW route chart", [1.1, .782, 1.19])
+        stand = self.page.get_by_role("button", name="Stand up")
+        stand.wait_for()
+        self.until("!document.querySelector('#desk-hud button:disabled')")
+        if not 1.18 <= self.js("eye()[1]") <= 1.26:
+            raise RuntimeError("Missed the mess bench")
+        self.wait(440)
+        self.movie.cue("Bench")
+        self.movie.poster()
+        self.wait(1050)
+        self.page.mouse.wheel(0, -190)
+        self.wait(850)
+        self.drag(-155, 20)
+        self.wait(550)
+        self.movie.cue("Stand up")
+        stand.click()
+        self.until("document.querySelector('#desk .walk-pad:not([hidden])') && !document.querySelector('#desk-hud button:disabled')")
+        self.wait(420)
         self.face(.84, .89, -1.56)
         self.use("Stove burner", [.82, .87, -1.46], "middle ring lit")
         self.walk(2.06, -.165)
@@ -409,7 +456,7 @@ ROUTES = {
 
 def record(browser, url, name, route, exe, directory):
     mobile = route == Tour.portrait
-    width, height = (390, 844) if mobile else (1280, 800)
+    width, height = (390, 844) if mobile else (1440, 900)
     context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=mobile, has_touch=mobile)
     page = context.new_page()
     page.set_default_timeout(30000)
@@ -426,6 +473,8 @@ def record(browser, url, name, route, exe, directory):
         tour = Tour(page, mobile)
         route(tour)
         tour.movie.stop()
+        if errors:
+            raise RuntimeError(f"Browser errors during {name}: {errors}")
     except Exception:
         print("Capture failed:", name, errors, flush=True)
         raise

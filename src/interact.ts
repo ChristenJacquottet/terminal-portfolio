@@ -478,7 +478,8 @@ export function propHover(host: HTMLElement, camera: PerspectiveCamera) {
       anchorParts = object ? sampleSilhouette(object) : [];
     }
     anchorAt.x = e.clientX;
-    anchorAt.y = e.clientY - 8;
+    // Without a silhouette the pointer is already the verified first surface.
+    anchorAt.y = object ? e.clientY - 8 : e.clientY;
     if (changed) {
       lastStyleKey = "";
       chip.classList.toggle("nav", Boolean(spot.nav));
@@ -555,6 +556,7 @@ export function propHover(host: HTMLElement, camera: PerspectiveCamera) {
   };
 
   function hideChip() {
+    if (chip.hidden) return;
     chip.hidden = true;
     anchor = null;
     anchorParts = [];
@@ -573,6 +575,7 @@ export function createInteractions(o: {
   /** Frame the Apple II and type a command on its screen. */
   sitDownAndRun: (command: string) => Promise<void>;
   openExterior: () => Promise<void>;
+  readMessChart: () => Promise<void>;
   lamp: SpotLight;
   flash: PointLight;
   drive: Drive | null;
@@ -664,10 +667,10 @@ export function createInteractions(o: {
     return highlight(t.object, t.spot.nav ? 1 : 0.65);
   }
 
-  /** A label with no hotspot behind it (the screen, which desk.ts handles itself), over `at` if given. */
-  function say(label: string, hint: string, e: PointerEvent, at: Object3D | null = null, litAt = false): boolean {
-    showChip({ kind: "screen", label, nav: true }, label, hint, e, at);
-    return highlight(litAt ? at : null, litAt ? 1 : 0);
+  /** Desk-controlled labels can highlight a whole prop but pin to the actual hit. */
+  function say(label: string, hint: string, e: PointerEvent, anchor: Object3D | null, lit: Object3D | null = null): boolean {
+    showChip({ kind: "screen", label, nav: true }, label, hint, e, anchor);
+    return highlight(lit, lit ? 1 : 0);
   }
 
   function leave(): boolean {
@@ -1148,7 +1151,9 @@ export function createInteractions(o: {
         return;
       case "routeChart":
         leave();
-        if (!stay) void o.desk()?.frame(object,{dir:new Vector3(-.18,1,.12).normalize(),fill:.84*Math.min(1,camera.aspect),ms:480});
+        if (stay) return;
+        if (object.name === "route-sheet__mess") void o.readMessChart();
+        else void o.desk()?.frame(object, { dir: new Vector3(-.18, 1, .12).normalize(), fill: .84 * Math.min(1, camera.aspect), ms: 480 });
         return;
       case "cabinPlate":
         leave();

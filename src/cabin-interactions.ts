@@ -71,6 +71,8 @@ type Source = {
   from?: string[];
   /** Only the triangles inside these boxes (deck metres). Omitted: the whole meshes. */
   boxes?: Box6[];
+  /** Different cuts per finish where two parts share a boundary. */
+  cut?: (mesh: Mesh, root: Group) => Mesh | null;
   /** Part of the hotspot that stays put while the rest moves (a lever's pedestal). */
   still?: Box6[];
   /** Where it turns or rests: the bottom or top of its box, or a point in deck metres. */
@@ -473,6 +475,54 @@ export function cabinInteractions(deck: Group, request: () => void) {
     request();
   }
 
+  // Both galley tiers keep the same ends on the two diagonal stays. Cut the
+  // rings first, before taking the shelf angles touching their upper ends.
+  const hinge: [number, number, number] = [1.33, .861, -.442];
+  const stays = new WeakMap<Group, Group>();
+  function servingLeaf(mesh: Mesh, root: Group) {
+    const xs = [1.06, 1.60];
+    if (mesh.name === 'prep__timber') return carve(mesh, root, [[.999, .874, -.453, 1.661, .91, -.199]]);
+    if (mesh.name === 'prep__paint') return carve(mesh, root, [[1, .88, -.202, 1.66, .896, -.198]]);
+    if (mesh.name !== 'prep__alloy') return null;
+    const rods = carve(mesh, root, xs.flatMap((x): Box6[] => [
+      [x - .01, .7291, -.445, x + .01, .7435, -.433],
+      [x - .01, .7435, -.445, x + .01, .7455, -.441],
+      [x - .01, .853, -.241, x + .01, .871, -.229],
+    ]));
+    if (rods) {
+      // A common pivot along X lets both telescopic stays share one draw.
+      const pins = new Group();
+      pins.name = 'Serving leaf stays';
+      pins.position.set(hinge[0], .737, -.439);
+      pins.rotation.x = -Math.atan2(.125, .204);
+      root.add(pins);
+      pins.attach(rods);
+      stays.set(root, pins);
+    }
+    return carve(mesh, root, [
+      [1.038, .907, -.233, 1.622, .939, -.219],
+      ...xs.map((x): Box6 => [x - .0145, .861, -.451, x + .0145, .875, -.215]),
+    ]);
+  }
+
+  let fold = 0, folded = false;
+  const end = new Vector3();
+  function setLeaf({ pivot, from }: Part) {
+    // Stop 18 degrees shy of vertical. Even at the highest hook (689 mm)
+    // the underside is at z=-.371, 24 mm clear of the hook's front face.
+    pivot.rotation.x = fold * 72 * Math.PI / 180;
+    const pins = stays.get(from);
+    if (!pins) return;
+    // The lower clevis rides up the wall angle to clear the offcut at y=.727.
+    pins.position.y = .737 + .066 * fold;
+    end.set(hinge[0], .862, -.235).sub(pivot.position).applyQuaternion(pivot.quaternion)
+      .add(pivot.position).sub(pins.position);
+    // Align the local Z axis to the authored rod once, then aim and shorten
+    // along that axis alone. The radius stays constant.
+    pins.rotation.x = -Math.atan2(end.y, end.z);
+    pins.scale.z = end.length() / Math.hypot(.125, .204);
+  }
+
   // ── the registry ───────────────────────────────────────────────────────────────────
   const specs: Spec[] = [
     // Wheelhouse
@@ -665,6 +715,20 @@ export function cabinInteractions(deck: Group, request: () => void) {
       at: [{ fitting: 'galley-kit', from: ['pot_2_camping_pot_1_0'] }],
       cue: 'jugSlosh', volume: 0.7, move: { kind: 'rock', axis: 'x', amount: 0.05 },
       say: ['Melt pot · snow in, a third of it water out', 'Melt pot · skim it, boil it, then the filters'] },
+    { id: 'galley-bar', label: 'Galley bar', hint: () => folded ? 'unfold' : 'fold down', tooltip: true,
+      at: [{ fitting: 'galley-kit', from: ['prep__alloy', 'prep__paint', 'prep__timber'], cut: servingLeaf, pivot: hinge }],
+      mounted: setLeaf,
+      act: async (ctx, part) => {
+        const down = folded = !folded;
+        ctx.sfx('leverCreak', part.holder, .58);
+        caption(ctx, down ? 'Galley bar · folded down · clears the aisle' : 'Galley bar · latched up · ready for plating');
+        await ctx.animate(450, t => {
+          fold = down ? ease(t) : 1 - ease(t);
+          each('galley-bar', setLeaf);
+        });
+        ctx.sfx(down ? 'woodKnock' : 'lidClose', part.holder, .65);
+        ctx.relight();
+      } },
     { id: 'stove', label: 'Stove burner', hint: () => (on.burner ? 'shut ring off' : !supply() ? 'breaker open' : !on.gas ? 'valve shut' : 'light ring'), tooltip: true,
       at: [{ bay: 'galley', from: ['galley'], boxes: [[0.35, 0.84, -1.885, 1.24, 0.915, -1.355], [0.49, 0.71, -1.38, 1.11, 0.78, -1.325]] }],
       act: async (ctx, part) => {
@@ -857,7 +921,7 @@ export function cabinInteractions(deck: Group, request: () => void) {
     const moving: Mesh[] = [];
     const still: Mesh[] = [];
     for (const mesh of meshes) {
-      const part = carve(mesh, root, source.boxes);
+      const part = source.cut ? source.cut(mesh, root) : carve(mesh, root, source.boxes);
       if (part) moving.push(part);
       if (!source.still || part === mesh) continue;
       const rest = carve(mesh, root, source.still);

@@ -4,7 +4,7 @@ import type { Room } from './room';
 
 // Deck-space center of the caster footprint in working position. With the chair
 // facing the Apple II, the cushion center is 25 mm forward and the back pad 17 cm aft.
-export const workingChair = { x: -1.58, z: -.74 };
+export const workingChair = { x: -1.69, z: -.69 };
 
 export const rackNames =
   'rack crt switch nas c64 patchleads server thinkpad macbook picluster drawers spool soldering ups drives powerstrip'.split(

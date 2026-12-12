@@ -82,6 +82,13 @@ def check(browser, args, device):
     page.screenshot(path=args.output/f"{theme}-{device}-wake.png")
     page.wait_for_function("wakeSamples.at(-1)?.value===100 && deferred.some(x=>x.path.endsWith('sightlines.glb'))")
     page.wait_for_function("deferred.some(x=>x.path.endsWith('fittings.glb'))")
+    # The seated gaze is square to the keyboard. Turn toward the upper shelf
+    # before the throttled fittings arrive so we still exercise all three fades.
+    w, h = page.viewport_size["width"], page.viewport_size["height"]
+    page.mouse.move(w * .74, h * .42)
+    page.mouse.down()
+    page.mouse.move(w * .30, h * .66)
+    page.mouse.up()
     assert page.evaluate("""()=>['basis_transcoder.wasm','basis_transcoder.js','bench.glb','apple-ii.glb'].every(file=>
       performance.getEntriesByType('resource').filter(r=>r.name.endsWith('/'+file)).length===1)""")
     samples=page.evaluate("wakeSamples")

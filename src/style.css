@@ -929,6 +929,8 @@ body {
     max-width: max-content;
   }
 
+  .hud-readout.held + .hud-console .hud-tip { display: none; }
+
   .hud-readout.held,
   .hud-readout.held:has(+ .hud-console) {
     order: -1;
@@ -1052,7 +1054,7 @@ body {
 @media (pointer: coarse) {
   .walk-pad:not([hidden]) {
     position: fixed;
-    bottom: calc(max(var(--hud-edge), env(safe-area-inset-bottom)) + 84px);
+    bottom: calc(max(var(--hud-edge), env(safe-area-inset-bottom)) + var(--rail-height, 72px) + 12px);
     left: max(var(--hud-edge), env(safe-area-inset-left));
     z-index: 3;
     display: grid;
