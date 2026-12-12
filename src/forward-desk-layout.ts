@@ -119,7 +119,11 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     if (lamp) lamp.position.z += .17;
     rest('pens', -.74, -origin.y, -1.82);
     mount('frame', -.745, 1.071, -1.9195);
-    rest('spectacles', -1.845, .7946, -1.17);
+    // The left leaf is thicker. Keep the pencil on it and the right temple
+    // alongside the BASIC listing so the little program stays legible.
+    const page = physicalBounds(objects.get('notebook')!).max.y;
+    rest('spectacles', -1.898, page - origin.y, -1.175);
+    rest('pencil', -1.955, page - origin.y, -1.073);
     // The saved rotation lays the Super 8 on its side. Keep each horizontal pose
     // and bring its actual points of contact onto the oak.
     for (const name of ['super8', 'camera', 'clapper', 'plant', 'cassette', 'mix-1', 'mix-2']) {
@@ -133,7 +137,7 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
   mount('corkboard', -2.05, 1.894, -1.9198);
   // Pin the paper onto the front of the cork instead of sinking it into the backing.
   const cork = physicalBounds(objects.get('corkboard')!);
-  mount('converter', -2.052, 1.90, cork.max.z - origin.z - .0084);
+  mount('converter', -2.126, 1.886, cork.max.z - origin.z - .0084);
 
   const shelf = objects.get('shelf')!;
   shelf.rotation.y = -Math.PI / 2;
@@ -146,6 +150,9 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
   rest('shortwave-receiver', -1.022, shelfTop, -1.804);
   objects.get('diploma')!.scale.multiplyScalar(.8);
   rest('diploma', -.775, shelfTop, -1.874);
+  // Face the index toward the operator, clear of the rotary phone and mug.
+  const tray = objects.get('floppies')!;
+  tray.rotation.y = -.32;
   const notebook = objects.get('notebook')!;
   notebook.position.y -= physicalBounds(notebook).min.y;
   // Leave a fraction of a millimetre between printed faces and their support

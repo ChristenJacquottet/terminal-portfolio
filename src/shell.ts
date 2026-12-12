@@ -38,7 +38,10 @@ export function parse(input: string): Pipeline[] {
       else word += ch;
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    // Keep contractions and possessives in natural-language questions.
+    if (ch === "'" && inWord && words[0] === "ask" && /\w/.test(input[i + 1] ?? "")) {
+      word += ch;
+    } else if (ch === '"' || ch === "'") {
       quote = ch;
       inWord = true;
     } else if (/\s/.test(ch)) endWord();
