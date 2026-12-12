@@ -25,7 +25,7 @@ export function trackedDeck(base:T.MeshStandardMaterial, mask:T.Texture, origin=
 }
 
 type XYZ=[number,number,number];
-export async function winterMarks() {
+export async function winterMarks(skipAftDoor = false) {
   const folder=matchMedia('(max-width: 650px), (pointer: coarse)').matches?'/textures/half/':'/textures/';
   const loader=new T.TextureLoader();
   const [deck,atlas]=await Promise.all([loader.loadAsync(folder+'winter-deck.webp'),loader.loadAsync(folder+'winter-marks.webp')]);
@@ -52,6 +52,7 @@ export async function winterMarks() {
     const turn=sign===1?pi:0, face=sign*1.918;
     // Short oxidized tails originate below the lowest gasket screws.
     for(const [x,length,dx] of [[3.395,.246,.08],[1.585,.177,-.10],[-1.985,.204,.074],[-.14,.125,-.13]]){
+      if (skipAftDoor && sign === 1 && x === 3.395) continue;
       const y=1.47-Math.sqrt(.257**2-dx**2);
       patch(side,0,[x+dx,y-length/2,face],.058,length,[0,turn,.021*sign],.50);
       patch(side,2,[x-dx,y-.073,face],.105,.137,[0,turn,-.033],.34);

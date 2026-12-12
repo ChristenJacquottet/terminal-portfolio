@@ -48,7 +48,7 @@ export function playableQuarters(
   // Hover labels and click actions for the bays and for every fitting tier that streams in later.
   const touch = cabinInteractions(deck, request);
   const detailed = realismSurfaces([liner], overlay, request, deck.position, warm);
-  const winter = winterMarks()
+  const winter = winterMarks(true)
     .then(async (result) => {
       await warm(result.group);
       overlay.add(result.group);
