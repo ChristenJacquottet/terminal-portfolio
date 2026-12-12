@@ -2,7 +2,7 @@ import { audio, type Cue } from "./audio";
 import { COMMANDS, OPEN_TARGETS, type Ctx, type TermApi } from "./commands";
 import { HOST, USER } from "./content";
 import { HOME, display, lookup, resolve } from "./fs";
-import { isBlock, type Line, type Span } from "./output";
+import { isBlock, run, s, type Line, type Span } from "./output";
 import { execute } from "./shell";
 import { THEMES, store } from "./themes";
 
@@ -208,9 +208,40 @@ export class Terminal {
     };
   }
 
-  print(lines: Line[]) {
+  print(lines: Line[], stream = false) {
     const frag = document.createDocumentFragment();
-    for (const line of lines) frag.append(this.line(line));
+    for (const line of lines) {
+      // The boot MOTD offers exit as its last command. Give it a dedicated
+      // touch target before the prompt, also when the power strip reboots.
+      if (this.promptLine.hidden && !isBlock(line) && line.at(-2)?.run === "exit") {
+        frag.append(this.line([...line.slice(0, -2), run("ask"), s(" Relay 23.", "dim")]));
+        const route = this.line([run("exit  ↗  explore the 3D snowcat", "exit"), run("▶ tour  20s", "tour")]);
+        route.className = "snowcat";
+        frag.append(route);
+      } else frag.append(this.line(line));
+    }
+    // Keep the shell synchronous and the complete answer in the accessibility
+    // tree. Only the visual readout arrives in short radio bursts.
+    if (stream && !this.reduced) {
+      let delay = 0;
+      const reveal = (el: Element, ms: number) => {
+        el.animate({ opacity: [0, 1] }, { duration: 85, delay, fill: "backwards" });
+        delay += ms;
+      };
+      for (const row of frag.children) {
+        const text = row.textContent ?? "";
+        if (row.childElementCount || text.length < 55) reveal(row, 48);
+        else {
+          row.replaceChildren();
+          for (const chunk of text.match(/(?:\S+\s*){1,3}/g) ?? []) {
+            const words = document.createElement("span");
+            words.textContent = chunk;
+            row.append(words);
+            reveal(words, 21);
+          }
+        }
+      }
+    }
     this.output.append(frag);
     this.fitArt();
     this.scroll();
@@ -263,7 +294,7 @@ export class Terminal {
       if (this.hist[this.hist.length - 1] !== cmd) this.hist.push(cmd);
       this.hist = this.hist.slice(-100);
       store.set("cjsh.history", JSON.stringify(this.hist));
-      this.print(execute(cmd, this.ctx()));
+      this.print(execute(cmd, this.ctx()), /^(ask|7\.18)\b/.test(cmd));
     }
     this.renderPrompt();
     this.scroll();
@@ -449,6 +480,12 @@ export class Terminal {
 
     document.addEventListener("keydown", (e) => {
       if (this.input.closest("[inert]")) return;
+      if (e.key === "Escape" && !e.repeat && !e.isComposing && !this.busy && !this.promptLine.hidden &&
+          !this.term.closest("#desk") && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        this.submit("exit");
+        return;
+      }
       if (this.busy) this.skip = true;
       if (
         document.activeElement !== input &&
