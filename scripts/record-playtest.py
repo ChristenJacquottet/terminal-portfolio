@@ -161,6 +161,7 @@ class Capture:
 # pointer targets using the live camera. All changes of pose, light and state go through input.
 GUIDE = """
 () => {
+  window.cabinScene = probe.scene;
   const origin = probe.scene.getObjectByName('Aft threshold pilot').parent
     .getWorldPosition(probe.camera.position.clone());
   window.eye = () => probe.camera.position.clone().sub(origin).toArray();
@@ -332,8 +333,14 @@ class Tour:
         self.movie.poster()
         self.drag(405, 175)  # left porthole
         self.drag(-405, -175)
+        splat_xy = self.js("""() => {
+            let obj = null;
+            cabinScene.traverse(o => { if (o.userData?.hotspot?.label === 'SplatRoll') obj = o; });
+            const v = obj.getWorldPosition(probe.camera.position.clone()).project(probe.camera);
+            return [(1 + v.x) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
+        }""")
         for label, x, y in [(None, 316, 397), (None, 447, 584),
-                            ("RAG Crawler", 976, 772), ("The phone", 1310, 506)]:
+                            ("SplatRoll", *splat_xy), ("The phone", 1310, 506)]:
             self.hover(label, x, y)
             if not label:
                 self.until("document.querySelector('#desk canvas').style.cursor === 'pointer'", timeout=800)
