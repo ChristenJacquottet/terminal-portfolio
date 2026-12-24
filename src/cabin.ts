@@ -15,7 +15,8 @@ import { behindPanel, type Envelope } from "./period-sightlines";
 import type { texasPrairie } from "./texas-prairie";
 import { northTexasSky } from './north-texas-sky';
 import { radioSwitchgear } from './radio-switchgear';
-import { boardingHatch } from "./boarding-hatch";
+import { boardingHatch, SWING } from "./boarding-hatch";
+import { hatchAir, portholeAir } from "./cold-air";
 import { hull } from './hull-layout';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -84,6 +85,8 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
       frame.add(disc);
     }
   deck.add(frame);
+  const spill = hatchAir(prairie.air);
+  deck.add(portholeAir(prairie.air), spill.mesh);
   const sky = northTexasSky(horizon,prairie);
   sky.mesh.position.copy(deck.position);
   sky.mesh.position.y -= hull.deck;
@@ -99,6 +102,7 @@ export function buildCabin(scene: Scene, floorY: number, wallZ: number, horizon:
     cam.updateMatrixWorld();
     visibility.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     localEye.copy(cam.position).sub(deck.position);
+    spill.open(hatch.hinge.rotation.y / SWING);
     sky.mesh.visible=hatch.hinge.rotation.y > .001 || boxes.some((box,i)=>visibility.intersectsBox(box) && !behindPanel(apertures[i],localEye,true));
     if (sky.mesh.visible) sky.tick();
     return sky.mesh.visible;

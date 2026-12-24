@@ -2,6 +2,7 @@ import { boardingHatch, SILL } from './boarding-hatch';
 import { usePackedModels } from './cabin-compression';
 import { povBody } from "./features/pov-body";
 import { audio } from "./audio";
+import { hatchAir } from "./cold-air";
 import { setFieldOutside } from "./cabin-acoustics";
 import { cabinWalk, STANDING_EYE, walkingFov } from "./cabin-walk";
 import { snowHeight, type texasPrairie } from "./texas-prairie";
@@ -57,7 +58,7 @@ function boardingSteps() {
   const contacts = [1, -1].map(() => ({ sole: new Vector3(), grip: new Vector3(), rail: 0, turn: 0, release: 0 }));
   const pose = { contacts, hold: 0 };
   const next = new Vector3(), rim = new Vector3();
-  let wheelTurn = 0;
+  let wheelTurn = 0, narrow = false;
   function tread(v: Vector3, side: number, step: number) {
     const x = BASE.x + side * .119;
     if (step >= 8) {
@@ -69,6 +70,12 @@ function boardingSteps() {
     return v.set(x, step === 1 ? 2.069 : y + .023, railZ(y) + .147);
   }
   function grip(v: Vector3, side: number, step: number) {
+    if (step < 4 && narrow) {
+      // The brass rails and the wheel fall outside a portrait frame at arm's
+      // length. Hold the port coaming and the hinge edge of the open leaf.
+      v.set(BASE.x + (side > 0 ? .3 : -.425), side > 0 ? 2.8 - .12 * step : 2.66 - .17 * step, side > 0 ? 2.2 : 2.045);
+      return 1;
+    }
     if (step < 4) {
       // The open leaf screens the right handle. Brace against the
       // lower rim of its inside wheel until the top tread is in reach.
@@ -80,8 +87,9 @@ function boardingSteps() {
       return 1;
     }
     // Catch the upper tread, then the inclined uprights between welds.
-    if (step === 4 || step === 8) {
-      const y = step === 4 ? 2.05 : .91;
+    // A portrait frame keeps to the rungs all the way down.
+    if (narrow || step === 4 || step === 8) {
+      const y = step === 4 ? 2.05 : 1.99 - (step - 4) * .27;
       v.set(BASE.x + side * .185, y, step === 4 ? 2.342 : railZ(y));
       return 0;
     }
@@ -111,8 +119,8 @@ function boardingSteps() {
       const a = grip(contact.grip, side, Math.max(0, start - 1));
       const b = grip(next, side, Math.min(8, start + 1));
       contact.grip.lerp(next, smooth(v));
-      const onWheel = side > 0 && start < 3;
-      contact.turn = side < 0 ? 0 : onWheel ? wheelTurn : start === 3 ? wheelTurn * (1 - smooth(v)) : 0;
+      const onWheel = side > 0 && start < 3 && !narrow;
+      contact.turn = side < 0 || narrow ? 0 : onWheel ? wheelTurn : start === 3 ? wheelTurn * (1 - smooth(v)) : 0;
       const reach = onWheel ? 0 : Math.sin(Math.PI * v) ** 2;
       contact.release = .65 * reach;
       contact.grip.z += .095 * reach;
@@ -122,6 +130,8 @@ function boardingSteps() {
   }
   return {
     pose, place,
+    /** Portrait frames need the first holds closer in. */
+    fit(portrait: boolean) { narrow = portrait; },
     brace(hatch: ReturnType<typeof boardingHatch>) {
       hatch.wheel.getWorldPosition(rim);
       rim.y -= .115;
@@ -230,6 +240,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     copy.matrixAutoUpdate = false;
     lobby.add(copy);
   }
+  lobby.add(hatchAir(field.air, true).mesh);
   const surface = dialog.querySelector<HTMLElement>(".crawler-orbit")!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
   const where = dialog.querySelector<HTMLElement>(".hud-readout span")!;
@@ -238,7 +249,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const ORBIT_FOV = 38;
   function lens() {
     // Keep both gripping hands in the narrow portrait frame.
-    const fov = walking ? walkingFov(camera.aspect) + (camera.aspect < 1 ? 15 * ladder.pose.hold : 0) : ORBIT_FOV;
+    ladder.fit(camera.aspect < 1);
+    const fov = walking ? walkingFov(camera.aspect) + (camera.aspect < 1 ? 18 * ladder.pose.hold : 0) : ORBIT_FOV;
     if (camera.fov === fov) return;
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -425,7 +437,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
         });
       }
       scene.add(lobby,hover.warm);
-      await renderer.compileAsync(scene, camera);
+      await Promise.all([renderer.compileAsync(scene, camera), body.prepare(renderer, scene, camera)]);
       if (!dialog.open || id !== session) return;
       readyToDraw = true;
       onFootButton.disabled = orbitButton.disabled = false;
@@ -694,8 +706,9 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       let planting = false;
       if (walking) {
         const climbing = passage && ladder.pose.hold > 0 ? ladder.pose : undefined;
+        // Up at the sill the body stands on the deck and then on steel, not on the snow below.
         planting = body.pose(world, camera, camera.position, camera.position.y - STANDING_EYE, yaw,
-          "walk", now, snowHeight, climbing);
+          "walk", now, passage && lift > .05 ? undefined : snowHeight, climbing);
       } else body.hide();
       field.air.update(0,now);
       camera.updateMatrixWorld();

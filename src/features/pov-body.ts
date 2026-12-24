@@ -1,17 +1,23 @@
-import { Group, Mesh, Quaternion, Vector3, type PerspectiveCamera, type Scene } from "three";
+import {
+  BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3,
+  type PerspectiveCamera, type Scene, type WebGLRenderer,
+} from "three";
+import { fabric } from "./pov-cloth";
 import { glove, parka, pattern } from "./pov-hands";
 
 // The same millimetre patterns as the boarding glove. Local -Z points
 // towards the toes. The ankle is 95 mm above the tread contact at y = 0.
 function winterBoot() {
-  const { sew, cord, cut } = pattern();
+  const { cloth, sew, cord, cut } = pattern();
   const rubber = 0x252322, welt = 0x9b7548, hide = 0x644330;
+  cloth("smooth");
   // Stacked sole, raised toe bumper, heel and oiled leather vamp.
   sew(rubber, [[0, 23, -234, 8, 2], [0, 22, -229, 43, 12], [0, 19, -212, 59, 18],
     [0, 19, -169, 65, 19], [0, 19, -92, 60, 19], [0, 19, -36, 51, 19],
     [0, 19, 64, 53, 19], [0, 20, 79, 45, 16], [0, 21, 81, 5, 2]], 20, .36);
   sew(welt, [[0, 35, -229, 26, 2], [0, 35, -212, 59, 5], [0, 35, -156, 65, 5],
     [0, 35, -49, 54, 5], [0, 35, 62, 53, 5], [0, 35, 77, 30, 4]], 16, .4);
+  cloth("leather");
   sew(hide, [[0, 45, -222, 27, 7], [0, 53, -203, 54, 22], [0, 58, -161, 61, 27],
     [0, 61, -118, 58, 32], [0, 67, -75, 53, 46], [0, 70, -40, 50, 64],
     [0, 69, 51, 49, 49], [0, 57, 76, 32, 21]], 20, .75);
@@ -19,10 +25,13 @@ function winterBoot() {
     [0, 57, -193, 59, 23], [0, 58, -175, 62, 28], [0, 58, -169, 61, 27]], 20);
   sew(hide, [[0, 54, 0, 46, 66], [0, 99, 0, 52, 72], [0, 152, 0, 55, 67],
     [0, 192, 0, 59, 71], [0, 207, 0, 52, 64]]);
+  cloth("knit");
   sew(rubber, [[0, 177, 0, 55, 69], [0, 184, 0, 62, 74], [0, 202, 0, 64, 74],
     [0, 212, 0, 60, 69], [0, 214, 0, 38, 48]]);
+  cloth("leather");
   sew(0x392e27, [[0, 84, -157, 25, 5], [0, 92, -125, 31, 7], [0, 108, -89, 33, 8],
     [0, 132, -69, 32, 9], [0, 189, -65, 36, 7]]);
+  cloth("smooth");
   const rows = [[90, -149], [97, -126], [105, -104], [117, -86], [136, -73], [159, -71], [181, -72]];
   for (const side of [-1, 1]) {
     for (let i = 0; i < rows.length; i++) {
@@ -73,7 +82,7 @@ function trousers(thigh: boolean) {
 }
 
 function jacket() {
-  const { sew, cut } = pattern();
+  const { cloth, sew, cut } = pattern();
   // Quilted bib joins the trouser legs inside the storm hem.
   sew(0x434945, [[0, -140, -52, 121, 49], [0, -103, -52, 183, 88],
     [0, -58, -52, 195, 94], [0, 10, -52, 176, 75], [0, 42, -52, 82, 36],
@@ -84,12 +93,51 @@ function jacket() {
     [0, 391, 0, 192, 98], [0, 411, 0, 117, 60], [0, 412, 0, 1, 1]], 24);
   sew(0x372923, [[0, -51, -121, 12, 7], [0, 60, -118, 14, 8],
     [0, 188, -130, 14, 9], [0, 296, -118, 15, 9], [0, 390, -93, 14, 6]]);
+  cloth("smooth");
   for (let i = 0; i < 13; i++) {
     const y = i * 22 + 43;
     const z = -126 - 11 * Math.sin((y - 43) * Math.PI / 264);
     sew(0x9d7752, [[0, y - 2, z, 5, 3], [0, y + 2, z, 5, 3]], 8, .38);
   }
   return cut();
+}
+
+// Elbow to shoulder along local +Z. Both ends are balls, so the elbow stays
+// round through its bend and the shoulder sinks into the jacket yoke.
+const FOREARM = .285, UPPER_ARM = .3;
+function upperSleeve() {
+  const { sew, cut } = pattern();
+  sew(0xb34d26, [[0, 0, -78, 1, 1], [0, 0, -72, 38, 35], [0, 0, -50, 66, 61], [0, 0, -16, 81, 75],
+    [0, 0, 14, 85, 78], [0, 0, 28, 78, 72], [0, 0, 46, 86, 80], [0, 0, 138, 87, 81],
+    [0, 0, 158, 82, 76], [0, 0, 178, 89, 83], [0, 0, 262, 92, 86], [0, 0, 300, 88, 82],
+    [0, 0, 330, 66, 62], [0, 0, 346, 36, 34], [0, 0, 352, 1, 1]], 24, .94);
+  return cut();
+}
+
+/** The soft dark patch where a sole meets the floor. No texture and no shadow map. */
+function footing() {
+  const positions = [0, 0, 0], shade = [0, 0, 0, .58], indices: number[] = [];
+  const steps = 24;
+  for (const [radius, alpha] of [[.52, .46], [.78, .16], [1, 0]]) {
+    const first = positions.length / 3;
+    for (let i = 0; i < steps; i++) {
+      const angle = 2 * Math.PI * i / steps, l = first + i, r = first + (i + 1) % steps;
+      positions.push(radius * Math.cos(angle), 0, -radius * Math.sin(angle));
+      shade.push(0, 0, 0, alpha);
+      if (first === 1) indices.push(0, l, r);
+      else indices.push(l - steps, l, r, l - steps, r, r - steps);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new Float32BufferAttribute(shade, 4));
+  geometry.setIndex(indices);
+  const patch = new Mesh(geometry, new MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+  }));
+  patch.raycast = () => {};
+  return patch;
 }
 
 export interface LadderContact {
@@ -120,27 +168,30 @@ function outfit() {
   const fist = glove(false), relaxed = glove(false, true).geometry.attributes;
   fist.geometry.morphAttributes = { position: [relaxed.position], normal: [relaxed.normal] };
   fist.updateMorphTargets();
-  const right = [winterBoot(), trousers(false), trousers(true), fist, parka()];
+  const right = [winterBoot(), trousers(false), trousers(true), fist, parka(FOREARM), upperSleeve(), footing()];
   const limbs = [1, -1].map(side => {
-    const [boot, shin, thigh, hand, sleeve] = right.map(original => {
+    const [boot, shin, thigh, hand, sleeve, upper, contact] = right.map(original => {
       const part = side === 1 ? original : original.clone();
       part.scale.x = side;
       part.raycast = () => {};
       root.add(part);
       return part;
     });
-    return { side, boot, shin, thigh, hand, sleeve };
+    return { side, boot, shin, thigh, hand, sleeve, upper, contact };
   });
   return { root, coat, limbs };
 }
+
+// The cabin and the prairie never draw in the same frame, so they share one suit.
+let suit: ReturnType<typeof outfit> | undefined;
 
 /** One first-person rig for the two render scenes. The eyes look around
  * independently of seated hips. On foot the body follows horizontal yaw
  * only, so looking down never swings the boots off their support. */
 export function povBody() {
-  let suit: ReturnType<typeof outfit> | undefined;
+  let home: Scene | undefined;
   const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
-  const elbow = new Vector3(), wrist = new Vector3(), axis = new Vector3(), target = new Vector3();
+  const shoulder = new Vector3(), elbow = new Vector3(), wrist = new Vector3(), axis = new Vector3(), target = new Vector3();
   const previous = new Vector3(), stride = new Vector3(), offset = new Vector3();
   const twist = new Quaternion(), aim = new Quaternion();
   let last = 0, distance = 0, weight = 0;
@@ -151,19 +202,30 @@ export function povBody() {
     part.quaternion.setFromUnitVectors(zAxis, axis.normalize());
   }
   function hide() {
-    suit?.root.removeFromParent();
+    // Leave the suit alone once the other scene is wearing it.
+    if (home && suit?.root.parent === home) suit.root.removeFromParent();
+    home = undefined;
     last = weight = 0;
     return false;
+  }
+
+  /** Sews the suit and links its shaders for `scene`'s lights, so the first look down doesn't stall. */
+  function prepare(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) {
+    suit ??= outfit();
+    renderer.initTexture(fabric());
+    return renderer.compileAsync(suit.root, camera, scene);
   }
 
   function pose(scene: Scene, camera: PerspectiveCamera, eye: Vector3, floor: number,
     yaw: number, stance: Stance, now: number, ground?: Ground, climb?: Climb) {
     const sitting = stance !== "walk";
     const pitch = Math.asin(clamp(-axis.copy(forward).applyQuaternion(camera.quaternion).y));
-    // Exclude forward views before building any geometry or sampling terrain.
-    if (!climb && (pitch < .25 || pitch + camera.fov * Math.PI / 360 < (sitting ? .91 : .99))) return hide();
+    // Exclude forward views before building any geometry or sampling terrain. The
+    // lower edge of the frame decides, so a tall lens never sees the suit arrive.
+    if (!climb && pitch + camera.fov * Math.PI / 360 < (sitting ? 1 : .99)) return hide();
     const { root, coat, limbs } = suit ??= outfit();
     if (root.parent !== scene) scene.add(root);
+    home = scene;
     // The middle bench cushion sits inboard of the chart centre.
     const bench = stance === "mess";
     root.position.set(eye.x, floor, eye.z - (bench ? .084 : 0));
@@ -187,13 +249,14 @@ export function povBody() {
     const hipY = sitting ? seat + .096 : .927;
     coat.position.set(0, hipY + (sitting ? .153 : .03), sitting ? .151 : .225);
     coat.scale.z = sitting ? .59 : 1;
-    for (const [i, { side, boot, shin, thigh, hand, sleeve }] of limbs.entries()) {
+    for (const [i, { side, boot, shin, thigh, hand, sleeve, upper, contact: print }] of limbs.entries()) {
       const contact = climb?.contacts[i];
       const half = (distance / .68 + i) % 2;
       const t = half % 1, swing = half >= 1;
       const travel = (.5 - t + (swing ? 2 * ease(t) - 1 : 0)) * .68 * weight;
       const lift = swing ? Math.sin(Math.PI * t) ** 2 * weight : 0;
       const sole = boot.position;
+      let slope = 0;
       if (sitting) {
         // The raised deck strips under the oak are 10 mm high. Tuck
         // the feet back from the stores under the mess table.
@@ -211,7 +274,8 @@ export function povBody() {
           axis.copy(forward).applyQuaternion(boot.quaternion).applyQuaternion(root.quaternion);
           const toe = ground(target.x + axis.x * .2, target.z + axis.z * .2);
           sole.y += y - floor;
-          boot.rotation.x += Math.atan2(toe - y, .2);
+          slope = Math.atan2(toe - y, .2);
+          boot.rotation.x += slope;
         }
         if (contact && climb) {
           target.copy(contact.sole).sub(root.position).applyQuaternion(twist.copy(root.quaternion).invert());
@@ -219,6 +283,12 @@ export function povBody() {
           boot.rotation.set(boot.rotation.x * (1 - climb.hold), boot.rotation.y * (1 - climb.hold) - yaw * climb.hold, 0);
         }
       }
+
+      // The patch stays on the floor and spreads as the boot leaves it.
+      print.visible = !climb;
+      print.position.set(0, .004 - .09 * lift, -.076).applyQuaternion(twist.setFromAxisAngle(yAxis, boot.rotation.y)).add(sole);
+      print.rotation.set(slope, boot.rotation.y, 0);
+      print.scale.set(.118 + .05 * lift, 1, .212 + .05 * lift);
 
       ankle.set(0, .095, 0).applyQuaternion(boot.quaternion).add(sole);
       hip.set(side * .097, hipY, bench ? .142 : .094);
@@ -244,24 +314,35 @@ export function povBody() {
       if (sitting) {
         hand.position.set(.153 * side, seat + .205, -.154 + side * .013);
         hand.rotation.set(-.16, side * .38, -side * .18, "YXZ");
-        elbow.set((bench ? .241 : .266) * side, seat + .314, .132);
       } else {
-        hand.position.set(.269 * side, .839 + .04 * lift, -.104 - offset.z * travel * .39);
+        hand.position.set(.247 * side, .839 + .04 * lift, -.104 - offset.z * travel * .39);
         hand.rotation.set(-1.29, 0, -side * 1.32, "YXZ");
-        elbow.set(.253 * side, 1.405, .193);
         if (contact && climb) {
           target.copy(contact.grip).sub(root.position).applyQuaternion(twist.copy(root.quaternion).invert());
           hand.position.lerp(target, climb.hold);
           aim.setFromAxisAngle(yAxis, contact.turn - yaw)
             .multiply(twist.setFromAxisAngle(zAxis, -side * contact.rail * Math.PI / 2));
           hand.quaternion.slerp(aim, climb.hold);
-          elbow.lerp(target.set(.272 * side, 1.19, .165), climb.hold);
         }
       }
       wrist.set(0, .003, .132).applyQuaternion(hand.quaternion).add(hand.position);
-      segment(sleeve, wrist, elbow, .5);
+      // The same two-link solve for the arm, elbow back and a little out. Leaning
+      // in to the ladder brings the shoulders under the eyes; a long reach
+      // shares any stretch between both halves of the sleeve.
+      shoulder.set(side * .196, coat.position.y + .33, sitting ? .135 : .2 - .1 * (climb?.hold ?? 0));
+      axis.subVectors(shoulder, wrist);
+      const reach = axis.length(), stretch = Math.max(1, reach / (FOREARM + UPPER_ARM - .004));
+      const fore = FOREARM * stretch, bicep = UPPER_ARM * stretch;
+      const along = (fore * fore - bicep * bicep + reach * reach) / (2 * reach);
+      axis.normalize();
+      target.set(side * (bench ? .3 : .42), -.35, 1);
+      target.addScaledVector(axis, -target.dot(axis)).normalize();
+      elbow.copy(wrist).addScaledVector(axis, along)
+        .addScaledVector(target, Math.sqrt(Math.max(0, fore * fore - along * along)));
+      segment(sleeve, wrist, elbow, FOREARM);
+      segment(upper, elbow, shoulder, UPPER_ARM);
     }
     return settling;
   }
-  return { pose, hide };
+  return { pose, hide, prepare };
 }

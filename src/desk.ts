@@ -676,12 +676,13 @@ export async function createDesk(opts: {
   const scene = new Scene();
 
   scene.background = new Color("#05060a");
-  // Desktop: the environment is the room itself, captured once it's built and lit (see
-  // `captureRoom` below). Phones keep the cheap path: a generic studio environment, no post.
-  const roomReflections = !isPhone && postSupported(renderer);
+  // The environment is this room, filtered ahead of time at dusk and at night. Phones and
+  // desktops read the same two files; only a desktop may capture the room live (see `captureRoom`).
+  const liveCapture = !isPhone && postSupported(renderer);
   const baking = import.meta.env.DEV && new URLSearchParams(location.search).has("bake-room");
-  const duskJob = roomReflections && !editing && !baking ? loadDusk().catch(() => null) : null;
-  const studioJob = roomReflections ? null : (baking ? Promise.resolve(null) : loadDeskReflections("studio").catch(() => null))
+  const duskJob = !editing && !baking ? loadDusk().catch(() => null) : null;
+  // The last resort for a device with neither the baked room nor a capture of its own.
+  const loadStudio = () => (baking ? Promise.resolve(null) : loadDeskReflections("studio").catch(() => null))
     .then(texture => {
       if (texture) { scene.environment = texture; return; }
       const pmrem = new PMREMGenerator(renderer);
@@ -758,8 +759,9 @@ export async function createDesk(opts: {
   // The shipped lighting uses filtered room captures. The editor can capture changed geometry.
   let probe: ReturnType<typeof createRoomProbe> | undefined;
   const liveProbe = () => probe ??= createRoomProbe(renderer, scene, new Vector3(0.1, 0.32, screen.center.z + 0.3), 64);
-  await studioJob;
   const bakedDusk = await duskJob;
+  const roomReflections = liveCapture || !!bakedDusk;
+  if (!roomReflections) await loadStudio();
   const authoredLighting = editing || baking;
   let bakedNight: Texture | null = null;
   let nightJob: Promise<void> | undefined;
@@ -815,7 +817,7 @@ export async function createDesk(opts: {
   const stale: Record<Time, boolean> = { dusk: true, night: true };
   const lightKey = () => `${lamp.intensity.toFixed(2)}|${spill.intensity.toFixed(2)}`;
   const captureRoom = (which: Time, passes = 2) => {
-    if (!roomReflections || darken) return;
+    if (!liveCapture || darken) return;
     const was = timeK;
     applyTime(which === "night" ? 1 : 0);
     for (let i = 0; i < passes; i++) {
@@ -2836,7 +2838,8 @@ export async function createDesk(opts: {
       settleMaterials(arrivals);
       const maps = textures(arrivals);
       tuneTextures(maps);
-      await uploadTextures(maps, false);
+      // Link late arrivals off the main thread too. Otherwise the first glance at one stalls on it.
+      await Promise.all([uploadTextures(maps, false), renderer.compileAsync(arrivals, camera, scene)]);
     }
   };
   void linerFinish.then(relight);
@@ -2970,7 +2973,7 @@ export async function createDesk(opts: {
     await nextFrame();
     const gl = renderer.getContext();
     const parallel = gl.getExtension("KHR_parallel_shader_compile");
-    const compiling = renderer.compileAsync(scene, camera);
+    const compiling = Promise.all([renderer.compileAsync(scene, camera), body.prepare(renderer, scene, camera)]);
     let sample = 0;
     const shaderProgress = () => {
       const programs = renderer.info.programs ?? [];
