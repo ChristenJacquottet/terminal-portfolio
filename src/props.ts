@@ -6,10 +6,9 @@ import {fitLiveDesk} from './forward-desk-layout';
 //
 // What's here is true to Christen: tennis (college team), Réunion and French Guiana (the globe and
 // the print), photography and filmmaking (the cameras, the slate, the studio light), computer
-// science (the notebook), the video call where the microphone died and everyone held up paper (the
-// card by the phone), and the rest of the "what's on your fridge" timeline: the moves from Réunion
+// science (the notebook), and the rest of the timeline: the moves from Réunion
 // to French Guiana, Normandy, Indiana, the UK and Dallas (the cork board, the suitcase, the plane),
-// longhorns in DFW, rugby, skateboards built for friends, the first bitcoin, the baccalauréat and
+// rugby, skateboards built for friends, the first bitcoin, the baccalauréat and
 // graduating from Taylor, and collecting digital art (the pixel portrait).
 //
 // Every prop has a name; src/layout.json can move, turn, scale or hide it (see layout.ts).
@@ -65,6 +64,33 @@ import { labServer, patchHook, cableColour, cableLoop, cableSpool, ethernetRun, 
 import type { Room } from "./room";
 
 export const BENCH_URL = "/models/bench.glb";
+export const handsetLift = .06;
+
+/** Lift just the flexible strain relief and the first turns of the helix.
+ * Work in metres in the holder's frame, then take the delta back into
+ * cable space (the imported kit has both rotated and scaled parents). */
+function rigPhoneLead(holder: Group) {
+  const lead = holder.getObjectByName("cable_low002")?.children[0];
+  if (!(lead instanceof Mesh)) return;
+  lead.updateWorldMatrix(true, false);
+  const local = holder.matrixWorld.clone().invert().multiply(lead.matrixWorld);
+  const inverse = local.clone().invert();
+  const up = new Vector3(0, handsetLift, 0).applyMatrix4(inverse)
+    .sub(new Vector3().applyMatrix4(inverse));
+  const plug = new Vector3(-.105, .067, .098), v = new Vector3();
+  const p = lead.geometry.attributes.position;
+  const delta = new Float32BufferAttribute(new Float32Array(p.count * 3), 3);
+  for (let i = 0; i < p.count; i++) {
+    const distance = v.fromBufferAttribute(p, i).applyMatrix4(local).distanceTo(plug);
+    const t = Math.min(1, Math.max(0, (.07 - distance) / .05));
+    const k = t * t * (3 - 2 * t);
+    delta.setXYZ(i, up.x * k, up.y * k, up.z * k);
+  }
+  lead.name = "handset-lead";
+  lead.geometry.morphTargetsRelative = true;
+  lead.geometry.morphAttributes.position = [delta];
+  lead.updateMorphTargets();
+}
 
 /** Decals (shadows, labels, paper) sit a hair above what they're on and win the depth test. */
 const decal = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
@@ -617,38 +643,6 @@ function notebook(): Group {
   return g;
 }
 
-/** A folded paper card: “CAN YOU HEAR ME?”, in pencil. */
-function card(): Group {
-  const g = new Group();
-  const map = printTexture(352, 192, (c) => {
-    c.fillStyle = "#477a933d";
-    for (let y = 27; y < 192; y += 23) c.fillRect(0, y, 352, 1);
-    c.translate(176, 105);
-    c.rotate(-0.047);
-    c.fillStyle = "#192841";
-    c.font = "bold 53px 'Segoe Print', 'Bradley Hand', cursive";
-    c.textAlign = "center";
-    c.fillText("CAN YOU", 0, -27, 274);
-    c.fillText("HEAR ME?", 0, 38, 307);
-    c.strokeStyle = "#be351d";
-    c.lineWidth = 4;
-    c.stroke(new Path2D("M-122 57Q-38 45 121 52M-87 63Q5 55 74 58"));
-  });
-  const face = new MeshStandardMaterial({ map, roughness: 0.9, side: DoubleSide });
-  const back = new MeshStandardMaterial({ color: "#f1ecdf", roughness: 0.9, side: DoubleSide });
-  const w = 0.11;
-  const h = 0.06;
-  const tilt = 0.32;
-  for (const [mat, dir] of [[face, 1], [back, -1]] as const) {
-    const panel = new Mesh(new PlaneGeometry(w, h), mat);
-    panel.position.set(0, (h / 2) * Math.cos(tilt), (dir * h * Math.sin(tilt)) / 2);
-    panel.rotation.x = -dir * tilt;
-    if (dir < 0) panel.rotation.y = Math.PI;
-    g.add(panel);
-  }
-  return g;
-}
-
 /** A 1980s wooden tennis racquet, lying on the desk. */
 export function racquet(): Group {
   const g = new Group();
@@ -1067,7 +1061,6 @@ export async function addProps(
   // The window sill: things stand on it inside the reveal, against the glass.
   const sill = room.window;
   const onSill = (o: Object3D, x: number, opts: PlaceOpts) => place(o, x, wall + 0.09, { ...opts, y: 0.201, shadow: true });
-  const mid = (min.x + max.x) / 2;
 
   // The code-made props first: they cost nothing to load.
   // The ceramic is already 9.5 cm tall. Invisible steam billboards extend below its origin.
@@ -1077,7 +1070,6 @@ export async function addProps(
   put("mug", cup);
   put("floppies", place(diskBox(disks), min.x - 0.14, max.z - 0.02, { width: Math.max(0.152, 0.06 + disks.length * 0.016), rotY: 0.25 }));
   put("notebook", place(notebook(), min.x + 0.02, max.z + 0.17, { width: 0.31, rotY: 0.12 }));
-  put("card", place(card(), max.x + 0.42, max.z - 0.14, { width: 0.11, rotY: -0.55 }));
   // Hang the racquet from the two pegs on the surviving galley partition.
   if ("windowFrame" in room) {
     const bat = racquet();
@@ -1192,7 +1184,13 @@ export async function addProps(
       handset.name = "handset";
       phone.add(handset);
     }
-    put("phone", place(phone, max.x + 0.36, back + 0.22, { height: 0.12, rotY: -0.45 })); // by height: the coiled cord is long
+    const holder = place(phone, max.x + 0.36, back + 0.22, { height: 0.12, rotY: -0.35, shadow: false });
+    // The trailing cord doubles the footprint. Keep the contact shadow under the base.
+    const contact = blob(.23, .25);
+    contact.position.set(.025, .0006, .157);
+    holder.add(contact);
+    rigPhoneLead(holder);
+    put("phone", holder);
   }
   add("answering", (o) => place(o, max.x + 0.14, back + 0.08, { width: 0.14, rotY: -0.2 })); // behind the drives, with the phone
   if (byName.pens) {
@@ -1352,8 +1350,7 @@ export async function addProps(
   }
   if ("windowFrame" in room && byName.frame) {
     prepareReunionFrame(byName.frame);
-    byName.frame.rotation.x = -0.1; // leaning on the shelf, against the wall
-    put("frame", place(byName.frame, shelfX - 0.05, wall + 0.06, { height: 0.24, y: shelfY, shadow: true }));
+    put("frame", onWall(byName.frame, shelfX - 0.05, shelfY, 0.24));
   }
   // Features (src/features) add or re-dress their props here, so they're prepared with the rest.
   if ("windowFrame" in room) {
@@ -1389,10 +1386,6 @@ export async function addProps(
       studyAssets?.(byName);
       return;
     }
-    add("longhorn", (o) => { // above the map
-      o.rotation.set(Math.PI / 2, 0, -Math.PI / 2, "ZYX"); // face out from the wall, nose down
-      return hang(o, mid, 1.02, wall, 0.2); // a steer skull over the map, DFW style
-    });
     add("biplane", (o) => onSill(o, sill.x0 + 0.18, { width: 0.24, rotY: 0.5 }));
     add("rugby", (o) => place(o, room.desk.minX - 0.45, wall + 0.75, { width: 0.28, rotY: -0.4, y: floor, shadow: true }));
     add("chair", (o) => place(o, min.x - 0.62, front + 0.32, { height: 0.85, rotY: 0.9, y: floor, shadow: true }));
@@ -1408,12 +1401,12 @@ export async function addProps(
       const pegX = room.desk.maxX + 0.62;
       const onPeg = (name: string, o: Object3D, x: number, y: number, h: number, hotspot: ReturnType<typeof spot>) => {
         const holder = put(name, hang(o, pegX + x, y, wall + 0.012, h));
-        holder.userData.hotspot = hotspot;
+        holder.userData.hotspot = { ...hotspot, kind: "rattle" };
         return holder;
       };
       // (the lower board is behind the PVM and the Mac from the chair, so these go along the top)
       onPeg("tape", tapeRoll(), -0.125, 0.95, 0.058, spot("electrical tape", "black, always black"));
-      onPeg("cableloop", cableLoop("#1f1d1b"), 0.245, 0.985, 0.09, { ...spot("a hank of cable", "coiled, for once"), kind: "swing" });
+      onPeg("cableloop", cableLoop("#1f1d1b"), 0.245, 0.985, 0.09, spot("a hank of cable", "coiled, for once"));
       onPeg("rule", steelRule(), 0.06, 0.985, 0.028, spot("steel rule", "twelve inches"));
     }
     // A trailing ivy on the end of the wall shelf, the vines hanging over its edge; the Kiev next to it.

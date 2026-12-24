@@ -436,7 +436,7 @@ export const COMMANDS: Record<string, Command> = {
       [s("salvage robotics refit       ", "dim"), link("Model and material credits", REFIT_CREDITS), s(" · CC BY 4.0, CC0 and original Blender work")],
       [s("crawler exterior             ", "dim"), link("Kharkovchanka by Snupp", "https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3"), s(" · CC BY 4.0")],
       [s("crawler materials and cargo  ", "dim"), link("Poly Haven", "https://polyhaven.com"), s(" and "), link("ambientCG", "https://ambientcg.com"), s(" · CC0. "), link("Cargo credits", "/models/relay-cargo.LICENSE.txt")],
-      [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, card, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],
+      [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],
       [s("sound                        ", "dim"), s("Web Audio synthesis, CC0 desk foley and ElevenLabs field sounds. "), link("Recording credits & prompts", "/audio/CREDITS.md")],
       [s("                             ", "dim"), s("distance low-pass curve adapted from "), link("portfolio-website", "https://github.com/henryjeff/portfolio-website"), s(" by Henry Heffernan (MIT)")],
       [s("fonts                        ", "dim"), s("IBM Plex Mono, VT323 (SIL Open Font License)")],

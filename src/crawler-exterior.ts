@@ -1,5 +1,6 @@
 import { boardingHatch, SILL } from './boarding-hatch';
 import { usePackedModels } from './cabin-compression';
+import { povBody } from "./features/pov-body";
 import { audio } from "./audio";
 import { setFieldOutside } from "./cabin-acoustics";
 import { cabinWalk, STANDING_EYE, walkingFov } from "./cabin-walk";
@@ -45,6 +46,89 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+// Matches the welded assembly in scripts/build-vestibule.py, in snow
+// coordinates. Steps 1 to 7 are the rungs, with the upper one capped by
+// the sill grating. Each foot takes a final step onto the snow.
+const STEPS = 9;
+const railZ = (y: number) => 2.552 - (y - .34) * .22 / 1.73;
+
+function boardingSteps() {
+  const contacts = [1, -1].map(() => ({ sole: new Vector3(), grip: new Vector3(), rail: 0, turn: 0, release: 0 }));
+  const pose = { contacts, hold: 0 };
+  const next = new Vector3(), rim = new Vector3();
+  let wheelTurn = 0;
+  function tread(v: Vector3, side: number, step: number) {
+    const x = BASE.x + side * .119;
+    if (step >= 8) {
+      const z = BASE.z - .07;
+      return v.set(x, snowHeight(x, z), z);
+    }
+    if (step <= 0) return v.set(x, 2.069, 2.34);
+    const y = .37 + (7 - step) * .27;
+    return v.set(x, step === 1 ? 2.069 : y + .023, railZ(y) + .147);
+  }
+  function grip(v: Vector3, side: number, step: number) {
+    if (step < 4) {
+      // The open leaf screens the right handle. Brace against the
+      // lower rim of its inside wheel until the top tread is in reach.
+      if (side > 0) {
+        v.copy(rim);
+        return 0;
+      }
+      v.set(BASE.x + side * .56, 2.86 - .186 * step, 2.202);
+      return 1;
+    }
+    // Catch the upper tread, then the inclined uprights between welds.
+    if (step === 4 || step === 8) {
+      const y = step === 4 ? 2.05 : .91;
+      v.set(BASE.x + side * .185, y, step === 4 ? 2.342 : railZ(y));
+      return 0;
+    }
+    const y = 1.99 - (step - 4) * .27 + .092;
+    v.set(BASE.x + side * .31, y, railZ(y));
+    return 1;
+  }
+  function place(phase: number, hold: number) {
+    pose.hold = hold;
+    for (const [i, contact] of contacts.entries()) {
+      const side = i ? -1 : 1;
+      // One beat in flight, one locked to steel. Clear the front edge
+      // before dropping the toe past the previous rung.
+      const beat = Math.max(i, i + 2 * Math.floor((phase - i) / 2));
+      const u = clamp01(phase - beat);
+      const sole = tread(contact.sole, side, beat - 1);
+      sole.lerp(tread(next, side, beat + 1), smooth(u));
+      const clear = smooth(clamp01(Math.min(u, 1 - u) * 3.8));
+      sole.z += .135 * clear;
+      sole.y += .031 * Math.sin(Math.PI * u) ** 2;
+
+      // The opposite hand reaches first. Keep its mate fixed until the
+      // fingers have wrapped, with a little wrist clearance in transit.
+      const lead = Math.min(8, phase + .32);
+      const start = Math.max(1 - i, 1 - i + 2 * Math.floor((lead - (1 - i)) / 2));
+      const v = clamp01(lead - start);
+      const a = grip(contact.grip, side, Math.max(0, start - 1));
+      const b = grip(next, side, Math.min(8, start + 1));
+      contact.grip.lerp(next, smooth(v));
+      const onWheel = side > 0 && start < 3;
+      contact.turn = side < 0 ? 0 : onWheel ? wheelTurn : start === 3 ? wheelTurn * (1 - smooth(v)) : 0;
+      const reach = onWheel ? 0 : Math.sin(Math.PI * v) ** 2;
+      contact.release = .65 * reach;
+      contact.grip.z += .095 * reach;
+      contact.rail = mix(a, b, smooth(v));
+    }
+    return (contacts[0].sole.y + contacts[1].sole.y) * .5;
+  }
+  return {
+    pose, place,
+    brace(hatch: ReturnType<typeof boardingHatch>) {
+      hatch.wheel.getWorldPosition(rim);
+      rim.y -= .115;
+      wheelTurn = hatch.hinge.rotation.y - Math.PI;
+    },
+  };
+}
 
 function bindPackedSnow(scene: Scene, ground: MeshStandardMaterial) {
   const packed = scene.getObjectByName("Packed_track");
@@ -153,7 +237,8 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   // On foot you see with your own eyes; the orbit is a long lens on the whole machine.
   const ORBIT_FOV = 38;
   function lens() {
-    const fov = walking ? walkingFov(camera.aspect) : ORBIT_FOV;
+    // Keep both gripping hands in the narrow portrait frame.
+    const fov = walking ? walkingFov(camera.aspect) + (camera.aspect < 1 ? 15 * ladder.pose.hold : 0) : ORBIT_FOV;
     if (camera.fov === fov) return;
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -167,6 +252,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   const soundParent = soundButton?.parentElement;
   const camera = new PerspectiveCamera(38, 1, .08, 14000);
   const hover = propHover(dialog,camera);
+  const body = povBody(), ladder = boardingSteps();
   let boarding: Group | undefined;
   function clearDoorHover() {
     hover.hideChip();
@@ -249,7 +335,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
     if(pressed?.id===e.pointerId || e.pointerType==='touch' || pointer!==undefined) {
       if(!walking || passage || e.pointerId!==pointer)return;
       yaw-=(e.clientX-lastX)*.004;
-      pitch=Math.max(-1.25,Math.min(1.25,pitch-(e.clientY-lastY)*.004));
+      pitch=Math.max(-1.53,Math.min(1.25,pitch-(e.clientY-lastY)*.004));
       lastX=e.clientX;lastY=e.clientY;noteMove();face();request();
       return;
     }
@@ -315,6 +401,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       if (aftHatch.status === "fulfilled") {
         const rig = boardingHatch(aftHatch.value.scene);
         rig.unlock(1); rig.swing(1);
+        ladder.brace(rig);
         boarding = aftHatch.value.scene;
         scene.add(boarding);
         door.setFromObject(aftHatch.value.scene).expandByScalar(.14);
@@ -427,6 +514,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       lobby.removeFromParent();
       hover.warm.removeFromParent();
       boarding = undefined;
+      body.hide();
       release(world, null);
       world.environment?.dispose();
     }
@@ -469,6 +557,7 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
   function startPassage(down: boolean, done?: () => void): Passage {
     const route = down ? [] : approachRoute();
     const distance = route.reduce((d, p, i) => d + (i ? p.distanceTo(route[i - 1]) : 0), 0);
+    ladder.pose.hold = 0;
     return { down, done, route, distance, start: 0, steps: 0, approachSteps: 0, fromYaw: yaw, fromPitch: pitch };
   }
 
@@ -509,49 +598,46 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       return true;
     }
 
-    // The welded treads are at .37 + i*.27 m; the top rung sits 6 cm below the sill.
-    // Sample the same ladder in reverse on the climb back aboard.
-    const headMs = 1350,
-      climbMs = 8 * STRIDE_MS,
-      tailMs = 640,
-      total = headMs + climbMs + tailMs;
+    // Sample the same fixed world contacts backwards coming aboard.
+    const headMs = 1350, climbMs = STEPS * STRIDE_MS, tailMs = 780;
+    const total = headMs + climbMs + tailMs;
     const t = clamp01((elapsed - (move.down ? 0 : walkMs)) / total);
     const clock = (move.down ? t : 1 - t) * total;
+    const phase = Math.max(0, Math.min(STEPS, (clock - headMs) / STRIDE_MS));
+    const head = smooth(clamp01(clock / headMs));
+    const tail = smooth(clamp01((clock - headMs - climbMs) / tailMs));
+    const hold = smooth(clamp01((head - .45) / .55)) * (1 - smooth(clamp01(tail * 1.8)));
+    const level = ladder.place(phase, hold);
+    const sway = .024 * Math.sin(phase * Math.PI);
+    const pitchDown = -1.27;
     let height: number;
     if (clock < headMs) {
-      const k = smooth(clock / headMs);
-      feet.set(mix(SILL.x, BASE.x, k), 0, mix(SILL.z, 2.78, k));
-      yaw = mix(move.down ? Math.PI : 0, 0.36, k);
-      pitch = mix(move.down ? SILL.pitchOut : SILL.pitchIn, -0.99, k);
-      height = dimensions.deck;
+      feet.set(mix(SILL.x, BASE.x, head), 0, mix(SILL.z, 2.706, head));
+      yaw = mix(move.down ? Math.PI : 0, 0, smooth(clamp01(head / .86)));
+      pitch = mix(move.down ? SILL.pitchOut : SILL.pitchIn, pitchDown, head);
+      height = mix(dimensions.deck, level, head);
     } else if (clock < headMs + climbMs) {
-      const phase = (clock - headMs) / STRIDE_MS,
-        i = Math.floor(phase),
-        k = smooth(phase - i);
-      const level = (j: number) => (j === 0 ? dimensions.deck : j === 8 ? snowHeight(BASE.x, BASE.z) : 0.37 + (7 - j) * 0.27);
-      height = mix(level(i), level(i + 1), k);
-      const progress = phase / 8;
-      const sway = Math.sin(phase * Math.PI) * 0.026;
-      // Body stays a forearm's length out from the rungs as the rails lean away.
-      feet.set(BASE.x + sway, 0, mix(2.78, BASE.z, progress));
-      yaw = 0.36 + sway * 0.7;
-      pitch = mix(-0.99, -0.77, smooth(progress));
+      const progress = phase / STEPS;
+      const squat = .103 * smooth(clamp01(phase - 1)) * smooth(clamp01(STEPS - phase));
+      height = level - squat;
+      feet.set(BASE.x + sway, 0, mix(2.706, 2.94, progress) + .14 * smooth(clamp01(phase - 8)));
+      yaw = sway * .55;
+      pitch = pitchDown + .045 * Math.sin(progress * Math.PI);
     } else {
-      const k = smooth((clock - headMs - climbMs) / tailMs);
-      feet.set(mix(BASE.x, LANDING.x, move.down ? k : 0), 0, mix(BASE.z, LANDING.z, move.down ? k : 0));
-      height = snowHeight(feet.x, feet.z) - 0.055 * Math.sin(k * Math.PI);
-      yaw = move.down ? mix(0.36, LANDING.yaw, k) : mix(0.36, 0, k);
-      pitch = mix(-0.77, move.down ? LANDING.pitch : 0.05, k);
+      feet.set(mix(BASE.x, LANDING.x, move.down ? tail : 0), 0, mix(BASE.z, LANDING.z, move.down ? tail : 0));
+      height = mix(level, snowHeight(feet.x, feet.z), tail) - .035 * Math.sin(tail * Math.PI);
+      yaw = move.down ? LANDING.yaw * tail : 0;
+      pitch = mix(pitchDown, move.down ? LANDING.pitch : .05, tail);
     }
     lift = height - snowHeight(feet.x, feet.z);
-    const contacts = move.down ? Math.floor((clock - headMs) / STRIDE_MS) : 8 - Math.ceil((clock - headMs) / STRIDE_MS);
-    const due = Math.max(0, Math.min(8, contacts));
+    const due = Math.floor(move.down ? phase : STEPS - phase);
     if (due > move.steps) {
       move.steps = due;
-      audio.play(move.down && due === 8 ? "snow-step" : "deck-step", { pan: due % 2 ? -0.14 : 0.14, volume: 0.65 });
+      audio.play(move.down && due >= 8 ? "snow-step" : "deck-step", { pan: due % 2 ? -0.14 : 0.14, volume: 0.65 });
     }
     if (t === 1) {
       passage = undefined;
+      ladder.pose.hold = 0;
       if (move.down) lift = 0;
       tell();
       move.done?.();
@@ -604,13 +690,20 @@ export function crawlerExterior(renderer: WebGLRenderer, field: ReturnType<typeo
       if (moving) noteMove();
       if(walking)face();
       fit();
+      lens();
+      let planting = false;
+      if (walking) {
+        const climbing = passage && ladder.pose.hold > 0 ? ladder.pose : undefined;
+        planting = body.pose(world, camera, camera.position, camera.position.y - STANDING_EYE, yaw,
+          "walk", now, snowHeight, climbing);
+      } else body.hide();
       field.air.update(0,now);
       camera.updateMatrixWorld();
       apertureFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       lobby.visible = camera.position.z > 1.89 && apertureFrustum.intersectsBox(door);
       renderer.render(world,camera);
       hover.placeChip();
-      return moving;
+      return moving || planting;
     },
   };
 }

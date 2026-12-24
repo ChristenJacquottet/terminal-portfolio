@@ -84,6 +84,7 @@ import { pulses } from "./alive";
 import { features } from "./features";
 import { cabinTour } from "./features/cabin-tour";
 import { povHands } from "./features/pov-hands";
+import { povBody } from "./features/pov-body";
 import { takeTour, tourControls } from "./features/tour-request";
 import type { DeskApi, PvmScreen } from "./features/types";
 import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } from "./post";
@@ -920,6 +921,7 @@ export async function createDesk(opts: {
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 14000);
   const hands = povHands(scene, camera);
+  const body = povBody();
   function turnWheel(t: number) {
     const turn = phase(t, .25, 1);
     room.hatch.unlock(turn);
@@ -1044,7 +1046,7 @@ export async function createDesk(opts: {
 
   // ── looking around: the head stays put, the eyes turn ─────────────────────────────────────
   // Drag turns your head (grab the room and pull it), the wheel leans you in or back a little.
-  const LIMITS = { yaw: 0.62, up: 0.32, down: 0.5, lean: [-0.08, 0.32] as const };
+  const LIMITS = { yaw: 0.62, up: 0.32, down: 1.53, lean: [-0.08, 0.32] as const };
   const look = { active: false, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0, baseYaw: 0, basePitch: 0, head: new Vector3() };
   const lookEuler = new Euler(0, 0, 0, "YXZ");
   const forward = new Vector3();
@@ -1064,10 +1066,14 @@ export async function createDesk(opts: {
     look.lean += (look.toLean - look.lean) * k;
     // Lift the sightline from the keyboard to the equipment as the chair turns right.
     const rackTurn = walking || atMess || atSill ? 0 : clamp(-look.yaw / 0.9, 0, 1);
-    lookEuler.set(look.basePitch + look.pitch + 0.15 * rackTurn * rackTurn, look.baseYaw + look.yaw, 0);
+    const pitch = look.basePitch + look.pitch;
+    lookEuler.set(pitch + .15 * rackTurn * rackTurn * clamp(LIMITS.down + pitch, 0, 1), look.baseYaw + look.yaw, 0);
     camera.quaternion.setFromEuler(lookEuler);
     forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    camera.position.copy(look.head).addScaledVector(forward, look.lean);
+    // A deep look into the lap unwinds the reading lean before the eye
+    // reaches the parka collar. Keep the chart zoom independent.
+    const lean = look.lean * clamp((LIMITS.down + pitch) / .56, 0, 1);
+    camera.position.copy(look.head).addScaledVector(forward, lean);
     if (atMess) {
       // A portrait overview fits the whole spread. Pinching in narrows the
       // field too, so even small annotations can be read without leaving the seat.
@@ -1087,13 +1093,13 @@ export async function createDesk(opts: {
     // a full drag across the window turns the head about as far as it goes
     if (walking) {
       look.toYaw += dx / vw * Math.PI;
-      look.toPitch = clamp(look.toPitch + dy / vh * 2.1, -1.4 - look.basePitch, 1.4 - look.basePitch);
+      look.toPitch = clamp(look.toPitch + dy / vh * 2.1, -LIMITS.down - look.basePitch, 1.4 - look.basePitch);
       request();
       return;
     }
     const [minYaw, maxYaw] = yawBounds();
     look.toYaw = clamp(look.toYaw + (dx / vw) * 1.6, minYaw, maxYaw);
-    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down, atMess ? .74 : LIMITS.up);
+    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down - look.basePitch, atMess ? .74 : LIMITS.up);
     request();
   }
   function leanBy(amount: number) {
@@ -1269,6 +1275,10 @@ export async function createDesk(opts: {
     if (striding && !lastMotionFrame) touch.leave();
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
+    const planting = look.active && !editing && !transitioning && !seated && !atSill && !outside?.active
+      ? body.pose(scene, camera, look.head, room.floorY, walking ? look.baseYaw + look.yaw : atMess ? Math.PI / 2 : 0,
+          walking ? "walk" : atMess ? "mess" : "desk", now)
+      : body.hide();
     const lookDelta = look.active
       ? Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean)
       : 0;
@@ -1323,10 +1333,10 @@ export async function createDesk(opts: {
       (striding || moving || !!tourLabel || Boolean(outside?.active && (outsideMoving || outside.moving)));
     if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
     lastMotionFrame = navigating ? now : 0;
-    const stillMotion = inMotion || Boolean(outsideMoving);
+    const stillMotion = inMotion || planting || Boolean(outsideMoving);
     if (!stillMotion) scheduleSharpRestore();
     const outsideWeather = outside?.active && !reduced() && !document.hidden;
-    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
+    if (tweening || moving || striding || planting || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
       pendingDraw = false;
       requestAnimationFrame(frame);
     } else {
@@ -1495,7 +1505,7 @@ export async function createDesk(opts: {
   }
 
   // The neutral pose is occupied; negative travel parks it under the oak.
-  const CHAIR = { back: .21, aside: .035, swivel: -.38, tucked: -1.28 };
+  const CHAIR = { occupied: .145, back: .21, aside: .035, swivel: -.38, tucked: -1.28 };
   const chairRig = { out: 0, home: null as { position: Vector3; turn: number } | null, run: 0, lazy: false };
   /** Travel runs from tucked through seated (0) to open (1). */
   function poseChair(k: number) {
@@ -1506,7 +1516,10 @@ export async function createDesk(opts: {
     const { position, turn } = chairRig.home;
     // The empty chair retains a slight angle under the desk.
     const swing = k >= 0 ? smooth(k) : -k * .32;
-    chair.position.set(position.x + CHAIR.aside * swing, position.y, position.z + CHAIR.back * k);
+    // Leave room for the parka against the back pad. The parked and
+    // aisle positions are unchanged, as is the eye over the keyboard.
+    const travel = CHAIR.back * k + CHAIR.occupied * (1 - k / (k < 0 ? CHAIR.tucked : 1));
+    chair.position.set(position.x + CHAIR.aside * swing, position.y, position.z + travel);
     chair.rotation.y = turn + CHAIR.swivel * swing;
   }
   function setChairLazyShadow(lazy: boolean) {

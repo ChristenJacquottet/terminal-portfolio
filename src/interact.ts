@@ -6,6 +6,7 @@
 import { BAY_Y, type Volume } from "./mixtapes";
 import { createMixPlayer } from "./mix-player";
 import { firstSurface } from "./picking";
+import { handsetLift } from "./props";
 import type { Liquid } from "./mug";
 import { bus } from "./bus";
 import { featureActions, featureHotspots, features } from "./features";
@@ -68,14 +69,12 @@ const BY_NAME: Record<string, Hotspot> = {
   camera: { kind: "flash", label: "35mm camera", hint: "photography" },
   clapper: { kind: "hop", label: "the slate", hint: "directing" },
   notebook: { kind: "wiggle", label: "graph-paper notebook", hint: "computer science" },
-  card: { kind: "hop", label: "CAN YOU HEAR ME?", hint: "the call where the mic died" },
   racquet: { kind: "wiggle", label: "a wooden racquet", hint: "tennis at Taylor" },
   ball: { kind: "bounce", label: "tennis ball" },
   pennant: { kind: "swing", label: "Taylor tennis" },
   frame: { kind: "swing", label: "Réunion's peaks", hint: "where I was born" },
   diploma: { kind: "swing", label: "the baccalauréat" },
   mortarboard: { kind: "hop", label: "grad cap", hint: "Taylor University" },
-  longhorn: { kind: "wiggle", label: "steer skull", hint: "DFW" },
   answering: { kind: "answering", label: "Answering machine", hint: "leave a message", nav: true },
   headphones: { kind: "headphones", label: "Headphones" },
   breadboard: { kind: "wiggle", label: "breadboard", hint: "something half wired" },
@@ -86,7 +85,7 @@ const BY_NAME: Record<string, Hotspot> = {
   bitcoin: { kind: "flip", label: "my first bitcoin", hint: "flip it" },
   biplane: { kind: "wiggle", label: "toy plane" },
   suitcase: { kind: "hop", label: "the suitcase", hint: "always moving" },
-  pixelart: { kind: "swing", label: "pixel portrait", hint: "collecting digital art" },
+  pixelart: { kind: "rattle", label: "pixel portrait", hint: "collecting digital art" },
   mug: { kind: "mug", label: "the mug", hint: "still warm" },
   cube: { kind: "twist", label: "Rubik's cube", hint: "give it a turn" },
   duck: { kind: "hop", label: "rubber duck", hint: "for debugging" },
@@ -106,7 +105,7 @@ const BY_NAME: Record<string, Hotspot> = {
   server: { kind: "server", label: "Build server", hint: "ask Relay 23", nav: true },
   thinkpad: { kind: "wiggle", label: "ThinkPad", hint: "docked on the build server" },
   macbook: { kind: "wiggle", label: "MacBook", hint: "the second build machine" },
-  pegboard: { kind: "swing", label: "the pegboard" },
+  pegboard: { kind: "rattle", label: "the pegboard" },
   pliers: { kind: "swing", label: "pliers" },
   screwdrivers: { kind: "swing", label: "screwdrivers" },
   cutters: { kind: "swing", label: "wire cutters" },
@@ -124,10 +123,10 @@ const MATERIAL_CUES: Record<string, string> = {
   pliers: "toolClink", screwdrivers: "toolClink", cutters: "toolClink", rule: "toolClink",
   pens: "partsRattle", biplane: "woodKnock", skateboard: "woodKnock", chair: "woodKnock",
   corkboard: "woodKnock", frame: "frameKnock", pixelart: "frameKnock", diploma: "frameKnock",
-  longhorn: "woodKnock", clock: "glassTick", super8: "caseTap", suitcase: "lidClose",
+  clock: "glassTick", super8: "caseTap", suitcase: "lidClose",
   pennant: "fabric", mortarboard: "fabric", rugby: "ballBounce",
   ivy: "foliage", monstera: "foliage", plant: "foliage",
-  notebook: "paper", books: "paper", worldmap: "cardFlick", card: "cardFlick",
+  notebook: "paper", books: "paper", worldmap: "cardFlick",
 };
 
 // These actions require the room's mains or would navigate to the unpowered Apple II.
@@ -663,7 +662,8 @@ export function createInteractions(o: {
     if (showsTooltip(t.spot)) {
       const [label, hint] = labelFor(t);
       // Portholes share one hull group; anchor the tag to the specific porthole disc under the pointer.
-      const anchorObj = t.spot.kind === "time" ? t.hit.object : t.object;
+      const anchorObj = t.spot.kind === "time" ? t.hit.object :
+        t.spot.kind === "phone" ? t.object.getObjectByName("handset") ?? t.object : t.object;
       showChip(t.spot, label, hint, e, anchorObj);
     } else {
       hideChip();
@@ -748,6 +748,21 @@ export function createInteractions(o: {
       x.rotation.z = tilt;
       x.position.y = y;
     });
+  };
+  // The board and pegs are bolted down. Only their loads have play,
+  // parallel to the partition (+Z), including when the board is tapped.
+  const rattle = async (object: Object3D) => {
+    const slide = async (item: Object3D) => {
+      const z = item.position.z;
+      const travel = item.name === "rule" ? .003 : .0018;
+      await o.animate(350, t => { item.position.z = z + travel * wobble(t, 3, 4); });
+      item.position.z = z;
+    };
+    if (object.name !== "pegboard") return slide(object);
+    await Promise.all(["rule", "tape", "cableloop"].map(name => {
+      const tool = o.desk()?.props.get(name);
+      if (tool) return once(tool, () => slide(tool));
+    }));
   };
   /** Something hung on a nail swings from the nail, not its middle. */
   const swing = (x: Object3D) => {
@@ -943,11 +958,16 @@ export function createInteractions(o: {
   async function closeUp(object: Object3D, also?: Vector3, part?: Object3D) {
     const desk = o.desk();
     if (!desk || desk.seated()) return;
-    const box = new Box3().setFromObject(part ?? object);
+    const box = new Box3().setFromObject(part ?? object, !!part);
+    if (part) {
+      // Include the cradle below the handset and its full travel above.
+      box.min.y = object.getWorldPosition(new Vector3()).y;
+      box.max.y += handsetLift;
+    }
     if (also) box.expandByPoint(also.clone().add(new Vector3(-.075, .075, 0)));
     const flight = desk.frame(box, {
-      dir: also ? new Vector3(-.4, .53, 1) : undefined,
-      fill: also ? Math.min(.86, camera.aspect * 1.32) : part ? .8 : .72, ms: 460,
+      dir: also ? new Vector3(-.4, .53, 1) : part ? new Vector3(-.38, .68, 1) : undefined,
+      fill: also ? Math.min(.86, camera.aspect * 1.32) : part ? Math.min(.71, camera.aspect * .92) : .72, ms: 460,
     });
     bus.emit("desk:focus", { name: object.name || null }); // framed from here: the caption names it
     await flight;
@@ -1139,8 +1159,12 @@ export function createInteractions(o: {
           if (handset) {
             // 6 cm straight up in the room, whatever frame the handset's parent has (props.glb's is turned)
             const from = handset.position.clone();
-            const up = handset.parent!.worldToLocal(handset.getWorldPosition(new Vector3()).add(new Vector3(0, 0.06, 0))).sub(from);
-            const at = (k: number) => handset.position.copy(from).addScaledVector(up, k);
+            const up = handset.parent!.worldToLocal(handset.getWorldPosition(new Vector3()).add(new Vector3(0, handsetLift, 0))).sub(from);
+            const lead = object.getObjectByName("handset-lead");
+            const at = (k: number) => {
+              handset.position.copy(from).addScaledVector(up, k);
+              if (lead instanceof Mesh && lead.morphTargetInfluences) lead.morphTargetInfluences[0] = k;
+            };
             await o.animate(420, (t) => at(easeOut(t)));
             if (stay) {
               // the terminal dialled: hold it up a moment, then hang up
@@ -1252,7 +1276,7 @@ export function createInteractions(o: {
         void once(object, () => twist(object));
         return;
     }
-    const motions: Record<string, (x: Object3D) => Promise<unknown>> = { spin, hop: (x) => hop(x), bounce, wiggle: (x) => wiggle(x), swing, flip };
+    const motions: Record<string, (x: Object3D) => Promise<unknown>> = { spin, hop: (x) => hop(x), bounce, wiggle: (x) => wiggle(x), swing, flip, rattle };
     const motion = motions[spot.kind];
     if (!motion) return;
     const cue = MATERIAL_CUES[object.name] ?? (object.name.startsWith("postcard:") ? "cardFlick" : "tap");

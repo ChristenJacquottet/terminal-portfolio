@@ -33,7 +33,7 @@ new MutationObserver(()=>{
 # Observe actual main-camera draws, including the first frame of late visible props.
 REVEAL = r"""
 window.fittingsAudit = {opening:{},seen:{}};
-const openingProps = ['clock','pixelart','longhorn','ivy','kiev','chair','suitcase','rugby','skateboard','monstera'];
+const openingProps = ['clock','pixelart','ivy','kiev','chair','suitcase','rugby','skateboard','monstera'];
 const observer = new MutationObserver(() => {
   const scene = window.probe?.scene;
   const rail = document.querySelector('.hud-rail');
@@ -83,7 +83,7 @@ def check(browser, args, device):
     page.wait_for_function("wakeSamples.at(-1)?.value===100 && deferred.some(x=>x.path.endsWith('sightlines.glb'))")
     page.wait_for_function("deferred.some(x=>x.path.endsWith('fittings.glb'))")
     # The seated gaze is square to the keyboard. Turn toward the upper shelf
-    # before the throttled fittings arrive so we still exercise all three fades.
+    # before the throttled fittings arrive so we still exercise both shelf fades.
     w, h = page.viewport_size["width"], page.viewport_size["height"]
     page.mouse.move(w * .74, h * .42)
     page.mouse.down()
@@ -109,7 +109,8 @@ def check(browser, args, device):
     assert all(not audit["opening"][name] for name in ("chair","suitcase","rugby","skateboard","monstera")), audit
     assert page.evaluate("Object.keys(fittingsAudit.opening).every(n=>probe.scene.getObjectByName(n))")
     assert page.evaluate("fittingsAudit.clockPosition === probe.scene.getObjectByName('clock').position.toArray().join(',')")
-    assert {"ivy","longhorn","kiev"} <= set(audit["seen"]), audit
+    assert {"ivy","kiev"} <= set(audit["seen"]), audit
+    assert page.evaluate("['longhorn','card'].every(n=>!probe.scene.getObjectByName(n))")
     for name, opacities in audit["seen"].items():
         assert opacities[0] == 0 and any(0 < v < 1 for v in opacities) and 1 in opacities, (name, opacities)
     assert not errors,errors

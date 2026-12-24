@@ -43,8 +43,8 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   const fittings=await addProps(work,loader,bounds,room,new SpotLight(),props,
     async()=>{},redraw,featuredDisks());
   if (!fittings || !props.has('rack')) throw new Error('Could not load the workstation');
-  let frame:Group|undefined, skull:Group|undefined;
-  await fittings(models=>{frame=models.frame;skull=models.longhorn;});
+  let frame:Group|undefined;
+  await fittings(models=>{frame=models.frame;});
 
   // The rack equipment is registered individually in the desk scene. Turn the
   // complete loaded assembly about its own centre, preserving every shelf height.
@@ -88,7 +88,7 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
     floppies:[-.351,top+.003,-1.372], phone:[-1.244,top,-1.626],
     cassette:[-1.263,top,-1.292], 'mix-1':[-1.098,top,-1.261],
     'mix-2':[-1.103,top+.012,-1.265], pens:[-.32,top,-1.829],
-    card:[-.16,top,-1.825], ball:[-.06,top,-1.71],
+    ball:[-.06,top,-1.71],
     duck:[-.32,top+.003,-1.73], cube:[-.25,top,-1.258], bitcoin:[-.218,top,-1.72],
     globe:[-1.296,shelf,-1.796], super8:[-1.025,shelf,-1.801],
     camera:[-.774,shelf,-1.804], clapper:[-.544,shelf,-1.823],
@@ -127,7 +127,7 @@ export async function workstation(loader: GLTFLoader, redraw: () => void) {
   function setFit(state:'radio-fit'|'compact-radio'|'forward-radio'){
     const compact=state==='compact-radio', forward=state==='forward-radio';
     if(forward && !personal){
-      personal=forwardKeepsakes(frame,skull,redraw);
+      personal=forwardKeepsakes(frame,redraw);
       trial.add(personal);
     }
     if(personal)personal.visible=forward;

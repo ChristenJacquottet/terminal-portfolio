@@ -23,7 +23,7 @@ def capture(origin, chromium):
         browser = playwright.chromium.launch(executable_path=chromium)
         page = browser.new_page(reduced_motion="reduce")
         page.goto(origin.rstrip("/") + "/#exit")
-        page.wait_for_function("window.__desk?.api()?.props.has('watch-recorder')", timeout=90000)
+        page.wait_for_function("window.__desk?.scene.getObjectByName('watch-recorder') && __desk.idle()", timeout=90000)
         return page.evaluate("""async () => {
           const {scene, api, three} = window.__desk;
           const deck = scene.getObjectByName('Solo winter cabin');
@@ -69,9 +69,9 @@ def capture(origin, chromium):
 
 
 SUPPORTS = {
-    "Oak desk|Cutting mat": "mug floppies notebook card cube bitcoin crawler avocados voicestrip pantrymap lamp globe super8 duck cassette mix-1 mix-2 phone answering pens eraser camera plant clapper breadboard multimeter joystick headphones ball",
+    "Oak desk|Cutting mat": "mug floppies notebook cube bitcoin crawler avocados voicestrip pantrymap lamp globe super8 duck cassette mix-1 mix-2 phone answering pens eraser camera plant clapper breadboard multimeter joystick headphones ball",
     "notebook": "spectacles pencil",
-    "side-starboard__paint|side-starboard__alloy": "worldmap pennant corkboard clock frame longhorn",
+    "side-starboard__paint|side-starboard__alloy": "worldmap pennant corkboard clock frame",
     "corkboard": "converter",
     "partitions__paint|partitions__timber": "shelf pegboard",
     "radio-shelf__timber": "books shortwave-receiver diploma kiev ivy",
@@ -102,6 +102,21 @@ def verify(source, destination):
     if set(data["props"]) != set(supports):
         raise ValueError(f"Visible prop roster changed: {set(data['props']) ^ set(supports)}")
     issues = []
+    # The telephone's bounding box includes both leads. Test the actual
+    # surfaces against the surrounding props, including the lit box.
+    for name, neighbours in {
+        "phone": "answering lamp headphones mug floppies ball pens breadboard multimeter",
+        "answering": "headphones lamp floppies ball pens",
+        "pixelart": "rule tape cableloop pegboard",
+        "rule": "tape cableloop",
+        "frame": "radio-shelf__timber",
+        "pennant": "corkboard",
+    }.items():
+        for other in neighbours.split():
+            if trees[name].overlap(trees[other]):
+                issues.append(f"{name} with {other}")
+    if vertices["rule"][:, 1].min() - vertices["pixelart"][:, 1].max() < .025:
+        issues.append("ruler above pixel portrait")
     with open(destination, "w", newline="", encoding="utf-8") as output:
         writer = csv.writer(output)
         writer.writerow(["prop", "support", "support_gap_mm", "min_x_m", "min_y_m", "min_z_m",

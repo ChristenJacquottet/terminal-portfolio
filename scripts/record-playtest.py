@@ -340,7 +340,7 @@ class Tour:
             return [(1 + v.x) * innerWidth / 2, (1 - v.y) * innerHeight / 2];
         }""")
         for label, x, y in [(None, 316, 397), (None, 447, 584),
-                            ("SplatRoll", *splat_xy), ("The phone", 1310, 506)]:
+                            ("SplatRoll", *splat_xy), ("The phone", *self.js("project([-.935,.846,-1.425])"))]:
             self.hover(label, x, y)
             if not label:
                 self.until("document.querySelector('#desk canvas').style.cursor === 'pointer'", timeout=800)

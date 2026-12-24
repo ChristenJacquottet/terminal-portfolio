@@ -48,7 +48,8 @@ export function boardingHatch(model: Group) {
     wheel,
     hinge,
     swing(k: number) {
-      hinge.rotation.y = k * 1.83;
+      // Give the climber's right shoulder room at the open leaf.
+      hinge.rotation.y = k * 2.16;
     },
     unlock(k: number) {
       wheel.rotation.z = outerWheel.rotation.z = -1.5 * Math.PI * k;
