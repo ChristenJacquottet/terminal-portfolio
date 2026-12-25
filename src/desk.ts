@@ -67,7 +67,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { locateMachine, setFieldOutside } from "./cabin-acoustics";
 import { SILL } from "./boarding-hatch";
-import { cabinWalk, clearToStand, STANDING_EYE, walkingFov } from "./cabin-walk";
+import { cabinWalk, clearToStand, LOOK_DOWN, STANDING_EYE, walkingFov } from "./cabin-walk";
 import { cabinRoute } from "./cabin-route";
 import { cabinStations } from "./cabin-stations";
 import { infoPopover, veil } from "./hud";
@@ -84,7 +84,6 @@ import { pulses } from "./alive";
 import { features } from "./features";
 import { cabinTour } from "./features/cabin-tour";
 import { povHands } from "./features/pov-hands";
-import { povBody } from "./features/pov-body";
 import { takeTour, tourControls } from "./features/tour-request";
 import type { DeskApi, PvmScreen } from "./features/types";
 import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } from "./post";
@@ -923,7 +922,6 @@ export async function createDesk(opts: {
   let outside: ReturnType<typeof import("./crawler-exterior").crawlerExterior> | undefined;
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 14000);
   const hands = povHands(scene, camera);
-  const body = povBody();
   function turnWheel(t: number) {
     const turn = phase(t, .25, 1);
     room.hatch.unlock(turn);
@@ -1048,7 +1046,7 @@ export async function createDesk(opts: {
 
   // ── looking around: the head stays put, the eyes turn ─────────────────────────────────────
   // Drag turns your head (grab the room and pull it), the wheel leans you in or back a little.
-  const LIMITS = { yaw: 0.62, up: 0.32, down: 1.53, lean: [-0.08, 0.32] as const };
+  const LIMITS = { yaw: 0.62, up: 0.32, down: 0.75, lean: [-0.08, 0.32] as const };
   const look = { active: false, yaw: 0, pitch: 0, lean: 0, toYaw: 0, toPitch: 0, toLean: 0, baseYaw: 0, basePitch: 0, head: new Vector3() };
   const lookEuler = new Euler(0, 0, 0, "YXZ");
   const forward = new Vector3();
@@ -1062,20 +1060,17 @@ export async function createDesk(opts: {
   /** Eases the head towards where you're pulling it; true while it's still moving. */
   function updateLook(snap = false, elapsed = FRAME_MS) {
     if (!look.active) return false;
+    look.toPitch = Math.max(look.toPitch, lowestPitch()); // the lens may have widened since the drag
     const k = snap ? 1 : 1 - Math.pow(0.84, elapsed / FRAME_MS);
     look.yaw += (look.toYaw - look.yaw) * k;
     look.pitch += (look.toPitch - look.pitch) * k;
     look.lean += (look.toLean - look.lean) * k;
     // Lift the sightline from the keyboard to the equipment as the chair turns right.
     const rackTurn = walking || atMess || atSill ? 0 : clamp(-look.yaw / 0.9, 0, 1);
-    const pitch = look.basePitch + look.pitch;
-    lookEuler.set(pitch + .15 * rackTurn * rackTurn * clamp(LIMITS.down + pitch, 0, 1), look.baseYaw + look.yaw, 0);
+    lookEuler.set(look.basePitch + look.pitch + 0.15 * rackTurn * rackTurn, look.baseYaw + look.yaw, 0);
     camera.quaternion.setFromEuler(lookEuler);
     forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    // A deep look into the lap unwinds the reading lean before the eye
-    // reaches the parka collar. Keep the chart zoom independent.
-    const lean = look.lean * clamp((LIMITS.down + pitch) / .56, 0, 1);
-    camera.position.copy(look.head).addScaledVector(forward, lean);
+    camera.position.copy(look.head).addScaledVector(forward, look.lean);
     if (atMess) {
       // A portrait overview fits the whole spread. Pinching in narrows the
       // field too, so even small annotations can be read without leaving the seat.
@@ -1091,17 +1086,25 @@ export async function createDesk(opts: {
     const yawToRack = Math.atan2(room.desk.maxX + 0.5 - look.head.x, look.head.z - (room.wallZ + 0.22));
     return [-Math.max(LIMITS.yaw, yawToRack + look.baseYaw), camera.aspect < 1 ? 0.72 : LIMITS.yaw] as const;
   };
+  /** As far down as the eyes go, from straight ahead. The frame stops short of your own empty seat. */
+  function lowestPitch() {
+    const down = walking || atSill ? LOOK_DOWN
+      // The chart lens is very wide on a phone until you lean in to read.
+      : atMess ? Math.max(-look.basePitch, Math.min(.9, 1.46 - camera.fov * Math.PI / 360))
+      : LIMITS.down;
+    return Math.min(0, -down - look.basePitch);
+  }
   function turnHead(dx: number, dy: number) {
     // a full drag across the window turns the head about as far as it goes
     if (walking) {
       look.toYaw += dx / vw * Math.PI;
-      look.toPitch = clamp(look.toPitch + dy / vh * 2.1, -LIMITS.down - look.basePitch, 1.4 - look.basePitch);
+      look.toPitch = clamp(look.toPitch + dy / vh * 2.1, lowestPitch(), 1.4 - look.basePitch);
       request();
       return;
     }
     const [minYaw, maxYaw] = yawBounds();
     look.toYaw = clamp(look.toYaw + (dx / vw) * 1.6, minYaw, maxYaw);
-    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, -LIMITS.down - look.basePitch, atMess ? .74 : LIMITS.up);
+    look.toPitch = clamp(look.toPitch + (dy / vh) * 1.2, lowestPitch(), atMess ? .74 : LIMITS.up);
     request();
   }
   function leanBy(amount: number) {
@@ -1277,10 +1280,6 @@ export async function createDesk(opts: {
     if (striding && !lastMotionFrame) touch.leave();
     const elapsed = lastMotionFrame ? Math.min(250, now - lastMotionFrame) : FRAME_MS;
     const moving = controls?.enabled ? controls.update() : updateLook(false, elapsed);
-    const planting = look.active && !editing && !transitioning && !seated && !atSill && !outside?.active
-      ? body.pose(scene, camera, look.head, room.floorY, walking ? look.baseYaw + look.yaw : atMess ? Math.PI / 2 : 0,
-          walking ? "walk" : atMess ? "mess" : "desk", now)
-      : body.hide();
     const lookDelta = look.active
       ? Math.abs(look.toYaw - look.yaw) + Math.abs(look.toPitch - look.pitch) + Math.abs(look.toLean - look.lean)
       : 0;
@@ -1335,10 +1334,10 @@ export async function createDesk(opts: {
       (striding || moving || !!tourLabel || Boolean(outside?.active && (outsideMoving || outside.moving)));
     if (navigating) sampleBudget(performance.now() - started, lastMotionFrame ? elapsed : 0);
     lastMotionFrame = navigating ? now : 0;
-    const stillMotion = inMotion || planting || Boolean(outsideMoving);
+    const stillMotion = inMotion || Boolean(outsideMoving);
     if (!stillMotion) scheduleSharpRestore();
     const outsideWeather = outside?.active && !reduced() && !document.hidden;
-    if (tweening || moving || striding || planting || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
+    if (tweening || moving || striding || outsideMoving || motions.size || dissolves.size || outsideWeather || pendingDraw) {
       pendingDraw = false;
       requestAnimationFrame(frame);
     } else {
@@ -2973,7 +2972,7 @@ export async function createDesk(opts: {
     await nextFrame();
     const gl = renderer.getContext();
     const parallel = gl.getExtension("KHR_parallel_shader_compile");
-    const compiling = Promise.all([renderer.compileAsync(scene, camera), body.prepare(renderer, scene, camera)]);
+    const compiling = Promise.all([renderer.compileAsync(scene, camera), hands.prepare(renderer)]);
     let sample = 0;
     const shaderProgress = () => {
       const programs = renderer.info.programs ?? [];

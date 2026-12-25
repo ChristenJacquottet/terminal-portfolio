@@ -1,8 +1,8 @@
 import {
   BufferGeometry, Color, Float32BufferAttribute, Group, Mesh,
-  Quaternion, Vector3, type Object3D, type PerspectiveCamera, type Scene,
+  Quaternion, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from "three";
-import { clothMaterial, SURFACES, TILE_MM, type ClothSurface } from "./pov-cloth";
+import { clothMaterial, fabric, SURFACES, TILE_MM, type ClothSurface } from "./pov-cloth";
 
 // Sewn sections in millimetres, swept from fingertips back to the wrist.
 // One indexed, vertex-coloured surface per moving part. No image downloads,
@@ -38,7 +38,7 @@ export function pattern() {
         positions.push((x + across) / 1000,
           (y + up * Math.cos(tilt)) / 1000, (z - up * Math.sin(tilt)) / 1000);
         weave.push(around / TILE_MM, along / TILE_MM, layer);
-        // Undersides rest on something: the lap, a tread or the snow.
+        // Undersides rest on something: a rim, a tread or the snow.
         const grain = (.96 + .04 * Math.cos(17 * i + 3 * (j % sides))) * (1 - .2 * Math.max(0, -Math.sin(angle)) ** 2);
         colours.push(colour.r * grain, colour.g * grain, colour.b * grain);
         if (i && j < sides) {
@@ -134,7 +134,7 @@ export function glove(push: boolean, relaxed = false) {
   return cut();
 }
 
-/** The boarding reach shows one long sleeve. The suit cuts a slimmer one at a true `forearm`, in metres. */
+/** The boarding reach shows one long sleeve. The climb cuts a slimmer one at a true `forearm`, in metres. */
 export function parka(forearm = .5) {
   const { cloth, sew, cut } = pattern();
   const past = (z: number) => z < 125 ? z : 125 + (z - 125) * (forearm * 1000 - 125) / 375;
@@ -202,6 +202,14 @@ export function povHands(scene: Scene, camera: PerspectiveCamera) {
 
   return {
     hide,
+    /** Sews both gloves and links their shader, so the first reach for the wheel or a disk doesn't stall. */
+    prepare(renderer: WebGLRenderer) {
+      index ??= glove(true);
+      fist ??= glove(false);
+      sleeve ??= parka();
+      renderer.initTexture(fabric());
+      return renderer.compileAsync(new Group().add(index, fist, sleeve), camera, scene);
+    },
     wheel(wheel: Object3D, t: number, rotationFraction: number) {
       // Pull through a short arc, release and let the heavy rim spin home.
       const angle = -.76 + Math.min(1.96, 1.5 * Math.PI * rotationFraction);
