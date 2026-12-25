@@ -1,0 +1,650 @@
+/* Vintage Split-Pane Projects TUI (DOS-Navigator / Norton-Commander chrome).
+   Lazy-loaded with src/tui.ts and shown ONLY while seated (#desk[hidden]). */
+.tui-shell {
+  display: none;
+}
+
+#desk[hidden] ~ #screen .tui-shell {
+  position: absolute;
+  inset: 0 0 var(--crt-bar-h) 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right), min(2vw, 24px)) 10px max(12px, env(safe-area-inset-left), min(2vw, 24px));
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--hud-mono);
+  font-size: 13px;
+  line-height: 1.42;
+  text-shadow: var(--glow);
+}
+
+.tui-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg) 52%, transparent);
+}
+
+.tui-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tui-badge {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--bg);
+  background: var(--accent);
+  text-shadow: none;
+}
+
+.tui-title-text {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tui-close {
+  flex: none;
+  padding: 3px 9px;
+  font: 600 10.5px / 1.2 var(--hud-mono);
+  letter-spacing: 0.07em;
+  color: var(--bright);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--fg) 42%, transparent);
+  cursor: pointer;
+}
+
+.tui-close kbd {
+  font: inherit;
+  opacity: 0.72;
+}
+
+.tui-close:hover,
+.tui-close:focus-visible {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  text-shadow: none;
+  outline: none;
+}
+
+.tui-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tui-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tui-tab {
+  min-height: 28px;
+  padding: 4px 10px;
+  font: 500 11px / 1.1 var(--hud-mono);
+  letter-spacing: 0.06em;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  cursor: pointer;
+}
+
+.tui-tab.active,
+.tui-tab[aria-selected="true"] {
+  color: var(--bg);
+  background: var(--fg);
+  border-color: var(--fg);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.tui-tab:hover:not(.active),
+.tui-tab:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.tui-search {
+  flex: 1 1 210px;
+  max-width: 340px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--bg) 60%, #000);
+  border: 1px solid color-mix(in srgb, var(--fg) 36%, transparent);
+}
+
+.tui-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.tui-search-key {
+  flex: none;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tui-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 0;
+  font: 400 12.5px / 1.2 var(--hud-mono);
+  color: var(--bright);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.tui-search-input::placeholder {
+  color: var(--dim);
+}
+
+.tui-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.tui-search-clear {
+  flex: none;
+  padding: 0 4px;
+  font: 600 14px / 1 var(--hud-mono);
+  color: var(--dim);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tui-search-clear:hover {
+  color: var(--accent);
+}
+
+.tui-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(270px, 42%) minmax(0, 1fr);
+  border: 1px solid color-mix(in srgb, var(--fg) 46%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
+  background: color-mix(in srgb, var(--bg) 88%, #000);
+}
+
+.tui-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tui-pane-left {
+  border-right: 1px solid color-mix(in srgb, var(--fg) 42%, transparent);
+}
+
+.tui-pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+.tui-pane-meta {
+  font-weight: 400;
+  color: var(--dim);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tui-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
+}
+
+.tui-group-hdr {
+  padding: 8px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.tui-group-hdr:first-child {
+  padding-top: 4px;
+}
+
+.tui-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  text-align: left;
+  font: 400 12.5px / 1.3 var(--hud-mono);
+  color: var(--fg);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tui-row:hover:not(.selected) {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.tui-row.selected {
+  color: var(--bg);
+  background: var(--fg);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.tui-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tui-row-lead {
+  flex: none;
+  width: 1.1ch;
+  color: var(--accent);
+}
+
+.tui-row.selected .tui-row-lead {
+  color: var(--bg);
+}
+
+.tui-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tui-row-badges {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tui-pill {
+  padding: 1px 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  border: 1px solid currentColor;
+}
+
+.tui-pill-award {
+  color: var(--accent);
+}
+
+.tui-pill-disk {
+  color: var(--bright);
+  opacity: 0.82;
+}
+
+.tui-row.selected .tui-pill {
+  color: var(--bg);
+  border-color: color-mix(in srgb, var(--bg) 60%, transparent);
+  opacity: 1;
+}
+
+.tui-row-year {
+  flex: none;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.tui-row.selected .tui-row-year {
+  color: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.tui-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
+}
+
+.tui-d-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+.tui-d-title {
+  margin: 0;
+  font: 600 19px / 1.2 var(--hud-mono);
+  color: var(--bright);
+}
+
+.tui-d-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.tui-d-year {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tui-d-group {
+  color: var(--dim);
+}
+
+.tui-d-arch {
+  padding: 1px 5px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  border: 1px solid color-mix(in srgb, var(--dim) 65%, transparent);
+}
+
+.tui-d-award {
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--accent);
+  text-shadow: none;
+}
+
+.tui-spec {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 5px 10px;
+  font-size: 12px;
+}
+
+.tui-spec dt {
+  color: var(--dim);
+  letter-spacing: 0.08em;
+}
+
+.tui-spec dd {
+  margin: 0;
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+
+.tui-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tui-tag {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.tui-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 66ch;
+  font-size: 13.5px;
+  line-height: 1.56;
+  color: var(--fg);
+}
+
+.tui-copy p {
+  margin: 0;
+}
+
+.tui-related {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.tui-inline-link {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tui-inline-link:hover,
+.tui-inline-link:focus-visible {
+  color: var(--bg);
+  background: var(--accent);
+  text-shadow: none;
+  outline: none;
+}
+
+.tui-actions {
+  flex: none;
+  padding: 10px 18px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tui-actions[hidden] {
+  display: none;
+}
+
+.tui-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font: 600 11px / 1.2 var(--hud-mono);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg) 38%, transparent);
+  cursor: pointer;
+}
+
+.tui-btn-primary {
+  color: var(--bg);
+  background: var(--fg);
+  border-color: var(--fg);
+  text-shadow: none;
+}
+
+.tui-btn-accent {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.tui-btn:hover,
+.tui-btn:focus-visible {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  text-shadow: none;
+  outline: none;
+}
+
+.tui-empty,
+.tui-empty-detail {
+  padding: 18px 14px;
+  color: var(--dim);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tui-empty p {
+  margin: 0;
+}
+
+.tui-fkey {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: var(--dim);
+  border: 1px solid color-mix(in srgb, var(--fg) 26%, transparent);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+.tui-fhint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+
+button.tui-fhint {
+  cursor: pointer;
+}
+
+button.tui-fhint:hover {
+  color: var(--bright);
+}
+
+.tui-fhint kbd {
+  padding: 1px 5px;
+  font: 600 10.5px / 1.15 var(--hud-mono);
+  color: var(--bg);
+  background: var(--fg);
+  text-shadow: none;
+}
+
+@media (max-width: 760px) {
+  #desk[hidden] ~ #screen .tui-shell {
+    gap: 6px;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  }
+
+  .tui-head {
+    padding: 5px 8px;
+  }
+
+  .tui-close kbd {
+    display: none;
+  }
+
+  .tui-title-text {
+    font-size: 11px;
+  }
+
+  .tui-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tui-tab {
+    padding: 4px 3px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+    text-align: center;
+  }
+
+  .tui-search {
+    max-width: none;
+    flex: 1 0 100%;
+  }
+
+  .tui-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(136px, 34%) minmax(0, 1fr);
+  }
+
+  .tui-pane-left {
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--fg) 42%, transparent);
+  }
+
+  .tui-detail {
+    padding: 10px 12px 12px;
+    gap: 9px;
+  }
+
+  .tui-d-title {
+    font-size: 16px;
+  }
+
+  .tui-copy {
+    font-size: 12.5px;
+    line-height: 1.48;
+  }
+
+  .tui-actions {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .tui-btn {
+    min-height: 34px;
+    padding: 5px 9px;
+    font-size: 10px;
+  }
+
+  .tui-fkey {
+    display: none;
+  }
+}

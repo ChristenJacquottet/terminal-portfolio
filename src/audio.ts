@@ -28,6 +28,7 @@ export type Cue =
   | "slosh"
   | "lampOn"
   | "boot"
+  | "degauss"
   // Cues added by features live in src/cues/*.ts (see the README there); any name is allowed.
   | (string & {});
 
@@ -187,6 +188,8 @@ export const audio: {
 const SVG_HEAD = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.2h2.6L9.2 3v10L5.6 9.8H3z"/>`;
 const ICON_ON = `${SVG_HEAD}<path d="M11.6 5.5a3.6 3.6 0 0 1 0 5"/><path d="M13.6 3.6a6.3 6.3 0 0 1 0 8.8"/></svg>`;
 const ICON_OFF = `${SVG_HEAD}<path d="M11.8 6l3.2 4"/><path d="M15 6l-3.2 4"/></svg>`;
+
+export const soundIcon = (isMuted: boolean) => (isMuted ? ICON_OFF : ICON_ON);
 
 /** Mounts the sound switch for the desk view: one of the HUD instruments (style.css `.sound-toggle`). */
 export function mountSoundToggle(parent: HTMLElement): HTMLButtonElement {
