@@ -2,6 +2,8 @@ import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object
 
 // The two cameras meet here, with the same line of sight in either direction.
 export const SILL = { x: 3.36, z: 2.245, pitchOut: -.12, pitchIn: -.09 } as const;
+/** How far the leaf opens, in radians. Gives the climber's right shoulder room. */
+export const SWING = 2.16;
 
 // Coordinates are in metres above the snow, shared by both sides of the threshold.
 export function boardingHatch(model: Group) {
@@ -48,7 +50,7 @@ export function boardingHatch(model: Group) {
     wheel,
     hinge,
     swing(k: number) {
-      hinge.rotation.y = k * 1.83;
+      hinge.rotation.y = k * SWING;
     },
     unlock(k: number) {
       wheel.rotation.z = outerWheel.rotation.z = -1.5 * Math.PI * k;

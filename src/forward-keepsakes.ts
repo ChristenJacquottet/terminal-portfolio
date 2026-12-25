@@ -5,7 +5,7 @@ import { mergeStaticLeaves } from './desk';
 
 // Deck-relative metres. The liner is at z = -1.92 and the galley bulkhead
 // faces the operator at x = +0.2775. Both portholes open through this liner.
-export function forwardKeepsakes(frame:Group|undefined, skull:Group|undefined, redraw:()=>void){
+export function forwardKeepsakes(frame:Group|undefined, redraw:()=>void){
   const group=new Group();
   group.name='Radio keepsakes';
   const map=personalMap(redraw);
@@ -15,12 +15,7 @@ export function forwardKeepsakes(frame:Group|undefined, skull:Group|undefined, r
   if(frame){
     prepareReunionFrame(frame);
     frame.name='Réunion print';
-    group.add(hang(frame,-.745,1.077,-1.92,.24));
-  }
-  if(skull){
-    skull.rotation.set(Math.PI/2,0,-Math.PI/2,'ZYX');
-    skull.name='Dallas steer skull';
-    group.add(hang(skull,-.14,1.88,-1.92,.20));
+    group.add(hang(frame,-.745,1.15,-1.92,.24));
   }
   const volumes=books(9);
   mergeStaticLeaves('books',volumes);

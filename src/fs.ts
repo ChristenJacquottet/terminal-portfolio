@@ -18,16 +18,29 @@ const file = (name: string, lines: () => Line[], extra: Partial<FileNode> = {}):
   ...extra,
 });
 
+// Pair a personal build with the earlier work that explored the same problem.
+const pairs = [
+  ["splatroll", "gateway-to-dallas"],
+  ["pundit", "invite-lerma"],
+  ["after-hours", "ai-bartender"],
+  ["ripecheck", "avocado-ripeness-detector"],
+  ["chartpatch", "embedded-analytics-console"],
+  ["content-gap-finder", "rag-crawler"],
+];
+
 export function projectCard(p: Project): Line[] {
   const byline = [p.client, p.role].filter(Boolean).join(" · ");
+  const related = pairs.find((pair) => pair.includes(p.slug))?.find((slug) => slug !== p.slug);
+  const next = related ? findFile(related) : undefined;
   return [
     [s(p.title, "bright"), s(`  ${p.year}`, "dim")],
     [s(byline, "dim")],
     ...(p.award ? [[s(`[${p.award}]`, "accent")]] : []),
     [],
-    [s(p.summary)],
+    ...p.summary.split("\n").flatMap((paragraph, i) => i ? [[], [s(paragraph)]] : [[s(paragraph)]]),
     [],
-    [s("→ ", "accent"), link("read the case study", p.url), s(`  ${p.url.replace(/^https?:\/\//, "")}`, "dim")],
+    [s("→ ", "accent"), link(p.linkLabel, p.url), s(`  ${new URL(p.url).hostname}`, "dim")],
+    ...(next?.node.project ? [[s("also  ", "dim"), run(next.node.project.title, `cat ${display(next.path)}`)]] : []),
   ];
 }
 
@@ -54,9 +67,9 @@ function build(): DirNode {
       [s(profile.headline, "bright")],
       [],
       [s(profile.summary)],
-      [s(profile.focus.replace("—", ", "))],
+      [s(profile.focus)],
       [],
-      [s("start here: ", "dim"), run("ls"), s(" · ", "dim"), run("projects"), s(" · ", "dim"), run("help")],
+      [run("2026 builds", "cat ~/now.txt"), s(" · ", "dim"), run("shipped work", "ls -l ~/shipped"), s(" · ", "dim"), run("projects"), s(" · ", "dim"), run("help")],
     ]),
   );
 
@@ -80,8 +93,13 @@ function build(): DirNode {
   add(
     me,
     file("now.txt", () => [
-      [s("creative technologist at ", "fg"), s(EMPLOYER, "bright"), s(`, ${profile.location.toLowerCase()}`)],
-      [s("building ", "fg"), run("crashers", "cat ~/open/crashers", "bright"), s(": invite an ai to your meeting like a coworker ", "fg"), s("[wip]", "accent")],
+      [s("2026  /  ", "accent"), s(profile.role), s(` at ${EMPLOYER} · ${profile.location}`, "bright")],
+      [],
+      [s("In the studio", "bright")],
+      ...projects.filter((p) => p.category === "project" && p.year === "2026" && !p.archived)
+        .map((p) => [run(p.title, `cat ~/projects/${fileName(p)}`), s(`  ${p.summary.split("\n")[0]}`)]),
+      [],
+      [s("On the job  ", "dim"), run("Invite LERMA", "cat ~/shipped/world-cup-host"), s(" · ", "dim"), run("all shipped work", "ls -l ~/shipped")],
     ]),
   );
 
@@ -109,7 +127,7 @@ function build(): DirNode {
     add(target, file(fileName(p), () => projectCard(p), { url: p.url, project: p, summary: p.title }));
   }
 
-  const open = dir("open", "open source, take these");
+  const open = dir("open", "open-source work in progress");
   for (const repo of OPEN) {
     add(
       open,

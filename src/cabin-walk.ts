@@ -6,6 +6,8 @@ import grid from './playable-walk-grid.json';
 // Keep eye height and lens continuous across the aft sill.
 export const STANDING_EYE = 1.64;
 export const walkingFov = (aspect: number) => aspect < 1 ? 72 : 61;
+/** The lowest a walker looks, in radians. There is no body to see, so the frame ends ahead of the feet. */
+export const LOOK_DOWN = .83;
 
 // This mask already includes the body radius and is available before bay meshes stream.
 const blocked=Uint8Array.from(atob(grid.bits),byte=>byte.charCodeAt(0));

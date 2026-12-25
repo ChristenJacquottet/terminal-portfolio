@@ -6,10 +6,9 @@ import {fitLiveDesk} from './forward-desk-layout';
 //
 // What's here is true to Christen: tennis (college team), Réunion and French Guiana (the globe and
 // the print), photography and filmmaking (the cameras, the slate, the studio light), computer
-// science (the notebook), the video call where the microphone died and everyone held up paper (the
-// card by the phone), and the rest of the "what's on your fridge" timeline: the moves from Réunion
+// science (the notebook), and the rest of the timeline: the moves from Réunion
 // to French Guiana, Normandy, Indiana, the UK and Dallas (the cork board, the suitcase, the plane),
-// longhorns in DFW, rugby, skateboards built for friends, the first bitcoin, the baccalauréat and
+// rugby, skateboards built for friends, the first bitcoin, the baccalauréat and
 // graduating from Taylor, and collecting digital art (the pixel portrait).
 //
 // Every prop has a name; src/layout.json can move, turn, scale or hide it (see layout.ts).
@@ -46,14 +45,17 @@ import type { GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import {
   addMapPostcards,
   addSwitchLeds,
-  avocadoSheet,
-  converterPinout,
-  crawlerPrintout,
+  dallas,
+  demoTwinCue,
+  dyeDropProof,
   fitCrtScreen,
-  pantryMap,
-  voiceStrip,
+  gapFinderListing,
+  island,
+  printTexture,
+  punditTicket,
+  splatRollPrint,
 } from "./alive";
-import { applyPose, currentLayout, poseOf } from "./layout";
+import { applyPose, currentLayout, editing, poseOf } from "./layout";
 import { features } from "./features";
 import type { PropCtx } from "./features/types";
 import { headphones } from "./headphones";
@@ -62,6 +64,33 @@ import { labServer, patchHook, cableColour, cableLoop, cableSpool, ethernetRun, 
 import type { Room } from "./room";
 
 export const BENCH_URL = "/models/bench.glb";
+export const handsetLift = .06;
+
+/** Lift just the flexible strain relief and the first turns of the helix.
+ * Work in metres in the holder's frame, then take the delta back into
+ * cable space (the imported kit has both rotated and scaled parents). */
+function rigPhoneLead(holder: Group) {
+  const lead = holder.getObjectByName("cable_low002")?.children[0];
+  if (!(lead instanceof Mesh)) return;
+  lead.updateWorldMatrix(true, false);
+  const local = holder.matrixWorld.clone().invert().multiply(lead.matrixWorld);
+  const inverse = local.clone().invert();
+  const up = new Vector3(0, handsetLift, 0).applyMatrix4(inverse)
+    .sub(new Vector3().applyMatrix4(inverse));
+  const plug = new Vector3(-.105, .067, .098), v = new Vector3();
+  const p = lead.geometry.attributes.position;
+  const delta = new Float32BufferAttribute(new Float32Array(p.count * 3), 3);
+  for (let i = 0; i < p.count; i++) {
+    const distance = v.fromBufferAttribute(p, i).applyMatrix4(local).distanceTo(plug);
+    const t = Math.min(1, Math.max(0, (.07 - distance) / .05));
+    const k = t * t * (3 - 2 * t);
+    delta.setXYZ(i, up.x * k, up.y * k, up.z * k);
+  }
+  lead.name = "handset-lead";
+  lead.geometry.morphTargetsRelative = true;
+  lead.geometry.morphAttributes.position = [delta];
+  lead.updateMorphTargets();
+}
 
 /** Decals (shadows, labels, paper) sit a hair above what they're on and win the depth test. */
 const decal = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
@@ -185,70 +214,136 @@ function penCup(kit: Object3D): Group | null {
 /** One floppy per featured project: what the label says, what the hover says, what loading it runs. */
 export type Disk = { label: string; title: string; command: string };
 
-/**
- * The work: a beige floppy box with a 5¼" disk for each project, fanned back so every label shows
- * above the one in front. Each disk is its own group (userData.hotspot), so it can be lifted out and
- * loaded into the Disk II; its place in the box is kept in userData.slot to put it back.
- */
+/** A 5¼" jacket. Reserve the first 30 points for the title so it clears the next disk. */
+function diskFace(disk: Disk, i: number) {
+  const inks = ["#ae2513", "#07585c", "#1e457e", "#aa4211", "#852338", "#105a47", "#3e3165"];
+  const ink = inks[i % inks.length];
+  const number = String(i + 1).padStart(2, "0");
+  return printTexture(320, 320, (c) => {
+    const jacket = c.createLinearGradient(0, 0, 320, 292);
+    jacket.addColorStop(0, "#17171b");
+    jacket.addColorStop(0.43, "#393738");
+    jacket.addColorStop(0.55, "#252424");
+    jacket.addColorStop(1, "#111418");
+    c.fillStyle = jacket;
+    c.fillRect(0, 0, 320, 320);
+    c.strokeStyle = "#111014";
+    c.strokeRect(4, 4, 312, 312);
+    c.strokeStyle = "#54504b";
+    c.strokeRect(6, 6, 308, 308);
+    for (let j = 0; j < 4; j++) {
+      c.fillStyle = "#111215";
+      c.fillRect(13, 257 + j * 9, 60, 4);
+      c.fillRect(247, 257 + j * 9, 60, 4);
+    }
+    const circle = (x: number, y: number, radius: number, color: string | CanvasGradient) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.fill();
+    };
+    const ring = c.createLinearGradient(118, 120, 194, 188);
+    for (const [stop, col] of ["#524947", "#e2dbbe", "#706a60", "#eee4c7", "#726159"].entries())
+      ring.addColorStop(stop / 4, col);
+    circle(160, 164, 49, "#121315");
+    circle(160, 164, 47, "#4c4540");
+    circle(160, 164, 44, "#151314");
+    circle(160, 164, 39, ring);
+    circle(160, 164, 34, "#2a2724");
+    circle(160, 164, 33, ring);
+    circle(160, 164, 28, "#070609");
+    circle(211, 186, 6, "#726559");
+    circle(211, 186, 5, "#06070a");
+    c.beginPath();
+    c.roundRect(145, 224, 30, 81, 15);
+    c.fill();
+    c.save();
+    c.clip();
+    c.strokeStyle = "#423535";
+    for (let r = 63; r < 142; r += 2.5) {
+      c.beginPath();
+      c.arc(160, 164, r, 0, Math.PI);
+      c.stroke();
+    }
+    c.restore();
+    c.fillStyle = "#0f1214";
+    c.fillRect(311, 86, 9, 22);
+    // Cream stock with a printed tab, ruled metadata and an inked catalogue number.
+    c.fillStyle = "#fcf1d7";
+    c.beginPath();
+    c.roundRect(10, 5, 300, 81, 4);
+    c.fill();
+    c.fillStyle = ink;
+    c.fillRect(14, 8, 37, 26);
+    c.font = "bold 20px Consolas, monospace";
+    c.fillStyle = "#fff7de";
+    c.fillText(number, 20, 28);
+    c.fillStyle = "#111b22";
+    c.font = "900 26px Arial, sans-serif";
+    c.fillText(disk.label, 58, 29, 246);
+    c.fillStyle = ink;
+    c.fillRect(15, 37, 290, 3);
+    c.font = "bold 11px Consolas, monospace";
+    c.fillText("C. JACQUOTTET   /   DALLAS, TX", 17, 55, 225);
+    c.fillText("SIDE A", 262, 55, 43);
+    for (const [j, stripe] of ["#c53e28", "#e78625", "#ecbb3b", "#208474", "#215282"].entries()) {
+      c.fillStyle = stripe;
+      c.fillRect(15 + 23 * j, 63, 23, 16);
+    }
+    c.fillStyle = "#202325";
+    c.font = "bold 12px Consolas, monospace";
+    c.fillText("5¼   •   2026", 145, 76);
+    for (let j = 0; j < 18; j++) c.fillRect(248 + j * 3.2, 63, (j % 3) + 0.6, 16);
+  });
+}
+
+/** Staggered dividers carry the disks. Each holder keeps its own slot and drive animation. */
 function diskBox(disks: Disk[]): Group {
   const g = new Group();
-  const W = 0.152;
-  const D = 0.06 + disks.length * 0.016;
-  const plastic = new MeshStandardMaterial({ color: "#d6c9ab", roughness: 0.5 });
-  const wall = (w: number, h: number, d: number, x: number, z: number) => {
-    const m = new Mesh(new BoxGeometry(w, h, d), plastic);
-    m.position.set(x, h / 2, z);
-    g.add(m);
-  };
-  wall(W, 0.004, D, 0, 0); // floor
-  wall(W, 0.03, 0.004, 0, D / 2); // low front, so the labels show
-  wall(W, 0.07, 0.004, 0, -D / 2); // tall back
-  for (const x of [-W / 2, W / 2]) wall(0.004, 0.05, D, x, 0);
+  const W = 0.152, D = 0.06 + disks.length * 0.016;
+  const plastic = new MeshStandardMaterial({ color: "#cb6a29", roughness: 0.51 });
+  const tray: BoxGeometry[] = [];
+  const wall = (w: number, h: number, d: number, x: number, z: number) =>
+    tray.push(new BoxGeometry(w, h, d).translate(x, h / 2, z));
+  wall(W, 0.004, D, 0, 0);
+  wall(W, 0.028, 0.004, 0, D / 2);
+  wall(W, 0.079, 0.004, 0, -D / 2);
+  for (const x of [-W / 2, W / 2]) wall(0.004, 0.055, D, x, 0);
 
-  const sleeve = new MeshStandardMaterial({ color: "#1f1d1b", roughness: 0.6 });
-  const tabs = ["#b8412c", "#d39b32", "#2f6f6b", "#ece2cc", "#9d968a", "#b8412c", "#d39b32", "#2f6f6b"];
+  const badge = printTexture(400, 64, (c) => {
+    c.fillStyle = "#fff3d5";
+    c.font = "bold 42px Consolas, monospace";
+    c.textAlign = "center";
+    c.fillText("CJ  /  2026", 200, 47);
+  }, "#17191a");
+  const label = new Mesh(new PlaneGeometry(0.103, 0.0165), new MeshStandardMaterial({ map: badge, roughness: 0.55 }));
+  label.position.set(0, 0.015, D / 2 + 0.0022);
+  g.add(label);
+
+  // The front uses the whole print. The remaining faces sample a dark patch of
+  // the jacket, keeping the animated disk to a single draw call.
+  const jacket = new BoxGeometry(0.133, 0.133, 0.0018);
+  const uv = jacket.attributes.uv;
+  for (const face of jacket.groups) {
+    if (face.materialIndex === 4) continue;
+    for (let j = face.start; j < face.start + face.count; j++) uv.setXY(jacket.index!.getX(j), 0.17, 0.5);
+  }
+  jacket.clearGroups();
   disks.forEach((disk, i) => {
-    // The front of the sleeve: the hub ring, the read window, the write-protect notch and a label.
-    const face = canvas(256, 256, (c) => {
-      c.fillStyle = "#1f1d1b";
-      c.fillRect(0, 0, 256, 256);
-      c.strokeStyle = "#3a3633";
-      c.lineWidth = 10;
-      c.beginPath();
-      c.arc(128, 150, 34, 0, Math.PI * 2);
-      c.stroke();
-      c.fillStyle = "#0c0b0a";
-      c.beginPath();
-      c.arc(128, 150, 22, 0, Math.PI * 2);
-      c.fill();
-      c.beginPath();
-      c.roundRect(116, 196, 24, 54, 12);
-      c.fill();
-      c.fillRect(250, 70, 6, 22);
-      // the label, across the top, with a coloured tab
-      c.fillStyle = "#ece2cc";
-      c.fillRect(14, 10, 228, 62);
-      c.fillStyle = tabs[i % tabs.length];
-      c.fillRect(14, 10, 228, 12);
-      c.fillStyle = "#1d2a6b";
-      c.font = "italic bold 25px 'Marker Felt', 'Comic Sans MS', cursive";
-      c.textBaseline = "middle";
-      const text = disk.label.length > 17 ? `${disk.label.slice(0, 16)}…` : disk.label;
-      c.fillText(text, 22, 48, 212);
-    });
-    const front = new MeshStandardMaterial({ map: face, roughness: 0.6 });
-    const sheet = new Mesh(new BoxGeometry(0.133, 0.133, 0.0018), [sleeve, sleeve, sleeve, sleeve, front, sleeve]);
     const holder = new Group();
-    holder.add(sheet);
-    // Standing on edge, leaning back, each one further back and a little higher than the last.
-    const z = D / 2 - 0.022 - i * 0.016;
-    holder.position.set(0, 0.0665 + 0.004 + i * 0.006, z);
-    holder.rotation.x = -0.28;
+    holder.add(new Mesh(jacket, new MeshStandardMaterial({ map: diskFace(disk, i), roughness: 0.67 })));
+    const z = D / 2 - 0.023 - i * 0.016;
+    const tilt = -0.24;
+    const seat = 0.004 + i * 0.011;
+    if (i) wall(0.138, seat, 0.012, 0, z - Math.sin(tilt) * 0.0665);
+    holder.position.set(0, seat + Math.cos(tilt) * 0.0665, z);
+    holder.rotation.x = tilt;
     holder.userData.slot = { position: holder.position.clone(), rotation: holder.rotation.clone() };
     holder.userData.hotspot = { kind: "disk", label: disk.title, hint: "load project", nav: true, command: disk.command };
     holder.name = `disk:${disk.label.toLowerCase()}`;
     g.add(holder);
   });
+  g.add(new Mesh(mergeGeometries(tray), plastic));
   return g;
 }
 
@@ -337,11 +432,43 @@ function shelf(x: number, y: number, wallZ: number, w: number, d: number): Group
 export function books(n: number): Group {
   const g = new Group();
   const cloth = ["#5a3a28", "#2f6f6b", "#b8412c", "#d39b32", "#1f1d1b", "#ece2cc", "#3f5f8c", "#7a4a35", "#9d968a"];
+  // One atlas for the travel journals and technical volumes. Leave an unprinted
+  // margin on each spine for the boards and a strip of page edges at the bottom.
+  const titles = ["RÉUNION", "GUYANE", "NORMANDIE", "INDIANA", "LONDON", "DALLAS", "BASIC", "OPTICS", "35 MM"];
+  const map = printTexture(48 * n, 336, (c) => {
+    for (let i = 0; i < n; i++) {
+      c.save();
+      c.translate(48 * i, 0);
+      c.fillStyle = cloth[i % cloth.length];
+      c.fillRect(0, 0, 48, 320);
+      c.fillStyle = [3, 5, 8].includes(i) ? "#2d2a26" : "#fce5ac";
+      for (const y of [15, 21, 253, 293, 299]) c.fillRect(5, y, 38, 2);
+      c.textAlign = "center";
+      c.font = "bold 19px Consolas, monospace";
+      c.fillText(String(i + 1).padStart(2, "0"), 24, 280);
+      c.translate(16, 137);
+      c.rotate(-Math.PI / 2);
+      c.font = "bold 25px Georgia, serif";
+      c.fillText(titles[i % titles.length], 0, 16, 199);
+      c.restore();
+    }
+  });
+  const binding = new MeshStandardMaterial({ map, roughness: 0.83 });
   let x = 0;
   for (let i = 0; i < n; i++) {
     const h = 0.17 + ((i * 37) % 7) * 0.008;
     const t = 0.018 + ((i * 13) % 5) * 0.004;
-    const book = new Mesh(new BoxGeometry(t, h, 0.13), new MeshStandardMaterial({ color: cloth[i % cloth.length], roughness: 0.8 }));
+    const geo = new BoxGeometry(t, h, 0.13);
+    const { uv, normal } = geo.attributes;
+    for (let j = 0; j < uv.count; j++) {
+      const spine = normal.getZ(j) > 0;
+      const paper = normal.getY(j) > 0 || normal.getZ(j) < 0;
+      const x = spine ? 2 + uv.getX(j) * 44 : 2;
+      const v = paper ? 8 : 20 + uv.getY(j) * 312;
+      uv.setXY(j, (i + x / 48) / n, v / 336);
+    }
+    geo.clearGroups();
+    const book = new Mesh(geo, binding);
     book.position.set(x + t / 2, h / 2, 0);
     if (i === n - 1) {
       book.rotation.z = -0.32; // the last one leans on the rest
@@ -434,64 +561,85 @@ export function personalMap(onReady: () => void) {
   return map;
 }
 
-/** An open graph-paper notebook with a BASIC doodle (the pencil is its own prop). */
+/** The two leaves share a single graph-paper spread with a taped Dallas print. */
 function notebook(): Group {
   const g = new Group();
-  const page = canvas(512, 704, (ctx) => {
-    ctx.fillStyle = "#f4f0e2";
-    ctx.fillRect(0, 0, 512, 704);
-    ctx.strokeStyle = "rgba(80,140,170,0.35)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= 512; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 704); ctx.stroke(); }
-    for (let y = 0; y <= 704; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
-    ctx.fillStyle = "rgba(40,40,50,0.85)";
-    ctx.font = "26px 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive";
-    const lines = ["10 REM imagination", "20 REM  -> implementation", "30 PRINT \"HELLO, WORLD\"", "40 GOTO 30", "", "RUN"];
-    lines.forEach((l, i) => ctx.fillText(l, 36, 80 + i * 48));
-    ctx.strokeStyle = "rgba(40,40,50,0.7)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(300, 420, 160, 120); // a little screen sketch
-    ctx.beginPath(); ctx.moveTo(320, 560); ctx.lineTo(440, 560); ctx.stroke();
-  });
+  const page = printTexture(720, 492, (c) => {
+    c.fillStyle = "#5b91b547";
+    for (let x = 0; x < 720; x += 16) c.fillRect(x, 0, 1, 492);
+    for (let y = 0; y < 492; y += 16) c.fillRect(0, y, 720, 1);
+    const blue = "#183969";
+    const pen = "bold 25px 'Segoe Print', 'Bradley Hand', cursive";
+    c.fillStyle = blue;
+    c.font = pen;
+    c.fillText("Christen Jacquottet", 22, 47, 310);
+    c.fillStyle = "#b02e22";
+    c.fillRect(21, 55, 271, 2);
+    c.save();
+    c.translate(44, 92);
+    c.rotate(-0.09);
+    c.fillStyle = "#3b2f1e49";
+    c.fillRect(3, 6, 244, 264);
+    c.fillStyle = "#fffcf3";
+    c.fillRect(0, 0, 244, 264);
+    dallas(c, 13, 14, 218, 190);
+    c.fillStyle = blue;
+    c.fillText("Dallas, TX", 51, 243, 165);
+    c.fillStyle = "#d3ab6399";
+    c.rotate(0.04);
+    c.fillRect(68, -21, 111, 39);
+    c.restore();
+    // The pencil crosses the lower left and the spectacles sit over the gutter.
+    c.fillStyle = "#a2422a";
+    c.font = "bold 16px Consolas, monospace";
+    c.fillText("FR   →   IN   →   TX", 30, 461);
+    c.fillStyle = blue;
+    c.font = "bold 32px 'Segoe Print', 'Bradley Hand', cursive";
+    c.fillText("What if...?", 463, 59, 230);
+    c.font = "bold 20px Consolas, monospace";
+    const lines = ["10 REM IMAGINATION", "20 REM IMPLEMENTATION", '30 PRINT "HELLO, WORLD"', "40 GOTO 30"];
+    lines.forEach((line, i) => c.fillText(line, 405, 139 + i * 32, 284));
+    c.save();
+    c.translate(515, 283);
+    c.rotate(0.058);
+    c.strokeStyle = blue;
+    c.lineWidth = 3;
+    c.lineJoin = "round";
+    c.stroke(new Path2D("M0 1L137 0L134 89L1 91Z M9 9L128 11L126 79L10 81Z M1 91L-13 127L156 128L134 89 M-13 127L-12 134L154 135L156 128 M11 100H128 M6 108H134 M21 116H113"));
+    c.fillStyle = blue;
+    c.font = pen;
+    c.fillText("] RUN", 22, 56, 95);
+    c.strokeStyle = "#ad3c28";
+    c.stroke(new Path2D("M-31 -51Q-19 -15 -64 -2M-57 -13L-64 -2L-51 3"));
+    c.restore();
+    c.font = "bold 15px Consolas, monospace";
+    c.fillText("BASIC   /   APPLE II", 493, 467);
+    const crease = c.createLinearGradient(310, 0, 413, 0);
+    crease.addColorStop(0, "#58391c00");
+    crease.addColorStop(0.49, "#43382752");
+    crease.addColorStop(0.5, "#35291f91");
+    crease.addColorStop(0.51, "#43382752");
+    crease.addColorStop(1, "#58391c00");
+    c.fillStyle = crease;
+    c.fillRect(310, 0, 103, 492);
+  }, "#f8f2de");
+
   const cover = new MeshStandardMaterial({ color: "#2f4a3a", roughness: 0.8 });
   const base = new Mesh(new BoxGeometry(0.31, 0.006, 0.21), cover);
   base.position.y = 0.003;
-  const paperMat = new MeshStandardMaterial({ map: page, roughness: 0.9, ...decal });
-  const left = new Mesh(new BoxGeometry(0.15, 0.004, 0.205), new MeshStandardMaterial({ color: "#f1ecdd", roughness: 0.9 }));
-  left.position.set(-0.077, 0.008, 0);
-  const right = new Mesh(new PlaneGeometry(0.15, 0.205), paperMat);
-  right.rotation.x = -Math.PI / 2;
-  right.position.set(0.077, 0.0062, 0);
-  const rightBlock = new Mesh(new BoxGeometry(0.15, 0.0005, 0.205), new MeshStandardMaterial({ color: "#f1ecdd", roughness: 0.9 }));
-  rightBlock.position.set(0.077, 0.0059, 0);
-  g.add(base, left, rightBlock, right);
-  return g;
-}
-
-/** A folded paper card: “CAN YOU HEAR ME?”, in pencil. */
-function card(): Group {
-  const g = new Group();
-  const map = canvas(512, 256, (ctx) => {
-    ctx.fillStyle = "#f7f3e8";
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.fillStyle = "rgba(50,50,60,0.85)";
-    ctx.font = "bold 58px 'Marker Felt', 'Comic Sans MS', cursive";
-    ctx.textAlign = "center";
-    ctx.fillText("CAN YOU", 256, 110);
-    ctx.fillText("HEAR ME?", 256, 180);
-  });
-  const face = new MeshStandardMaterial({ map, roughness: 0.9, side: DoubleSide });
-  const back = new MeshStandardMaterial({ color: "#f1ecdf", roughness: 0.9, side: DoubleSide });
-  const w = 0.11;
-  const h = 0.06;
-  const tilt = 0.32;
-  for (const [mat, dir] of [[face, 1], [back, -1]] as const) {
-    const panel = new Mesh(new PlaneGeometry(w, h), mat);
-    panel.position.set(0, (h / 2) * Math.cos(tilt), (dir * h * Math.sin(tilt)) / 2);
-    panel.rotation.x = -dir * tilt;
-    if (dir < 0) panel.rotation.y = Math.PI;
-    g.add(panel);
+  const blocks = mergeGeometries([
+    new BoxGeometry(0.15, 0.004, 0.205).translate(-0.077, 0.008, 0),
+    new BoxGeometry(0.15, 0.0005, 0.205).translate(0.077, 0.0059, 0),
+  ]);
+  const spread = new PlaneGeometry(0.304, 0.205, 76, 1).rotateX(-Math.PI / 2);
+  const pos = spread.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    pos.setY(i, x < 0 ? 0.0102 : x === 0 ? 0.0061 : 0.0064);
   }
+  spread.computeVertexNormals();
+  g.add(base, new Mesh(blocks, new MeshStandardMaterial({ color: "#ead8b3", roughness: 0.94 })),
+    new Mesh(spread, new MeshStandardMaterial({ map: page, roughness: 0.92, ...decal })));
   return g;
 }
 
@@ -581,58 +729,19 @@ function pennant(): Mesh {
   return m;
 }
 
-/** The print in the frame: Réunion's peaks over the Indian Ocean, as a screen-print. */
+/** Signed travel print, in the same inks as the SplatRoll contact print. */
 function reunionPrint() {
-  return canvas(
-    384,
-    512,
-    (g) => {
-      const sky = g.createLinearGradient(0, 0, 0, 300);
-      sky.addColorStop(0, "#f2c9a0");
-      sky.addColorStop(1, "#f6e3c4");
-      g.fillStyle = sky;
-      g.fillRect(0, 0, 384, 512);
-      g.fillStyle = "#f7d27a";
-      g.beginPath();
-      g.arc(250, 170, 46, 0, Math.PI * 2);
-      g.fill();
-      const ridge = (color: string, base: number, peaks: [number, number][]) => {
-        g.fillStyle = color;
-        g.beginPath();
-        g.moveTo(0, 512);
-        g.lineTo(0, base);
-        for (const [x, y] of peaks) g.lineTo(x, y);
-        g.lineTo(384, base);
-        g.lineTo(384, 512);
-        g.fill();
-      };
-      ridge("#b98a7a", 300, [[60, 230], [120, 180], [170, 205], [220, 140], [270, 200], [330, 230]]);
-      ridge("#6f6a5a", 340, [[40, 300], [110, 250], [160, 290], [230, 230], [300, 280], [360, 300]]);
-      ridge("#3f5a48", 380, [[80, 350], [150, 330], [240, 360], [320, 340]]);
-      g.fillStyle = "#2f6f8a";
-      g.fillRect(0, 400, 384, 112);
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      for (let y = 412; y < 512; y += 14) g.fillRect(20 + ((y * 7) % 60), y, 120, 2);
-      // a palm on the left
-      g.strokeStyle = "#243326";
-      g.lineWidth = 6;
-      g.beginPath();
-      g.moveTo(70, 512);
-      g.quadraticCurveTo(80, 420, 60, 330);
-      g.stroke();
-      g.fillStyle = "#243326";
-      for (let a = -2.6; a < 0.4; a += 0.5) {
-        g.beginPath();
-        g.ellipse(60 + Math.cos(a) * 34, 330 + Math.sin(a) * 18, 40, 7, a, 0, Math.PI * 2);
-        g.fill();
-      }
-      // paper border
-      g.strokeStyle = "#f4ecd8";
-      g.lineWidth = 26;
-      g.strokeRect(0, 0, 384, 512);
-    },
-    false, // glTF UVs
-  );
+  const print = printTexture(420, 560, (g) => {
+    island(g, 19, 19, 382, 411);
+    g.fillStyle = "#143f42";
+    g.textAlign = "center";
+    g.font = "900 59px Arial, sans-serif";
+    g.fillText("LA RÉUNION", 210, 493, 379);
+    g.font = "bold 17px Consolas, monospace";
+    g.fillText("OCÉAN INDIEN     •     C. JACQUOTTET", 210, 531, 365);
+  });
+  print.flipY = false; // glTF UVs
+  return print;
 }
 
 /** A brass physical bitcoin, the kind people bought in 2016. */
@@ -803,7 +912,7 @@ function pixelPortrait(): Group {
 function corkboard(redraw: () => void): Group {
   const W = 512;
   const H = 360;
-  const art = canvas(W, H, (g) => {
+  const art = printTexture(W, H, (g) => {
     g.fillStyle = "#a87a4f";
     g.fillRect(0, 0, W, H);
     for (let i = 0; i < 4200; i++) {
@@ -929,7 +1038,10 @@ export async function addProps(
   let into: Object3D = scene;
   let rackCtx: PropCtx["rack"] = null;
   const put = (name: string, o: Object3D) => {
-    o.name = name;
+    // The editor picks by layout key. In the cabin use the project's caption
+    // instead of the HUD's old per-layout names ("Ripeness sheet", etc.).
+    const hotspot = o.userData.hotspot;
+    o.name = !editing && hotspot?.kind === "paper" ? `paper:${hotspot.label}` : name;
     o.userData.home = poseOf(o); // where the code put it, for the editor's reset
     o.traverse((m) => {
       const mesh = m as Mesh;
@@ -949,7 +1061,6 @@ export async function addProps(
   // The window sill: things stand on it inside the reveal, against the glass.
   const sill = room.window;
   const onSill = (o: Object3D, x: number, opts: PlaceOpts) => place(o, x, wall + 0.09, { ...opts, y: 0.201, shadow: true });
-  const mid = (min.x + max.x) / 2;
 
   // The code-made props first: they cost nothing to load.
   // The ceramic is already 9.5 cm tall. Invisible steam billboards extend below its origin.
@@ -959,7 +1070,6 @@ export async function addProps(
   put("mug", cup);
   put("floppies", place(diskBox(disks), min.x - 0.14, max.z - 0.02, { width: Math.max(0.152, 0.06 + disks.length * 0.016), rotY: 0.25 }));
   put("notebook", place(notebook(), min.x + 0.02, max.z + 0.17, { width: 0.31, rotY: 0.12 }));
-  put("card", place(card(), max.x + 0.42, max.z - 0.14, { width: 0.11, rotY: -0.55 }));
   // Hang the racquet from the two pegs on the surviving galley partition.
   if ("windowFrame" in room) {
     const bat = racquet();
@@ -999,7 +1109,8 @@ export async function addProps(
     put("corkboard", onWall(corkboard(onChange), shelfX, 0.32, 0.3));
     put("mortarboard", onSill(mortarboard(), sill.x0 - 0.09, { width: 0.18, rotY: 0.3 }));
 
-    // Period paper props from published work: one opaque material each, hoisted onto their holder.
+    // Keep the original placement IDs for saved layouts and physical support audits.
+    // Each printed project uses a single material and a hotspot on the holder.
     const hoistSpot = (sheet: Mesh, holder: Group) => {
       if (sheet.userData.hotspot) {
         holder.userData.hotspot = sheet.userData.hotspot;
@@ -1012,11 +1123,11 @@ export async function addProps(
     const paperOnWall = (sheet: Mesh, x: number, y: number, z: number, height: number) =>
       hoistSpot(sheet, hang(sheet, x, y, z, height));
 
-    put("crawler", paperOnDesk(crawlerPrintout(), 0.145, 0.395, { width: 0.195, rotY: -0.14, y: 0.0018 }));
-    put("converter", paperOnWall(converterPinout(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
-    put("avocados", paperOnDesk(avocadoSheet(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
-    put("voicestrip", paperOnDesk(voiceStrip(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
-    put("pantrymap", paperOnDesk(pantryMap(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
+    put("crawler", paperOnDesk(splatRollPrint(), 0.026, 0.341, { width: 0.178, rotY: -0.14, y: 0.0018 }));
+    put("converter", paperOnWall(demoTwinCue(), shelfX - 0.065, 0.315, wall + 0.006, 0.205));
+    put("avocados", paperOnDesk(dyeDropProof(), -0.462, 0.095, { width: 0.138, rotY: 0.18, y: 0.0014 }));
+    put("voicestrip", paperOnDesk(punditTicket(), 0.695, 0.242, { width: 0.164, rotY: -0.45, y: 0.0014 }));
+    put("pantrymap", paperOnDesk(gapFinderListing(), -0.635, 0.478, { width: 0.182, rotY: 0.22, y: 0.0014 }));
   }
   if ('deck' in room) fitLiveDesk(props, room, 'fixtures');
   onChange();
@@ -1073,7 +1184,13 @@ export async function addProps(
       handset.name = "handset";
       phone.add(handset);
     }
-    put("phone", place(phone, max.x + 0.36, back + 0.22, { height: 0.12, rotY: -0.45 })); // by height: the coiled cord is long
+    const holder = place(phone, max.x + 0.36, back + 0.22, { height: 0.12, rotY: -0.35, shadow: false });
+    // The trailing cord doubles the footprint. Keep the contact shadow under the base.
+    const contact = blob(.23, .25);
+    contact.position.set(.025, .0006, .157);
+    holder.add(contact);
+    rigPhoneLead(holder);
+    put("phone", holder);
   }
   add("answering", (o) => place(o, max.x + 0.14, back + 0.08, { width: 0.14, rotY: -0.2 })); // behind the drives, with the phone
   if (byName.pens) {
@@ -1233,8 +1350,7 @@ export async function addProps(
   }
   if ("windowFrame" in room && byName.frame) {
     prepareReunionFrame(byName.frame);
-    byName.frame.rotation.x = -0.1; // leaning on the shelf, against the wall
-    put("frame", place(byName.frame, shelfX - 0.05, wall + 0.06, { height: 0.24, y: shelfY, shadow: true }));
+    put("frame", onWall(byName.frame, shelfX - 0.05, shelfY, 0.24));
   }
   // Features (src/features) add or re-dress their props here, so they're prepared with the rest.
   if ("windowFrame" in room) {
@@ -1270,10 +1386,6 @@ export async function addProps(
       studyAssets?.(byName);
       return;
     }
-    add("longhorn", (o) => { // above the map
-      o.rotation.set(Math.PI / 2, 0, -Math.PI / 2, "ZYX"); // face out from the wall, nose down
-      return hang(o, mid, 1.02, wall, 0.2); // a steer skull over the map, DFW style
-    });
     add("biplane", (o) => onSill(o, sill.x0 + 0.18, { width: 0.24, rotY: 0.5 }));
     add("rugby", (o) => place(o, room.desk.minX - 0.45, wall + 0.75, { width: 0.28, rotY: -0.4, y: floor, shadow: true }));
     add("chair", (o) => place(o, min.x - 0.62, front + 0.32, { height: 0.85, rotY: 0.9, y: floor, shadow: true }));
@@ -1289,12 +1401,12 @@ export async function addProps(
       const pegX = room.desk.maxX + 0.62;
       const onPeg = (name: string, o: Object3D, x: number, y: number, h: number, hotspot: ReturnType<typeof spot>) => {
         const holder = put(name, hang(o, pegX + x, y, wall + 0.012, h));
-        holder.userData.hotspot = hotspot;
+        holder.userData.hotspot = { ...hotspot, kind: "rattle" };
         return holder;
       };
       // (the lower board is behind the PVM and the Mac from the chair, so these go along the top)
       onPeg("tape", tapeRoll(), -0.125, 0.95, 0.058, spot("electrical tape", "black, always black"));
-      onPeg("cableloop", cableLoop("#1f1d1b"), 0.245, 0.985, 0.09, { ...spot("a hank of cable", "coiled, for once"), kind: "swing" });
+      onPeg("cableloop", cableLoop("#1f1d1b"), 0.245, 0.985, 0.09, spot("a hank of cable", "coiled, for once"));
       onPeg("rule", steelRule(), 0.06, 0.985, 0.028, spot("steel rule", "twelve inches"));
     }
     // A trailing ivy on the end of the wall shelf, the vines hanging over its edge; the Kiev next to it.

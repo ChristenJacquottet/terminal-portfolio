@@ -1,4 +1,6 @@
 import { audio } from "./audio";
+import { answer, architecture } from "./features/homelab-ai";
+import { requestTour } from "./features/tour-request";
 import { EMPLOYER, FOLDERS, HOST, SOCIAL, STACK, USER, art, endYear, fileName, profile, projects } from "./content";
 import { HOME, display, findFile, lookup, resolve, type DirNode, type Node } from "./fs";
 import { isBlock, link, pad, run, s, swatch, text, type Line, type Span } from "./output";
@@ -389,6 +391,31 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
+  ask: {
+    desc: "ask Relay 23 about Christen’s work",
+    usage: "ask <question>  ·  ask what did Christen build for the Super Bowl?",
+    run: args => {
+      audio.play("rackTap", { pan: .55, volume: .5 });
+      audio.play("shortwave-carrier", { pan: -.32, volume: .65 });
+      return answer(args.join(" "));
+    },
+  },
+  "7.18": {
+    desc: "tune Relay 23",
+    hidden: true,
+    usage: "7.18 MHz [question]",
+    run: (args, ctx) => COMMANDS.ask.run(args[0]?.toLowerCase() === "mhz" ? args.slice(1) : args, ctx),
+  },
+  arch: { desc: "how the terminal and 3D cabin run", run: architecture },
+  perf: { desc: "rendering and audio specs", run: architecture },
+  tour: {
+    desc: "20s snowcat tour · touch or press any key to stop",
+    run: (_, ctx) => {
+      requestTour();
+      ctx.term.stepBack();
+      return [[s("Relay 23 · tour · any key to stop", "dim")]];
+    },
+  },
   exit: {
     desc: "step back from the screen and look at the desk",
     run: (_, ctx) => {
@@ -409,7 +436,7 @@ export const COMMANDS: Record<string, Command> = {
       [s("salvage robotics refit       ", "dim"), link("Model and material credits", REFIT_CREDITS), s(" · CC BY 4.0, CC0 and original Blender work")],
       [s("crawler exterior             ", "dim"), link("Kharkovchanka by Snupp", "https://sketchfab.com/3d-models/kharkovchanka-dc183abfd28048f5839d1edb43f660e3"), s(" · CC BY 4.0")],
       [s("crawler materials and cargo  ", "dim"), link("Poly Haven", "https://polyhaven.com"), s(" and "), link("ambientCG", "https://ambientcg.com"), s(" · CC0. "), link("Cargo credits", "/models/relay-cargo.LICENSE.txt")],
-      [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, card, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],
+      [s("                             ", "dim"), s("made in code: the Kharkivchanka radio cabin, the racquet, notebook, floppies, mug, pennant, bitcoin, Rubik's cube, grad cap, cork board, diploma and pixel portrait")],
       [s("sound                        ", "dim"), s("Web Audio synthesis, CC0 desk foley and ElevenLabs field sounds. "), link("Recording credits & prompts", "/audio/CREDITS.md")],
       [s("                             ", "dim"), s("distance low-pass curve adapted from "), link("portfolio-website", "https://github.com/henryjeff/portfolio-website"), s(" by Henry Heffernan (MIT)")],
       [s("fonts                        ", "dim"), s("IBM Plex Mono, VT323 (SIL Open Font License)")],

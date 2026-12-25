@@ -30,7 +30,7 @@ Keep references **clinical, understated, and unbranded** — the way a tired eng
 
 ## 3. Protagonist & Origin of the Vehicle
 
-- **Protagonist:** **Solo — Christen (first-person).** Do **not** invent other crew members (no Nika, Oleg, or Irena). Every personal object at the desk (shipped portfolio floppies, Dallas steer skull, Réunion print, college tennis racquet, Walkman, cameras, postcards) belongs to the same person — grabbed when bugging out.
+- **Protagonist:** **Solo — Christen (first-person).** Do **not** invent other crew members (no Nika, Oleg, or Irena). Every personal object at the desk (shipped portfolio floppies, Réunion print, college tennis racquet, Walkman, cameras, postcards) belongs to the same person — grabbed when bugging out.
 - **How the Kharkivchanka was acquired (Mid-Build Prepper Rescue):**
   - Seeing AI consolidation accelerate in 2030–2031, you looked for an off-grid shelter with **zero microchips**, mechanical diesel injection, tracked mobility, and arctic-grade insulation.
   - You tracked down a stripped 1958 Soviet **Kharkivchanka** at a US Cold War / polar collector's yard and started converting it.

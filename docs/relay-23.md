@@ -133,7 +133,7 @@ If a second PR makes sense, start with a walkable layout made of plain partition
 
 ## Opening the desk
 
-The desktop opening uses the room’s own dusk reflection map. Previously each visitor rendered six views of the fully furnished room and filtered the result before seeing the desk. The default scene now loads those filtered values directly. Night watch fetches its own 241,679-byte filtered capture on first use. Switching the lamp updates its direct light and reflected intensity. The layout editor, the bake tool and startup recovery from a missing dusk file can still capture the room live. Portrait and landscape phones use the studio lighting budget.
+The desktop opening uses the room’s own dusk reflection map. Previously each visitor rendered six views of the fully furnished room and filtered the result before seeing the desk. The default scene now loads those filtered values directly. Night watch fetches its own 241,679-byte filtered capture on first use. Switching the lamp updates its direct light and reflected intensity. The layout editor, the bake tool and startup recovery from a missing dusk file can still capture the room live. Phones read the same dusk and night files at the same strength and never capture the room themselves. The older studio map is only a fallback for a phone whose dusk file is missing.
 
 To refresh the bake after changing the default desk layout or lighting, start the development server, then run `python scripts/bake-desk-reflections.py http://localhost:5173` from a Python environment with Playwright and Chromium installed. Add `--time night` to regenerate the night-watch capture. The script records the 64 px probe’s complete cube-UV roughness levels into a gzip-compressed half-float texture.
 

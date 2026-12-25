@@ -54,7 +54,6 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
       chair.rotation.y = Math.PI;
       rest('chair', workingChair.x, 0, workingChair.z);
     }
-    mount('longhorn', -0.44, 1.765, -1.9195);
     rest('kiev', -0.619, shelfTop, -1.792);
     // The source ivy is a trailing vine. Its pot base is 17 mm below its local
     // origin; the lowest leaf hangs over the front lip.
@@ -76,13 +75,16 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     }
     // Keep cable-working supplies on the radio face of the galley partition.
     mount('pegboard', endWall, 1.836, -1.446, -Math.PI / 2);
-    mount('tape', endWall - .011, 1.86, -1.62, -Math.PI / 2);
-    mount('cableloop', endWall - .011, 1.875, -1.31, -Math.PI / 2);
-    mount('rule', endWall - .011, 1.786, -1.495, -Math.PI / 2);
+    // The portrait reaches 1.768 m. Even the underside of the rule clips
+    // clears it by 56 mm. Register each pair of hooks to its load.
+    const tape = 1.93, loop = 1.945, rule = 1.844;
+    mount('tape', endWall - .011, tape, -1.62, -Math.PI / 2);
+    mount('cableloop', endWall - .011, loop, -1.31, -Math.PI / 2);
+    mount('rule', endWall - .011, rule, -1.495, -Math.PI / 2);
     const hooks: BoxGeometry[] = [];
     for (const [z, y, tip] of [
-      [-1.62, 1.869, .243], [-1.31, 1.9105, .236],
-      [-1.60, 1.769, .262], [-1.39, 1.769, .262],
+      [-1.62, tape + .007, .243], [-1.31, loop + .0315, .236],
+      [-1.60, rule - .017, .262], [-1.39, rule - .017, .262],
     ]) {
       hooks.push(new BoxGeometry(endWall - tip, .006, .007).translate((endWall + tip) / 2, y, z));
       hooks.push(new BoxGeometry(.004, .014, .007).translate(tip, y + .004, z));
@@ -117,9 +119,25 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     if (drives) drives.position.x -= .042;
     const lamp = objects.get('lamp');
     if (lamp) lamp.position.z += .17;
-    rest('pens', -.74, -origin.y, -1.82);
-    mount('frame', -.745, 1.071, -1.9195);
-    rest('spectacles', -1.845, .7946, -1.17);
+    // The telephone origin includes the long lead. The cradle sits 10 cm
+    // towards the operator from that origin. Give the coil a clear run to
+    // the back edge, and put the meter and breadboard in the vacated bay.
+    const top = -origin.y;
+    objects.get('phone')?.position.copy(at(-.889, top, -1.612));
+    const answering = objects.get('answering');
+    if (answering) answering.rotation.y = -Math.PI / 2 - .55;
+    rest('answering', -.721, top, -1.396);
+    rest('pens', -.56, top, -1.8);
+    rest('ball', -.68, top, -1.815);
+    rest('breadboard', -1.211, top, -1.55);
+    rest('multimeter', -1.211, top, -1.716);
+    rest('eraser', -1.206, top, -1.81);
+    mount('frame', -.745, 1.15, -1.9195);
+    // The left leaf is thicker. Keep the pencil on it and the right temple
+    // alongside the BASIC listing so the little program stays legible.
+    const page = physicalBounds(objects.get('notebook')!).max.y;
+    rest('spectacles', -1.898, page - origin.y, -1.175);
+    rest('pencil', -1.955, page - origin.y, -1.073);
     // The saved rotation lays the Super 8 on its side. Keep each horizontal pose
     // and bring its actual points of contact onto the oak.
     for (const name of ['super8', 'camera', 'clapper', 'plant', 'cassette', 'mix-1', 'mix-2']) {
@@ -129,23 +147,26 @@ export function fitLiveDesk(objects: Map<string, Object3D>, room: Room, stage: '
     return;
   }
   mount('worldmap', -1.005, 1.788, -1.9198);
-  mount('pennant', -1.994, 1.095, -1.9198);
+  mount('pennant', -2.19, 1.164, -1.9198);
   mount('corkboard', -2.05, 1.894, -1.9198);
   // Pin the paper onto the front of the cork instead of sinking it into the backing.
   const cork = physicalBounds(objects.get('corkboard')!);
-  mount('converter', -2.052, 1.90, cork.max.z - origin.z - .0084);
+  mount('converter', -2.126, 1.886, cork.max.z - origin.z - .0084);
 
   const shelf = objects.get('shelf')!;
   shelf.rotation.y = -Math.PI / 2;
   shelf.position.copy(at(endWall, 1.618, -1.62));
   rest('mortarboard', .17, 1.618, -1.72);
   objects.get('pixelart')!.rotation.y = -Math.PI / 2;
-  rest('pixelart', .247, 1.618, -1.507);
+  rest('pixelart', .247, 1.6181, -1.507);
   objects.get('books')!.scale.multiplyScalar(.8);
   rest('books', -1.288, shelfTop, -1.803);
   rest('shortwave-receiver', -1.022, shelfTop, -1.804);
   objects.get('diploma')!.scale.multiplyScalar(.8);
   rest('diploma', -.775, shelfTop, -1.874);
+  // Face the index toward the operator, clear of the rotary phone and mug.
+  const tray = objects.get('floppies')!;
+  tray.rotation.y = -.32;
   const notebook = objects.get('notebook')!;
   notebook.position.y -= physicalBounds(notebook).min.y;
   // Leave a fraction of a millimetre between printed faces and their support
