@@ -85,7 +85,7 @@ import { features } from "./features";
 import { cabinTour } from "./features/cabin-tour";
 import { povHands } from "./features/pov-hands";
 import { takeTour, tourControls } from "./features/tour-request";
-import { tapKey, typeKeys } from "./features/apple-keys";
+import { keyAt, tapKey, typeKeys } from "./features/apple-keys";
 import { paintPage } from "./features/postcard";
 import "./features/desk-magic.css";
 import type { DeskApi, PvmScreen } from "./features/types";
@@ -979,16 +979,26 @@ export async function createDesk(opts: {
     request();
   };
 
-  // Preserve the terminal's viewport line breaks, including on portrait screens.
-  // Measure once per layout change. Empty rows beneath the prompt needn't force
-  // the type into a narrow strip down the middle of a much wider tube.
+  // Keep viewport line breaks during the flight to fullscreen. At the keys,
+  // give the live prompt its own 4:3 page so the text fills the smaller CRT.
   const term = screenEl.querySelector<HTMLElement>(".term")!;
   const prompt = screenEl.querySelector<HTMLElement>(".prompt-line")!;
+  const input = screenEl.querySelector<HTMLInputElement>("#input")!;
   let textHeight = 0;
   let glassProgress = 0;
   function fitTube() {
     holder.style.width = `${vw}px`;
     holder.style.height = `${vh}px`;
+    if (monitorFocused) {
+      const w = clamp(vw, 360, 584), h = w * worldH / worldW;
+      screenEl.style.width = `${w}px`;
+      screenEl.style.height = `${h}px`;
+      screenEl.style.transform = `translate(${(vw - w) / 2}px, ${(vh - h) / 2}px)`;
+      screenObject.scale.setScalar(worldW / w);
+      term.scrollTop = term.scrollHeight;
+      return;
+    }
+    screenEl.style.width = screenEl.style.height = "";
     textHeight = prompt.hidden ? vh : Math.min(vh, prompt.offsetTop + prompt.offsetHeight + 22);
     projectTerminal(glassProgress);
   }
@@ -1015,7 +1025,17 @@ export async function createDesk(opts: {
     };
   };
 
-  const monitorPose = () => closeUp(camera.aspect < 1 ? .84 : .67); // leave the housing and the desk around the tube in view
+  // The space bar sits 20 cm nearer than the glass. Frame that plane for
+  // narrow windows and leave a little space under the caps for the HUD.
+  const monitorPose = () => {
+    const halfWidth = .128 / Math.tan(FOV * Math.PI / 360);
+    const distance = Math.max(.674, .174 + halfWidth / camera.aspect);
+    const centre = screen.center.clone().addScaledVector(right, .018);
+    return {
+      position: centre.clone().add(new Vector3(0, .089, distance)),
+      target: centre.add(new Vector3(0, -.098, 0)),
+    };
+  };
 
   /** Far enough back to frame the room around the desk (about 2.4 m of it). */
   function wideDistance() {
@@ -2327,6 +2347,11 @@ export async function createDesk(opts: {
     monitorFocused = focused;
     if (changed) opts.sound?.setInside(seated ? 1 : focused ? .75 : 0);
     updateHint();
+    if (changed) {
+      screenEl.classList.toggle("at-keys", focused);
+      fitTube();
+      if (focused && !coarsePointer) input.focus({ preventScroll: true });
+    }
   }
   let hudState = "";
   function updateHint() {
@@ -2353,7 +2378,7 @@ export async function createDesk(opts: {
       help = [["the rack strip is off"]];
       controls = [restoreButton, onFoot || atDesk ? modes : backButton];
     } else if (monitorFocused) {
-      help = [[coarsePointer ? "tap the screen to type" : "click the screen to type"]];
+      help = [[coarsePointer ? "tap keys · tap screen for fullscreen" : "click keys to type · screen for fullscreen"]];
       controls = [backButton, enterButton];
     } else if (atMess && !moving) {
       help = [["drag to look"], [coarsePointer ? "pinch to lean" : "scroll to lean"]];
@@ -2487,7 +2512,16 @@ export async function createDesk(opts: {
     if (atMess && target && target.spot.kind !== "cabin") return;
     if (target?.object === root) {
       if (restoreStrip) return;
-      tapKey(target.hit);
+      const cap = keyAt(target.hit);
+      if (cap !== undefined && !walking && (!framedNow || monitorFocused)) {
+        if (!cap) return; // the gap between two caps
+        if (!monitorFocused && !typing) {
+          typing = true;
+          updateHint();
+        }
+        tapKey(cap, input, coarsePointer);
+        return;
+      }
       void (monitorFocused ? api.sitDown() : focusMonitor());
     } else if (target && walking && target.object.name === "chair") {
       touch.leave();
@@ -2551,12 +2585,15 @@ export async function createDesk(opts: {
         if (seated || transitioning || atSill) return touch.leave();
         const hit = touch.pick(ev, vw, vh);
         const target = atMess && hit?.spot.kind !== "cabin" ? null : hit;
-        const glassy = target?.object === root && !restoreStrip;
+        const apple = target?.object === root && !restoreStrip;
+        const cap = apple && !walking && (!framedNow || monitorFocused) ? keyAt(target.hit) : undefined;
+        const glassy = apple && cap === undefined;
         const emptyChair = walking && !chairRig.lazy && target?.object.name === "chair";
-        if (glassy ? touch.say("Apple II", monitorFocused ? "enter terminal" : "zoom in", ev, tube)
+        if (cap !== undefined ? touch.leave()
+          : glassy ? touch.say("Apple II", monitorFocused ? "enter terminal" : "zoom in", ev, tube)
           : emptyChair ? touch.say("My chair", chairAction(target.hit.point.y), ev, null, target.object)
           : touch.hover(target, ev)) request();
-        canvas.style.cursor = glassy ? "zoom-in" : target ? "pointer" : "grab";
+        canvas.style.cursor = glassy ? "zoom-in" : target && cap !== null ? "pointer" : "grab";
       });
     }
     hoverEvent = e;
@@ -2578,7 +2615,8 @@ export async function createDesk(opts: {
     });
     if (b.isEmpty()) return null;
     const out = new Vector3(0, 0, 1).transformDirection(root.matrixWorld);
-    const slot = new Vector3((b.min.x + b.max.x) / 2, b.min.y + (b.max.y - b.min.y) * 0.8, b.max.z - 0.07);
+    // Leave the jacket's trailing lip just proud of the face for the last push.
+    const slot = new Vector3((b.min.x + b.max.x) / 2, b.min.y + (b.max.y - b.min.y) * 0.8, b.max.z - .063);
     // A disk lies flat in it, label up, label end towards you (see the disk's face in props.ts).
     const quaternion = root.getWorldQuaternion(new Quaternion()).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 1).normalize(), Math.PI));
     const led = new Mesh(new CircleGeometry(0.0025, 16), new MeshBasicMaterial({ color: "#ff3b2a", toneMapped: false }));
@@ -2642,14 +2680,10 @@ export async function createDesk(opts: {
     setMuted: (m) => opts.sound?.setMuted(m),
     sitDownAndRun: async (command) => {
       if (restoreStrip) return;
-      const flight = focusMonitor();
-      // A landscape close-up crops the keyboard out, so there the keys go down on the way in.
-      const early = camera.aspect >= 1;
-      if (early) typeKeys(command, 480);
-      await flight;
+      await focusMonitor();
       if (command === "ask" && monitorFocused) await api.sitDown();
       if (restoreStrip) return;
-      if (!early) typeKeys(command, command.length * 18);
+      typeKeys(command, command.length * 18);
       opts.run(command);
     },
   });
@@ -2731,6 +2765,7 @@ export async function createDesk(opts: {
       hud.hidden = true;
       if (credit) credit.hidden = true;
       if (soundToggle) soundToggle.hidden = true;
+      if (monitorFocused) setMonitorFocus(false);
       opts.sound?.setInside(1);
       await travelScreen(false);
       host.hidden = true;

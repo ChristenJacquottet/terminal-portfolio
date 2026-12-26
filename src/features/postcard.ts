@@ -201,6 +201,114 @@ function postmark(g: CanvasRenderingContext2D, x: number, y: number, r: number) 
   g.restore();
 }
 
+/** Crepe tape. Fibres run with the roll, the short crinkles across it.
+ * Shade the two steps up onto the paper in print space, under the adhesive. */
+function tape(g: CanvasRenderingContext2D, x: number, y: number, angle: number, length: number) {
+  const w = Math.round(length), h = Math.round(w * .275);
+  const [strip, ctx] = sheet(w, h);
+  const image = ctx.createImageData(w, h), pixels = image.data;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const ridge = Float32Array.from({ length: w + 20 }, () => Math.random() - .5);
+  let left = 9, right = w - 10;
+  for (let j = 0; j < h; j++) {
+    // The end pulled off the roll tears in little steps. The other is cut.
+    left = Math.max(2, Math.min(20, left + (Math.random() - .5) * 5));
+    right = Math.max(w - 15, Math.min(w - 4, right + (Math.random() - .5) * 1.2));
+    const start = Math.round(left + Math.random() * 3), end = Math.min(w, Math.round(right + j % 4));
+    const fibre = (Math.random() - .5) * 9;
+    const v = j - h / 2;
+    for (let i = start; i < end; i++) {
+      const u = i - w / 2;
+      const edge = Math.min(x + u * cos - v * sin, y + u * sin + v * cos);
+      const step = edge > -9 && edge < 6 ? (edge < 0 ? -34 * (1 + edge / 9) : 28 * (1 - edge / 6)) : 0;
+      const warp = i + 8 + Math.sin(i * .091 + j * .09) * 1.3 + Math.sin(j * .17 - i * .18);
+      const r = Math.floor(warp), f = warp - r;
+      const tooth = ridge[r] * (1 - f) + ridge[r + 1] * f;
+      const grain = (Math.random() + Math.random() - 1) * 27;
+      const rim = j < 2 || i < start + 2 ? 21 : j >= h - 3 || i >= end - 2 ? -24 : 0;
+      const value = 237 + 8 * Math.cos(j * .11) + fibre + grain + tooth * 38 + step + rim;
+      const p = 4 * (j * w + i);
+      pixels[p] = value + 5;
+      pixels[p + 1] = value + 3;
+      pixels[p + 2] = value - 6;
+      pixels[p + 3] = 224 + grain * .65 + tooth * 26;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  // A few long pressure folds, each with a fine sunlit lip.
+  for (let i = 0; i < 6; i++) {
+    const at = 32 + Math.random() * (w - 64);
+    const top = Math.random() < .5 ? 0 : h;
+    const end = top + (top ? -1 : 1) * h * (.26 + Math.random() * .6);
+    const slant = (Math.random() - .5) * 38;
+    const shade = ctx.createLinearGradient(0, top, 0, end);
+    shade.addColorStop(0, "rgba(89,71,54,.28)");
+    shade.addColorStop(1, "rgba(89,71,54,0)");
+    const fold = new Path2D();
+    fold.moveTo(at, top);
+    fold.quadraticCurveTo(at + slant * .2, (top + end) / 2, at + slant, end);
+    ctx.strokeStyle = shade;
+    ctx.lineWidth = 3;
+    ctx.stroke(fold);
+    ctx.translate(3, 0);
+    ctx.strokeStyle = "rgba(255,255,255,.48)";
+    ctx.lineWidth = 1.6;
+    ctx.stroke(fold);
+    ctx.translate(-3, 0);
+  }
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.shadowColor = "rgba(28,18,10,.55)";
+  g.shadowBlur = 7;
+  g.shadowOffsetY = 5;
+  g.drawImage(strip, -w / 2, -h / 2);
+  g.restore();
+}
+
+/** Transparent margins keep the torn ends and contact shadows in the saved PNG. */
+function mountPrint(card: HTMLCanvasElement) {
+  const { width: w, height: h } = card;
+  const side = Math.ceil(w * .082), top = Math.ceil(w * .085);
+  const [print, g] = sheet(w + 2 * side, h + top + 32);
+  g.translate(side, top);
+  g.save();
+  g.shadowColor = "rgba(24,14,9,.6)";
+  g.shadowBlur = 17;
+  g.shadowOffsetY = 12;
+  g.fillStyle = "#a68e72";
+  g.beginPath();
+  g.roundRect(0, 3, w, h, 5);
+  g.fill();
+  g.restore();
+  g.save();
+  g.beginPath();
+  g.roundRect(0, 0, w, h, 5);
+  g.clip();
+  g.drawImage(card, 0, 0);
+  // The guillotine exposes pale pulp, with small nicks along the cut.
+  for (const width of [w, h, w, h]) {
+    g.fillStyle = "rgba(255,253,229,.58)";
+    g.fillRect(0, 0, width, 2);
+    for (let i = 0; i < width; i += 2 + Math.random() * 23) {
+      g.fillStyle = Math.random() < .45 ? "#87644146" : "#fff8db90";
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i + Math.random() * 6, 1 + Math.random() ** 4 * 6);
+      g.lineTo(i + 2 + Math.random() * 10, 0);
+      g.fill();
+    }
+    g.translate(width, 0);
+    g.rotate(Math.PI / 2);
+  }
+  g.restore();
+  tape(g, w * .054, w * .04, -.59, w * .24);
+  g.translate(w, 0);
+  g.scale(-1, 1);
+  tape(g, w * .059, w * .036, -.69, w * .221);
+  return print;
+}
+
 /** Prints the photo, film edges and all, on a card; resolves to the finished PNG. */
 export async function printPostcard(photo: HTMLCanvasElement, exposure: number): Promise<Blob> {
   const { width: pw, height: ph } = photo;
@@ -249,26 +357,27 @@ export async function printPostcard(photo: HTMLCanvasElement, exposure: number):
 
   g.fillStyle = INK;
   g.textAlign = "left";
-  g.font = `600 34px ${MONO}`;
-  g.fillText(CAPTION, pad, bottom + 74);
+  g.font = `600 46px ${MONO}`;
+  g.fillText(CAPTION, pad, bottom + 74, right - pad - 370);
   g.globalAlpha = 0.72;
-  g.font = `400 27px ${MONO}`;
+  g.font = `400 32px ${MONO}`;
   g.fillText(SITE, pad, bottom + 126);
   g.globalAlpha = 1;
   postmark(g, right - 92, bottom + 106, 86);
 
   // Handled for a while: the paper's tooth, and a brown edge.
-  grain(g, 0.08, 2.2);
+  grain(g, 0.15, 2.2);
+  grain(g, 0.055, 5.5);
   const age = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.hypot(w, h) * 0.52);
   age.addColorStop(0, "#fff");
   age.addColorStop(1, "#dfc9a6");
   wash(g, "multiply", age);
-  return new Promise((resolve, reject) => card.toBlob((png) => (png ? resolve(png) : reject(new Error("The postcard could not be printed"))), "image/png"));
+  return new Promise((resolve, reject) => mountPrint(card).toBlob((png) => (png ? resolve(png) : reject(new Error("The postcard could not be printed"))), "image/png"));
 }
 
 /** The faces the card is set in; a slow font never holds up the shutter. */
 export function loadFaces() {
-  const faces = Promise.all([document.fonts.load(`600 34px ${MONO}`), document.fonts.load("52px VT323")]).catch(() => {});
+  const faces = Promise.all([document.fonts.load(`600 46px ${MONO}`), document.fonts.load("52px VT323")]).catch(() => {});
   return Promise.race([faces, new Promise((done) => setTimeout(done, 700))]);
 }
 
