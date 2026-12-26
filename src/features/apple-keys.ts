@@ -2,7 +2,7 @@
 // click on them. The keyboard is one mesh with a separate shell for every cap, so each vertex is told
 // once which key it belongs to and the vertex shader sinks it. That adds no draw calls, and between
 // keystrokes nothing runs.
-import { Float32BufferAttribute, Vector3, type Intersection, type Mesh, type MeshStandardMaterial } from "three";
+import { Box3, Float32BufferAttribute, Vector3, type Intersection, type Mesh, type MeshStandardMaterial } from "three";
 import type { DeskApi, Feature } from "./types";
 
 // The caps as they sit on an Apple II, back row first.
@@ -15,12 +15,19 @@ const ROWS = [
 ];
 const KEYS = ROWS.flat();
 /** What today's keyboards say, on the cap that says it here (^ is over the N, @ over the P). */
+const SHIFTED: Record<string, string> = {
+  1: "!", 2: '"', 3: "#", 4: "$", 5: "%", 6: "&", 7: "'", 8: "(", 9: ")", ":": "*", "-": "=",
+  ";": "+", ",": "<", ".": ">", "/": "?", p: "@", n: "^",
+};
 const LEGENDS: Record<string, string> = {
-  "!": "1", '"': "2", "#": "3", $: "4", "%": "5", "&": "6", "'": "7", "(": "8", ")": "9", "*": ":", "=": "-", _: "-",
-  "+": ";", "<": ",", ">": ".", "?": "/", "@": "p", "^": "n", "~": "n", backspace: "arrowleft", tab: "arrowright",
+  ...Object.fromEntries(Object.entries(SHIFTED).map(([cap, symbol]) => [symbol, cap])),
+  _: "-", "~": "n", backspace: "arrowleft", tab: "arrowright",
 };
 const keyOf = (name: string) => KEYS.indexOf(LEGENDS[name.toLowerCase()] ?? name.toLowerCase());
 const TRAVEL = 0.0036; // metres
+const keyWell = new Box3();
+const centre = new Vector3();
+const cue = (cap: string) => cap === "enter" ? "keyReturn" : cap === " " ? "keySpace" : "key";
 
 let desk: DeskApi | null = null;
 let keyboard: Mesh | null = null;
@@ -76,6 +83,8 @@ function numberKeys(mesh: Mesh) {
 
 function rig(mesh: Mesh) {
   if (!numberKeys(mesh)) return false;
+  keyWell.setFromObject(mesh, true).expandByScalar(.004);
+  keyWell.min.y -= .02;
   // Straight into the board, which rises towards the back.
   const travel = new Vector3(0, -0.98, -0.2).multiplyScalar(TRAVEL / mesh.getWorldScale(new Vector3()).y);
   const material = mesh.material as MeshStandardMaterial;
@@ -102,7 +111,7 @@ function step() {
   for (const tap of taps) {
     if (now < tap.from) continue;
     down.add(tap.key);
-    if (tap.loud && now - lastClick > 42) desk?.sound?.play(tap.key === KEYS.indexOf("enter") ? "keyReturn" : "key", { volume: 0.4 });
+    if (tap.loud && now - lastClick > 42) desk?.sound?.play(cue(KEYS[tap.key]), { volume: 0.4 });
     if (tap.loud) lastClick = now;
     tap.loud = false;
   }
@@ -129,11 +138,10 @@ async function run() {
   }
 }
 
-const centre = new Vector3();
-/** Whether the keys are in the picture: a landscape close-up of the screen crops them out. */
+/** The keyboard's mesh origin can be well outside the actual keycaps. */
 function inView() {
   if (!desk || !keyboard || desk.seated() || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  keyboard.getWorldPosition(centre).project(desk.camera);
+  keyWell.getCenter(centre).project(desk.camera);
   return centre.z < 1 && Math.abs(centre.x) < 1.2 && Math.abs(centre.y) < 1.15;
 }
 
@@ -148,12 +156,53 @@ export function typeKeys(text: string, ms: number) {
   void run();
 }
 
-/** A click on the machine that lands on a key presses it. */
-export function tapKey(hit: Intersection) {
-  if (hit.object !== keyboard || !hit.face || !inView()) return;
-  const now = performance.now();
-  taps.push({ key: keyboard.geometry.getAttribute("aKey").getX(hit.face.a), from: now, to: now + 110, loud: true });
-  void run();
+/** A cap, a gap in the key well (null), or elsewhere on the machine (undefined). */
+export function keyAt(hit: Intersection) {
+  if (!keyboard) return;
+  if (hit.object === keyboard && hit.face) return KEYS[keyboard.geometry.getAttribute("aKey").getX(hit.face.a)];
+  if (keyWell.containsPoint(hit.point)) return null;
+}
+
+let shift = false, control = false, previous = "";
+
+/** A synthetic keydown lets the terminal handle Return, completion and shortcuts.
+ * Browsers don't make default edits for it, so replace the selection ourselves. */
+export function tapKey(cap: string, input: HTMLInputElement, touch: boolean) {
+  if (inView()) {
+    const now = performance.now();
+    taps.push({ key: KEYS.indexOf(cap), from: now, to: now + 110, loud: false });
+    void run();
+  }
+  desk?.sound?.play(cue(cap));
+  if (!touch) input.focus({ preventScroll: true });
+  if (cap === "shift" || cap === "shiftright") { shift = !shift; return; }
+  if (cap === "control") { control = !control; return; }
+  if (cap === "power") return; // indicator
+  const key = cap === "enter" ? "Enter" : cap === "arrowleft" ? "Backspace" : cap === "arrowright" ? "ArrowRight"
+    : cap === "escape" || cap === "reset" ? "u" : cap === "rept" ? previous
+    : shift ? SHIFTED[cap] ?? cap.toUpperCase() : cap;
+  const ctrlKey = control || cap === "escape" || cap === "reset";
+  const init = { key, ctrlKey, shiftKey: shift, cancelable: true };
+  shift = control = false;
+  if (!key) return;
+  if (!ctrlKey) previous = key;
+  // Keep focus off the hidden input on touch screens, so the system keyboard
+  // doesn't open over the keycaps. Only the input itself needs these events.
+  if (input.dispatchEvent(new KeyboardEvent("keydown", init)) && !ctrlKey) {
+    const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start;
+    if (key === "ArrowRight") {
+      const next = start === end ? end + 1 : end;
+      input.setSelectionRange(next, next);
+    } else {
+      const erase = key === "Backspace";
+      const from = erase && start === end ? start - ([...input.value.slice(0, start)].pop()?.length ?? 0) : start;
+      input.setRangeText(erase ? "" : key, from, end, "end");
+      input.dispatchEvent(new InputEvent("input", {
+        bubbles: true, data: erase ? null : key, inputType: erase ? "deleteContentBackward" : "insertText",
+      }));
+    }
+  }
+  input.dispatchEvent(new KeyboardEvent("keyup", init));
 }
 
 const keys: Feature = {
@@ -172,6 +221,8 @@ const keys: Feature = {
       const key = keyOf(e.code === "ShiftRight" ? "shiftright" : e.key);
       if (key < 0) return;
       held.set(e.code, key);
+      const now = performance.now();
+      taps.push({ key, from: now, to: now + 80, loud: false }); // even a tap shorter than a frame lands
       void run();
     });
     window.addEventListener("keyup", (e) => {

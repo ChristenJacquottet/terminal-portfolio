@@ -66,7 +66,7 @@ const BY_NAME: Record<string, Hotspot> = {
   lamp: { kind: "lamp", label: "Desk lamp" },
   phone: { kind: "phone", label: "The phone", hint: "get in touch", nav: true },
   globe: { kind: "spin", label: "the globe", hint: "give it a spin" },
-  super8: { kind: "wiggle", label: "Super 8", hint: "filmmaking" },
+  super8: { kind: "photo", label: "Super 8", hint: "take photo" },
   camera: { kind: "flash", label: "35mm camera", hint: "photography" },
   clapper: { kind: "hop", label: "the slate", hint: "directing" },
   notebook: { kind: "wiggle", label: "graph-paper notebook", hint: "computer science" },
@@ -124,7 +124,7 @@ const MATERIAL_CUES: Record<string, string> = {
   pliers: "toolClink", screwdrivers: "toolClink", cutters: "toolClink", rule: "toolClink",
   pens: "partsRattle", biplane: "woodKnock", skateboard: "woodKnock", chair: "woodKnock",
   corkboard: "woodKnock", frame: "frameKnock", pixelart: "frameKnock", diploma: "frameKnock",
-  clock: "glassTick", super8: "caseTap", suitcase: "lidClose",
+  clock: "glassTick", suitcase: "lidClose",
   pennant: "fabric", mortarboard: "fabric", rugby: "ballBounce",
   ivy: "foliage", monstera: "foliage", plant: "foliage",
   notebook: "paper", books: "paper", worldmap: "cardFlick",
@@ -896,7 +896,7 @@ export function createInteractions(o: {
   }
 
   /** Moves `x` (re-parented to the scene, world pose kept) to a world pose along an arc. */
-  function flyTo(x: Object3D, to: { position: Vector3; quaternion: Quaternion; scale?: Vector3 }, ms: number, lift = 0.12) {
+  function flyTo(x: Object3D, to: { position: Vector3; quaternion: Quaternion; scale?: Vector3 }, ms: number, lift: number | Vector3 = 0.12) {
     scene.attach(x);
     const p0 = x.position.clone();
     const q0 = x.quaternion.clone();
@@ -904,7 +904,9 @@ export function createInteractions(o: {
     return o.animate(ms, (t) => {
       const e = ease(t);
       x.position.lerpVectors(p0, to.position, e);
-      x.position.y += lift * 4 * e * (1 - e);
+      const arc = 4 * e * (1 - e);
+      if (typeof lift === "number") x.position.y += lift * arc;
+      else x.position.addScaledVector(lift, arc);
       x.quaternion.slerpQuaternions(q0, to.quaternion, e);
       if (to.scale) x.scale.lerpVectors(s0, to.scale, e);
     });
@@ -939,8 +941,11 @@ export function createInteractions(o: {
   function slide(disk: Object3D, drive: Drive, from: number, to: number) {
     const insert = from > to;
     let clicked = false;
-    return o.animate(insert ? 1060 : 320, (t) => {
-      const k = from + (to - from) * ease(insert ? Math.min(1, Math.max(0, (t - .3) / .39)) : t);
+    return o.animate(insert ? 1280 : 320, (t) => {
+      // Close the grip first, then feed the disk at a steady pace and let
+      // the fingertips finish the stroke before pulling away (pov-hands).
+      const feed = Math.min(1, Math.max(0, (t - .26) / .44));
+      const k = from + (to - from) * (insert ? feed * feed * (3 - 2 * feed) : ease(t));
       disk.position.copy(drive.slot).addScaledVector(drive.out, k * 0.15);
       if (insert) {
         if (!clicked && t >= .3) {
@@ -1055,9 +1060,10 @@ export function createInteractions(o: {
   const knock = async (deck: Object3D, amount: number) => {
     const { x, z } = deck.rotation, { y } = deck.position;
     await o.animate(300, (t) => {
-      deck.rotation.x = x + amount * wobble(t, 3.2, 6);
-      deck.rotation.z = z - amount * 0.6 * wobble(t, 2.6, 6);
-      deck.position.y = y + amount * 0.05 * Math.abs(wobble(t, 1.6, 6));
+      const pitch = amount * wobble(t, 3.2, 6), roll = -amount * 0.6 * wobble(t, 2.6, 6);
+      deck.rotation.x = x + pitch;
+      deck.rotation.z = z + roll;
+      deck.position.y = y + .043 * Math.abs(pitch) + .067 * Math.abs(roll);
     });
     deck.rotation.x = x;
     deck.rotation.z = z;
@@ -1086,6 +1092,9 @@ export function createInteractions(o: {
       lid.rotation.x = open;
       const seat = {position: deck.localToWorld(new Vector3(0, BAY_Y, 0)), quaternion: deck.getWorldQuaternion(new Quaternion()), scale: deck.getWorldScale(new Vector3())};
       const above = { ...seat, position: deck.localToWorld(new Vector3(0, BAY_Y + 0.035, 0)) };
+      // The tapes lie behind the hinge line in deck space. Swing their back
+      // corners towards the operator on the way past the raised door.
+      const lift = new Vector3(0, .042, .022).applyQuaternion(seat.quaternion);
       if (loadedTape && tapeHome) {
         const tape = loadedTape;
         const home = tapeHome;
@@ -1093,7 +1102,7 @@ export function createInteractions(o: {
         const rest = new Group();
         rest.position.copy(home.position); rest.quaternion.copy(home.quaternion); rest.scale.copy(home.scale);
         home.parent.add(rest);
-        await flyTo(tape, worldPose(rest), 420, 0.027);
+        await flyTo(tape, worldPose(rest), 420, lift);
         rest.removeFromParent();
         home.parent.add(tape);
         tape.position.copy(home.position); tape.quaternion.copy(home.quaternion); tape.scale.copy(home.scale);
@@ -1102,7 +1111,7 @@ export function createInteractions(o: {
       }
       if (!ejectOnly) {
         tapeHome = {parent: selected.parent!, position: selected.position.clone(), quaternion: selected.quaternion.clone(), scale: selected.scale.clone()};
-        await flyTo(selected, above, 460, 0.037);
+        await flyTo(selected, above, 460, lift);
         sfx("tapeInsert", deck, 0.82);
         await flyTo(selected, seat, 190, 0);
         deck.add(selected);

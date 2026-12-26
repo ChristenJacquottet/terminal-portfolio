@@ -1364,6 +1364,19 @@ export async function addProps(
     }
   }
   if ('deck' in room) fitLiveDesk(props, room, 'bench');
+  // The Super 8 rests on its side. Bake that pose into its body so the
+  // holder that catches the prints has its origin flat on the desk.
+  const movieCamera = props.get("super8");
+  if (movieCamera && !editing) {
+    for (const part of movieCamera.children) {
+      if (part.name === "super8") part.name = "super8-body"; // pick the holder
+      part.position.applyQuaternion(movieCamera.quaternion);
+      part.position.y += movieCamera.position.y / movieCamera.scale.y;
+      part.applyQuaternion(movieCamera.quaternion);
+    }
+    movieCamera.position.y = 0;
+    movieCamera.quaternion.identity();
+  }
   await prepare(arrivals);
   for (const o of [...arrivals.children]) scene.add(o);
   // The lamp switches on once it's on the desk, at its bulb (desk.ts keeps it off until then).
