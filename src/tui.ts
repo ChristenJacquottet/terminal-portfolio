@@ -590,7 +590,7 @@ export function mountProjectsTui(hooks: TuiHooks, initial?: string): TuiHandle {
       }
     })();
 
-    const openBtn = el("button", "tui-btn tui-btn-primary", `↗ ${p.linkLabel.toUpperCase()} · ${hostLabel}`);
+    const openBtn = el("button", "tui-btn tui-btn-primary", `>> ${p.linkLabel.toUpperCase()} · ${hostLabel}`);
     openBtn.type = "button";
     openBtn.addEventListener("click", () => openSelectedUrl());
 
