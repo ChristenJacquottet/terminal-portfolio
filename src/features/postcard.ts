@@ -1,5 +1,5 @@
-// A postcard from 2032: a frame of the cabin, graded like old film, contact-printed with its rebate
-// onto a card and slid up over the desk to keep. Everything here is drawn once, on a click, with a
+// A postcard from 2032: a frame of the cabin, graded like old film, cut from the roll and taped
+// to a card that slides up over the desk to keep. Everything here is drawn once, on a click, with a
 // 2D canvas; nothing runs before a photo is taken or after its card is closed.
 const MONO = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
 const CAPTION = "RELAY 23 · NORTH TEXAS · DEC 2032";
@@ -201,25 +201,55 @@ function postmark(g: CanvasRenderingContext2D, x: number, y: number, r: number) 
   g.restore();
 }
 
-/** Crepe tape. Fibres run with the roll, the short crinkles across it.
- * Shade the two steps up onto the paper in print space, under the adhesive. */
-function tape(g: CanvasRenderingContext2D, x: number, y: number, angle: number, length: number) {
-  const w = Math.round(length), h = Math.round(w * .275);
+/** Only the ends are scissor-cut. Each closing of the blades leaves a slight
+ * bow, with a tiny change of direction where the next snip picks up. */
+function filmStrip(left: number, top: number, right: number, bottom: number) {
+  const strip = new Path2D();
+  const cut = (x: number, from: number, to: number) => {
+    const lean = (Math.random() < .5 ? -1 : 1) * (5 + Math.random() * 8);
+    const snips = 3 + Math.floor(Math.random() * 3);
+    const step = (to - from) / snips;
+    let blade = x - lean / 2;
+    strip.lineTo(blade, from);
+    for (let i = 1; i <= snips; i++) {
+      const y = from + i * step;
+      const end = x + lean * (i / snips - .5) + Math.random() * 4 - 2;
+      strip.quadraticCurveTo((blade + end) / 2 + Math.random() * 6 - 3, y - step / 2, end, y);
+      if (i < snips) {
+        blade = end + (Math.random() - .5) * 5;
+        strip.lineTo(blade, y - Math.sign(step) * 3);
+      }
+    }
+  };
+  cut(left, bottom, top);
+  cut(right, top, bottom);
+  strip.closePath();
+  return strip;
+}
+
+/** Centre a length from the same roll over the seam. Even at the steepest
+ * angle both ends grip the paper and film, clear of the caption and card edge. */
+function tape(g: CanvasRenderingContext2D, x: number, seam: number, inward: 1 | -1) {
+  const w = Math.round(g.canvas.width * (.21 + Math.random() * .065)), h = 74;
+  const y = seam + (Math.random() - .5) * 10;
+  const angle = (Math.random() < .5 ? -1 : 1) * (.025 + Math.random() * .065);
   const [strip, ctx] = sheet(w, h);
   const image = ctx.createImageData(w, h), pixels = image.data;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const ridge = Float32Array.from({ length: w + 20 }, () => Math.random() - .5);
-  let left = 9, right = w - 10;
+  const tearLeft = Math.random() < .5, slant = (Math.random() - .5) * .26;
+  let torn = 12, cut = 7;
   for (let j = 0; j < h; j++) {
-    // The end pulled off the roll tears in little steps. The other is cut.
-    left = Math.max(2, Math.min(20, left + (Math.random() - .5) * 5));
-    right = Math.max(w - 15, Math.min(w - 4, right + (Math.random() - .5) * 1.2));
-    const start = Math.round(left + Math.random() * 3), end = Math.min(w, Math.round(right + j % 4));
-    const fibre = (Math.random() - .5) * 9;
     const v = j - h / 2;
+    torn = Math.max(6, Math.min(22, torn + (Math.random() - .5) * 5));
+    cut = Math.max(3, Math.min(12, cut + (Math.random() - .5) * 1.2));
+    const a = Math.round(torn + v * slant + Math.random() * 3), b = Math.round(cut + j % 4);
+    const start = tearLeft ? a : b, end = w - (tearLeft ? b : a);
+    const fibre = (Math.random() - .5) * 9;
     for (let i = start; i < end; i++) {
       const u = i - w / 2;
-      const edge = Math.min(x + u * cos - v * sin, y + u * sin + v * cos);
+      // The adhesive rises from the backing onto the film at the actual seam.
+      const edge = inward * (y - seam + u * sin + v * cos);
       const step = edge > -9 && edge < 6 ? (edge < 0 ? -34 * (1 + edge / 9) : 28 * (1 - edge / 6)) : 0;
       const warp = i + 8 + Math.sin(i * .091 + j * .09) * 1.3 + Math.sin(j * .17 - i * .18);
       const r = Math.floor(warp), f = warp - r;
@@ -259,33 +289,16 @@ function tape(g: CanvasRenderingContext2D, x: number, y: number, angle: number, 
   g.save();
   g.translate(x, y);
   g.rotate(angle);
-  g.shadowColor = "rgba(28,18,10,.55)";
-  g.shadowBlur = 7;
-  g.shadowOffsetY = 5;
+  g.shadowColor = "rgba(28,18,10,.49)";
+  g.shadowBlur = 5;
+  g.shadowOffsetY = 3;
   g.drawImage(strip, -w / 2, -h / 2);
   g.restore();
 }
 
-/** Transparent margins keep the torn ends and contact shadows in the saved PNG. */
-function mountPrint(card: HTMLCanvasElement) {
-  const { width: w, height: h } = card;
-  const side = Math.ceil(w * .082), top = Math.ceil(w * .085);
-  const [print, g] = sheet(w + 2 * side, h + top + 32);
-  g.translate(side, top);
+function wearEdges(g: CanvasRenderingContext2D) {
+  const { width: w, height: h } = g.canvas;
   g.save();
-  g.shadowColor = "rgba(24,14,9,.6)";
-  g.shadowBlur = 17;
-  g.shadowOffsetY = 12;
-  g.fillStyle = "#a68e72";
-  g.beginPath();
-  g.roundRect(0, 3, w, h, 5);
-  g.fill();
-  g.restore();
-  g.save();
-  g.beginPath();
-  g.roundRect(0, 0, w, h, 5);
-  g.clip();
-  g.drawImage(card, 0, 0);
   // The guillotine exposes pale pulp, with small nicks along the cut.
   for (const width of [w, h, w, h]) {
     g.fillStyle = "rgba(255,253,229,.58)";
@@ -302,40 +315,43 @@ function mountPrint(card: HTMLCanvasElement) {
     g.rotate(Math.PI / 2);
   }
   g.restore();
-  tape(g, w * .054, w * .04, -.59, w * .24);
-  g.translate(w, 0);
-  g.scale(-1, 1);
-  tape(g, w * .059, w * .036, -.69, w * .221);
-  return print;
 }
 
 /** Prints the photo, film edges and all, on a card; resolves to the finished PNG. */
 export async function printPostcard(photo: HTMLCanvasElement, exposure: number): Promise<Blob> {
   const { width: pw, height: ph } = photo;
-  const pad = 64, side = 40, rebate = 100, foot = 206;
-  const [card, g] = sheet(pw + 2 * (pad + side), ph + pad + 2 * rebate + foot);
+  const pad = 34, top = 80, side = 36, rebate = 92, foot = 206;
+  const [card, g] = sheet(pw + 2 * (pad + side), ph + top + 2 * rebate + foot);
   const { width: w, height: h } = card;
+  g.beginPath();
+  g.roundRect(0, 0, w, h, 5);
+  g.clip();
   g.fillStyle = PAPER;
   g.fillRect(0, 0, w, h);
 
-  // The strip of film the print was made from: perforations, and the maker's marks along its edge.
-  const right = w - pad, bottom = pad + 2 * rebate + ph;
-  g.fillStyle = "#15110e";
-  g.fillRect(pad, pad, right - pad, bottom - pad);
-  g.fillStyle = PAPER;
+  // Punch through the strip so its contact shadow falls into the sprocket holes.
+  const right = w - pad, bottom = top + 2 * rebate + ph;
+  const strip = filmStrip(pad, top, right, bottom);
   const holes = Math.round((right - pad) / 76), pitch = (right - pad) / holes;
-  for (const y of [pad + 15, bottom - 15 - 34]) {
+  for (const y of [top + 15, bottom - 15 - 34]) {
     for (let i = 0; i < holes; i++) {
-      g.beginPath();
-      g.roundRect(pad + (i + 0.5) * pitch - 23, y, 46, 34, 8);
-      g.fill();
+      strip.roundRect(pad + (i + 0.5) * pitch - 23, y, 46, 34, 8);
     }
   }
+  g.save();
+  g.shadowColor = "rgba(46,27,11,.55)";
+  g.shadowBlur = 6;
+  g.shadowOffsetY = 4;
+  g.fillStyle = "#15110e";
+  g.fill(strip, "evenodd");
+  g.restore();
+  g.strokeStyle = "rgba(123,96,70,.52)";
+  g.stroke(strip);
   g.fillStyle = EDGE;
   g.font = `600 21px ${MONO}`;
   g.textBaseline = "middle";
   for (const [y, marks] of [
-    [pad + rebate - 23, ["RELAY 23", "SAFETY FILM", `▸ ${exposure}`]],
+    [top + rebate - 23, ["RELAY 23", "SAFETY FILM", `▸ ${exposure}`]],
     [bottom - rebate + 23, [`${exposure}A ▸`, "KEEP FROM FROST", "5219"]],
   ] as const) {
     marks.forEach((mark, i) => {
@@ -343,7 +359,7 @@ export async function printPostcard(photo: HTMLCanvasElement, exposure: number):
       g.fillText(mark, [pad + side, w / 2, right - side][i], y);
     });
   }
-  g.drawImage(photo, pad + side, pad + rebate);
+  g.drawImage(photo, pad + side, top + rebate);
 
   // The date back, burnt into the corner of the frame.
   g.save();
@@ -358,12 +374,12 @@ export async function printPostcard(photo: HTMLCanvasElement, exposure: number):
   g.fillStyle = INK;
   g.textAlign = "left";
   g.font = `600 46px ${MONO}`;
-  g.fillText(CAPTION, pad, bottom + 74, right - pad - 370);
+  g.fillText(CAPTION, pad, bottom + 98, right - pad - 370);
   g.globalAlpha = 0.72;
   g.font = `400 32px ${MONO}`;
-  g.fillText(SITE, pad, bottom + 126);
+  g.fillText(SITE, pad, bottom + 150);
   g.globalAlpha = 1;
-  postmark(g, right - 92, bottom + 106, 86);
+  postmark(g, right - 92, bottom + 115, 80);
 
   // Handled for a while: the paper's tooth, and a brown edge.
   grain(g, 0.15, 2.2);
@@ -372,7 +388,15 @@ export async function printPostcard(photo: HTMLCanvasElement, exposure: number):
   age.addColorStop(0, "#fff");
   age.addColorStop(1, "#dfc9a6");
   wash(g, "multiply", age);
-  return new Promise((resolve, reject) => mountPrint(card).toBlob((png) => (png ? resolve(png) : reject(new Error("The postcard could not be printed"))), "image/png"));
+  wearEdges(g);
+
+  // Stagger the two tabs by hand once per exposure. Preview and download
+  // share this finished image, including when an old print is picked up.
+  const left = w * (.27 + .15 * Math.random()), rightTab = w * (.53 + .13 * Math.random());
+  const reverse = Math.random() < .5;
+  tape(g, reverse ? rightTab : left, top, 1);
+  tape(g, reverse ? left : rightTab, bottom, -1);
+  return new Promise((resolve, reject) => card.toBlob((png) => (png ? resolve(png) : reject(new Error("The postcard could not be printed"))), "image/png"));
 }
 
 /** The faces the card is set in; a slow font never holds up the shutter. */

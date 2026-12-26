@@ -115,7 +115,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 16px;
   overflow: hidden;
   color: var(--hud-text);
   background: radial-gradient(rgba(12, 9, 7, 0.55), rgba(6, 5, 4, 0.93));
@@ -142,7 +142,7 @@
   min-height: 0;
   min-width: 0;
   max-width: min(100%, 1080px);
-  max-height: calc(100dvh - 106px);
+  max-height: calc(100dvh - 116px);
   object-fit: contain;
   filter: drop-shadow(0 20px 23px rgba(0, 0, 0, .58));
   animation: postcard-up 560ms cubic-bezier(0.18, 1.16, 0.36, 1) backwards;
@@ -171,7 +171,7 @@
 }
 
 @media (max-width: 400px) {
-  .postcard { padding-inline: 4px; }
+  .postcard { padding-inline: 14px; }
   .postcard-bar p { margin-right: 2px; font-size: 10.5px; }
   .postcard-bar .hud-btn { padding-inline: 12px; }
 }
