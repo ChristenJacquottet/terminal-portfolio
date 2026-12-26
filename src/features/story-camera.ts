@@ -1,10 +1,9 @@
-// The cameras really take a picture. Click the 35mm camera or the Kiev: the shutter, the flash,
+// The cameras really take a picture. Click the 35 mm, Super 8 or Kiev: the shutter, the flash,
 // and the view you're looking at is drawn once more to keep (DeskApi.snapshot). A polaroid of it
-// prints out, slides onto the desk (or the shelf, by the Kiev) and develops from grey to full
-// colour over a few seconds, while the same photo slides up as a postcard to save (postcard.ts).
+// prints out, lands on the desk and develops from grey to full colour over a few seconds,
+// while the same photo lifts into view as a postcard to save (postcard.ts).
 // Three at most: the oldest goes. Click one to see its postcard again.
 import {
-  Box3,
   BoxGeometry,
   CanvasTexture,
   Group,
@@ -18,7 +17,7 @@ import {
 } from "three";
 import type { DeskApi, Feature } from "./types";
 import { developFilm, loadFaces, postcardOpen, printPostcard, showPostcard } from "./postcard";
-import { easeInOut, easeOut, refreshChip, trackPointer, wobble } from "./story-kit";
+import { easeOut, refreshChip, trackPointer } from "./story-kit";
 
 export { postcardOpen as photoOpen };
 
@@ -35,7 +34,15 @@ const KEEP = 3;
 const DEVELOP_MS = 4200;
 
 /** Which frame of the roll it is, and its postcard's address once that's printed. */
-type Print = { root: Group; exposure: number; card: Promise<string>; develop: { value: number }; material: MeshStandardMaterial; slot: number };
+type Print = {
+  root: Group;
+  paper: Mesh;
+  pic: Mesh<PlaneGeometry, MeshStandardMaterial>;
+  exposure: number;
+  card: Promise<string>;
+  develop: { value: number };
+  slot: number;
+};
 const prints: Print[] = [];
 let exposures = 0;
 let desk: DeskApi | null = null;
@@ -81,16 +88,27 @@ function thumbnail(photo: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-/**
- * Where prints come to rest, by camera, in the room: offsets from the camera on the desk (x, z),
- * the desk top's height, and which way the print lies. Picked from a top-down look at the desk so
- * they land on bare wood (between the camera, the Super 8 and the papers), not under anything.
- */
+// The lip in metres along each camera's feed axis, measured on the actual
+// meshes. The 35 mm strap ends at 79 mm. The Super 8 is on its side, so
+// feed from the back panel alongside the eyecup, clear of its raised rim.
+const LIPS: Record<string, { x: number; y: number; z: number; yaw: number; roll?: number }> = {
+  camera: { x: .081, y: .031, z: -.052, yaw: 0, roll: .9 },
+  super8: { x: .085, y: .025, z: -.068, yaw: -.496 },
+  kiev: { x: -.067, y: .04, z: 0, yaw: 0 },
+};
+
+// Landing spots in desk axes, offset from each holder. The two cameras
+// use separate stretches of wood so the cards never sweep back over them.
 const SPOTS: Record<string, { x: number; z: number; y?: number; turn: number }[]> = {
   camera: [
-    { x: 0.1, z: 0.064, turn: 0.25 },
-    { x: -0.126, z: 0.118, turn: -0.35 },
-    { x: 0.236, z: 0.238, turn: 0.5 },
+    { x: .123, z: .078, turn: -.22 },
+    { x: .17, z: .148, turn: -.15 },
+    { x: .239, z: .164, turn: .07 },
+  ],
+  super8: [
+    { x: .191, z: .029, turn: -.21 },
+    { x: .19, z: .10, turn: .04 },
+    { x: .225, z: -.03, turn: .17 },
   ],
   // the Kiev is on the shelf, with no room beside it: its prints drop to the bare desk under the shelf
   kiev: [
@@ -105,7 +123,7 @@ function restOf(camera: Object3D, n: number): { position: Vector3; turn: number 
   const spot = (SPOTS[camera.name] ?? SPOTS.camera)[n % 3];
   camera.updateMatrixWorld(true);
   const at = camera.getWorldPosition(new Vector3());
-  const world = new Vector3(at.x + spot.x, (spot.y ?? at.y) + 0.0004 + n * 0.0006, at.z + spot.z);
+  const world = new Vector3(at.x + spot.x, (spot.y ?? at.y) + .00085 + n * .0009, at.z + spot.z);
   return { position: camera.worldToLocal(world), turn: spot.turn - camera.rotation.y };
 }
 
@@ -128,8 +146,62 @@ function printOf(photo: HTMLCanvasElement): Print {
     (o as Mesh).castShadow = true;
     (o as Mesh).receiveShadow = true;
   });
+  return { root, paper, pic, exposure, card, develop, slot: 0 };
+}
+
+/** Reveal only the stock outside the rollers. Crop the photo at the same
+ * moving edge so it travels with the paper, at its real size throughout. */
+function feed(print: Print, length: number, sign: number) {
+  const { paper, pic } = print;
+  const border = (CARD_W - PIC_W) / 2;
+  const exposed = Math.max(0, Math.min(PIC_W, length - border));
+  paper.scale.x = length / CARD_W;
+  pic.visible = exposed > 0;
+  pic.scale.x = exposed / PIC_W;
+  pic.position.x = sign * ((length - exposed) / 2 - border);
+  const map = pic.material.map!;
+  map.repeat.x = pic.scale.x;
+  map.offset.x = sign > 0 ? 1 - pic.scale.x : 0;
+}
+
+async function eject(print: Print, camera: Object3D, animate: DeskApi["animate"]) {
+  const { root } = print;
+  const { x, y, z, yaw, roll = 0 } = LIPS[camera.name] ?? LIPS.camera;
+  const sign = Math.sign(x);
+  const scale = root.scale.x;
+  const lip = new Vector3(x, y, z).multiplyScalar(scale).applyAxisAngle(new Vector3(0, 1, 0), yaw);
+  const out = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(sign * scale);
+  const rest = restOf(camera, print.slot);
+  // The 35 mm body is tall and narrow, so the paper comes out on the
+  // diagonal and rolls flat only once the trailing edge clears the strap.
+  root.rotation.set(roll, yaw, 0, "YXZ");
+  root.visible = false;
+  const feedMs = 480;
+  await animate(feedMs, (t) => {
+    const length = CARD_W * t * t * (2 - t);
+    root.visible = length > 0;
+    root.position.copy(lip).addScaledVector(out, length / 2);
+    feed(print, length, sign);
+  });
+
+  // Carry the roller velocity past the housing before the card can turn.
+  // Only the shelf camera has enough height for the paper to flutter.
+  const start = root.position.clone();
+  const shelf = camera.name === "kiev";
+  const duration = shelf ? 1480 : 420;
+  await animate(duration, (t) => {
+    const e = t * t * (3 - 2 * t);
+    const glide = CARD_W * duration / feedMs * t * (1 - t) ** 2;
+    root.position.lerpVectors(start, rest.position, e).addScaledVector(out, glide);
+    // Keep the low corner off the wood while the paper levels out.
+    root.position.y += roll * .018 * scale * t * (1 - t) ** 2;
+    const flutter = shelf ? Math.sin(t * Math.PI * 3) * (1 - t) : 0;
+    root.position.x += .035 * scale * flutter;
+    root.rotation.set(roll * (1 - e) + .19 * flutter, yaw + (rest.turn - yaw) * e,
+      -.09 * sign * Math.sin(t * Math.PI) * (1 - t) + .42 * flutter);
+  });
+  root.rotation.set(0, rest.turn, 0);
   root.userData.hotspot = { kind: "polaroid", label: "Polaroid", hint: "view postcard" };
-  return { root, exposure, card, develop, material, slot: 0 };
 }
 
 async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?: number) => void, animate: DeskApi["animate"], leave: () => void) {
@@ -155,54 +227,24 @@ async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?
       old.root.scale.setScalar(s0 * (1 - easeOut(t)));
     }).then(() => {
       old.root.removeFromParent();
-      old.material.map?.dispose();
-      old.material.dispose();
+      old.pic.material.map?.dispose();
+      old.pic.material.dispose();
       void old.card.then(URL.revokeObjectURL, () => {});
     });
   }
   // The first free place by this camera.
   const taken = new Set(prints.filter((p) => p.root.parent === object).map((p) => p.slot));
   print.slot = [0, 1, 2].find((i) => !taken.has(i)) ?? 0;
-  const rest = restOf(object, print.slot);
   const holderScale = object.getWorldScale(new Vector3()).x || 1;
   print.root.scale.setScalar(1 / holderScale);
   object.add(print.root);
   prints.push(print);
-  // Out of the camera's side, a breath of motor, then down onto the desk with a little skid.
-  // the slot: the middle of the camera's body (the model, not the prints), in the holder's space
-  const body = object.children.find((c) => c.name !== "polaroid" && (c as Mesh).geometry === undefined) ?? object;
-  body.updateMatrixWorld(true);
-  const inside = object.worldToLocal(new Box3().setFromObject(body).getCenter(new Vector3()));
-  const out = inside.clone().add(new Vector3(0.05 / holderScale, 0.012 / holderScale, 0.03 / holderScale));
-  const end = rest.position.clone();
-  print.root.position.copy(inside);
-  print.root.rotation.set(0, rest.turn - 0.6, 0);
-  print.root.scale.setScalar(0.2 / holderScale);
   sfx("polaroidOut", object);
-  await animate(560, (t) => {
-    const e = easeOut(t);
-    print.root.position.lerpVectors(inside, out, e);
-    print.root.scale.setScalar(((0.2 + 0.8 * e) / holderScale));
-    print.root.rotation.z = 0.25 * (1 - e);
-  });
-  void view(print); // it comes up to you as the print drops to the desk
-  // from a shelf it drops, fluttering side to side like paper does
-  const drop = Math.max(0, (out.y - end.y) * holderScale);
-  const flutter = Math.min(1, drop / 0.3);
-  await animate(620 + 900 * flutter, (t) => {
-    const e = flutter ? t * t * (3 - 2 * t) : easeInOut(t);
-    print.root.position.lerpVectors(out, end, e);
-    print.root.position.y += (0.035 / holderScale) * Math.sin(t * Math.PI) * (1 - t * 0.4);
-    print.root.position.x += (0.05 / holderScale) * flutter * Math.sin(t * Math.PI * 3) * (1 - t);
-    print.root.rotation.y = rest.turn - 0.6 + 0.6 * e + 0.05 * wobble(t, 1.2, 3);
-    print.root.rotation.z = (0.08 + 0.5 * flutter) * Math.sin(t * Math.PI * (1 + 2 * flutter)) * (1 - t);
-    print.root.rotation.x = (0.06 + 0.25 * flutter) * Math.sin(t * Math.PI * 2) * (1 - t);
-  });
-  print.root.position.copy(end);
-  print.root.rotation.set(0, rest.turn, 0);
+  await eject(print, object, animate);
   sfx("cardFlick", object, 0.35);
   d.relight();
   void develop(print, animate);
+  void view(print);
 }
 
 /** From milky grey, the shapes come up, then the colour. */
@@ -216,10 +258,25 @@ async function develop(print: Print, animate: DeskApi["animate"]) {
   desk?.request();
 }
 
-/** Holds the print's postcard up to look at (postcard.ts). */
+/** Project the actual paper, including its turn and foreshortening, just
+ * before the viewer takes over. The desk can be viewed from any angle. */
 async function view(print: Print) {
+  const d = desk;
+  if (!d) return;
+  const { root } = print;
+  const project = (x: number, z: number) => {
+    const p = root.localToWorld(new Vector3(x, .0008, z)).project(d.camera);
+    return { x: (p.x + 1) * innerWidth / 2, y: (1 - p.y) * innerHeight / 2 };
+  };
   try {
-    showPostcard(await print.card, print.exposure);
+    await showPostcard(await print.card, print.exposure, () => ({
+      center: project(0, 0),
+      left: project(-CARD_W / 2, 0), right: project(CARD_W / 2, 0),
+      top: project(0, -CARD_H / 2), bottom: project(0, CARD_H / 2),
+    }), (lifted) => {
+      root.visible = !lifted;
+      d.relight();
+    });
   } catch (err) {
     console.warn("Postcard unavailable", err);
   }
@@ -254,7 +311,10 @@ const cameras: Feature = {
   },
   actions: {
     async photo({ object, sfx, once, animate, leave }) {
-      await once(object, () => shoot(object, sfx, animate, leave));
+      // The imported 35 mm body shares its holder's name. A ray can hit
+      // either, but the exit and landing marks are in the holder's space.
+      const holder = desk?.props.get(object.name) ?? object;
+      await once(holder, () => shoot(holder, sfx, animate, leave));
       refreshChip();
     },
     polaroid({ object, sfx, leave }) {

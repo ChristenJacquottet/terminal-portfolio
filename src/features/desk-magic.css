@@ -118,13 +118,14 @@
   gap: 16px;
   overflow: hidden;
   color: var(--hud-text);
-  background: radial-gradient(rgba(12, 9, 7, 0.55), rgba(6, 5, 4, 0.93));
-  perspective: 1400px;
-  animation: postcard-dim 260ms ease-out;
+  background: transparent;
 }
 
 .postcard[open] { display: flex; }
-.postcard::backdrop { background: transparent; }
+.postcard::backdrop {
+  background: radial-gradient(rgba(12, 9, 7, 0.55), rgba(6, 5, 4, 0.93));
+  animation: postcard-dim 560ms ease-out both;
+}
 
 .postcard-card {
   flex: 0 1 auto;
@@ -133,8 +134,6 @@
   min-height: 0;
   margin: 0;
   display: flex;
-  transform: rotateX(var(--tip-x, 0deg)) rotateY(var(--tip-y, 0deg)) rotate(-1.1deg);
-  transition: transform 180ms ease-out;
 }
 
 .postcard-card img {
@@ -145,7 +144,8 @@
   max-height: calc(100dvh - 116px);
   object-fit: contain;
   filter: drop-shadow(0 20px 23px rgba(0, 0, 0, .58));
-  animation: postcard-up 560ms cubic-bezier(0.18, 1.16, 0.36, 1) backwards;
+  transform: perspective(1400px) rotateX(var(--tip-x, 0deg)) rotateY(var(--tip-y, 0deg));
+  transition: transform 180ms ease-out;
 }
 
 .postcard-bar {
@@ -157,14 +157,13 @@
   font: 11px / 1.4 var(--hud-mono);
   background: var(--hud-back);
   border: 1px solid var(--hud-line);
-  animation: postcard-up 420ms 120ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  animation: postcard-dim 200ms 360ms ease-out both;
 }
 
 .postcard-bar p { margin: 0 10px 0 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--hud-ink); }
 .postcard-bar .hud-btn { min-height: 32px; box-sizing: border-box; text-decoration: none; }
 
-.postcard.leaving { animation: postcard-out 240ms ease-in forwards; }
-.postcard.leaving :is(.postcard-card img, .postcard-bar) { animation: postcard-down 240ms cubic-bezier(0.5, 0, 0.9, 0.5) forwards; }
+.postcard.leaving img { transform: none; }
 
 @media (pointer: coarse) {
   .postcard-bar .hud-btn { min-height: 44px; padding-inline: 16px; }
@@ -177,10 +176,7 @@
 }
 
 @keyframes postcard-dim { from { opacity: 0; } }
-@keyframes postcard-out { to { opacity: 0; } }
-@keyframes postcard-up { from { transform: translateY(108vh) rotate(7deg); } }
-@keyframes postcard-down { to { transform: translateY(108vh) rotate(-4deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .postcard, .postcard *, .mix-player.tape-pill, .tape-reels::before, .tape-reels::after { animation: none !important; transition: none !important; }
+  .postcard::backdrop, .postcard *, .mix-player.tape-pill, .tape-reels::before, .tape-reels::after { animation: none !important; transition: none !important; }
 }
