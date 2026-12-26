@@ -95,7 +95,7 @@ export function pattern() {
   return { cloth, sew, cord, cut };
 }
 
-export function glove(push: boolean, relaxed = false) {
+export function glove(disk: false | "pinch" | "slide" | "push", relaxed = false) {
   const { cloth, sew, cut } = pattern();
   const leather = 0x604935, shell = 0x81674a, grain = 0x473728;
   cloth("leather");
@@ -110,9 +110,18 @@ export function glove(push: boolean, relaxed = false) {
   }
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 24, z = [2, 0, 5, 14][i];
-    const finger: Ring[] = push && !i
-      ? [[x, -2, -44, 2, 2], [x, -2, -40, 9, 8], [x, -1, -32, 11, 11], [x, 5, -9, 11, 12], [x, 6, -6, 10, 11]]
-      : relaxed
+    // The floppy ends at z = -40. Two pads on the label, the ring finger
+    // against the edge. Slide the pads back into line for the last push.
+    let finger: Ring[];
+    if (disk === "pinch" && i < 2) {
+      finger = [[x, 14, -63 + z, .1, .1], [x, 14, -60 + z, 8, 8], [x, 14, -53 + z, 11, 11],
+        [x, 14, -42, 11, 11], [x, 17, -32, 11, 12], [x, 20, -18, 12, 13]];
+    } else if (disk) {
+      const up = disk === "slide" && i < 2 ? 15 : 0, curl = i === 3 ? 9 : 0;
+      finger = [[x, up, -39.8 + curl + up / 3, .1, .1], [x, up + 1, -34 + curl + up / 3, 8, 8],
+        [x, up + 4, -29 + z / 2 + up / 3, 11, 10], [x, 11 + up / 2, -24 + z / 2, 11, 11],
+        [x, 17 + up / 3, -20 + z / 2, 11, 12], [x, 20, -15 + z / 2, 12, 13]];
+    } else finger = relaxed
       ? [[x, -8, -53 + z, .01, .01], [x, -6, -50 + z, 8, 8], [x, 0, -43 + z, 11, 11],
         [x, 9, -32 + z, 11, 12], [x, 15, -24 + z, 10.5, 11], [x, 18, -16 + z, 12, 13]]
       : [[x, -24, -4 + z, .01, .01], [x, -21, -10 + z, 8, 8], [x, -13, -18 + z, 11, 11],
@@ -120,8 +129,19 @@ export function glove(push: boolean, relaxed = false) {
     sew(i % 2 ? leather : 0x69513c, [...finger, [x, 21, -6 + z, 12, 13], [x, 21, 3 + z, 11, 12],
       [x, 20, 9 + z, 12, 14], [x, 16, 28 + z, 13, 16], [x, 12, 47 + z, 10, 11]], 12);
   }
-  sew(grain, [[-31, -20, -1, .01, .01], [-40, -20, 5, 12, 12], [-50, -16, 23, 15, 14],
-    [-53, -9, 45, 17, 17], [-41, -6, 67, 20, 18], [-28, -4, 88, 14, 12]]);
+  if (disk) {
+    // Oppose the index from underneath, then tuck the thumb clear of the bezel.
+    const tuck = disk === "pinch" ? 0 : 30;
+    sew(grain, [[-32, -12, -59 + tuck, .1, .1], [-32, -12, -55 + tuck, 10, 9],
+      [-34, -13, -47 + tuck, 13, 12], [-40, -15, -33 + tuck, 14, 13], [-51, -18, -9 + tuck / 2, 14, 14],
+      [-54, -12, 22, 16, 16], [-48, -8, 48, 19, 17], [-31, -1, 83, 17, 16]]);
+    // A leather gusset closes the web between the thumb and palm.
+    sew(leather, [[-38, 2, 0, 3, 1], [-40, 1, 10, 11, 15], [-39, -2, 32, 20, 21],
+      [-34, -1, 54, 23, 22], [-28, 1, 76, 18, 16], [-26, 4, 94, 7, 8]]);
+  } else {
+    sew(grain, [[-31, -20, -1, .01, .01], [-40, -20, 5, 12, 12], [-50, -16, 23, 15, 14],
+      [-53, -9, 45, 17, 17], [-41, -6, 67, 20, 18], [-28, -4, 88, 14, 12]]);
+  }
   // Ribbed knit, leather cinch, contrasting buckle and the cuff piping.
   cloth("knit");
   sew(0x282828, [[0, 4, 97, 42, 25], [0, 4, 107, 47, 32], [0, 2, 149, 47, 35],
@@ -163,15 +183,23 @@ export function parka(forearm = .5) {
 const xAxis = new Vector3(1, 0, 0), yAxis = new Vector3(0, 1, 0), zAxis = new Vector3(0, 0, 1);
 const ease = (t: number) => .5 - .5 * Math.cos(Math.min(1, Math.max(t, 0)) * Math.PI);
 
+function diskGlove() {
+  const hand = glove("pinch");
+  const slide = glove("slide").geometry.attributes, push = glove("push").geometry.attributes;
+  hand.geometry.morphAttributes = { position: [slide.position, push.position], normal: [slide.normal, push.normal] };
+  hand.updateMorphTargets();
+  return hand;
+}
+
 export function povHands(scene: Scene, camera: PerspectiveCamera) {
   const arm = new Group();
   arm.name = "Relay 23 · right glove";
-  let sleeve: Mesh | undefined, fist: Mesh | undefined, index: Mesh | undefined;
+  let sleeve: Mesh | undefined, fist: Mesh | undefined, fingers: Mesh | undefined;
   const elbow = new Vector3(), wrist = new Vector3(), local = new Vector3(), grip = new Vector3();
   const rotation = new Quaternion(), twist = new Quaternion();
   const hide = () => arm.removeFromParent();
 
-  function reach(push: boolean, amount: number) {
+  function reach(hand: Mesh, amount: number) {
     if (amount <= 0) return hide();
     // Both contacts are actual world positions. Carry the wrist in from
     // below the frame and aim the forearm at the operator's right elbow.
@@ -181,11 +209,18 @@ export function povHands(scene: Scene, camera: PerspectiveCamera) {
     if (depth < camera.near + .31 || depth > 1.45) return hide();
     const half = depth * Math.tan(camera.fov * Math.PI / 360);
     const away = 1 - amount;
-    // Draw back past the coffee cup before dropping the hand below the oak.
-    local.x += away * half * (push ? .92 : .62);
-    local.y -= (push ? away * away : away) * (half + local.y + .17);
-    local.z += (push ? Math.sqrt(away) : away) * Math.min(push ? .28 : .16, depth - camera.near - .31);
-    const hand = push ? index ??= glove(true) : fist ??= glove(false);
+    if (hand === fingers) {
+      // Withdraw along the slot before lowering the wrist over the desk edge.
+      const lap = elbow.set(.19, -half - .125, -.39).applyMatrix4(camera.matrixWorld);
+      const lift = grip.y + .026 * Math.sin(away * Math.PI);
+      grip.lerp(lap, away);
+      grip.y = lift + (lap.y - lift) * ease((away - .58) / .42);
+      local.copy(grip).applyMatrix4(camera.matrixWorldInverse);
+    } else {
+      local.x += away * half * .62;
+      local.y -= away * (half + local.y + .17);
+      local.z += away * Math.min(.16, depth - camera.near - .31);
+    }
     sleeve ??= parka();
     if (!arm.parent) {
       arm.clear().add(hand, sleeve);
@@ -194,7 +229,10 @@ export function povHands(scene: Scene, camera: PerspectiveCamera) {
     hand.position.copy(local).applyMatrix4(camera.matrixWorld);
     hand.quaternion.copy(rotation);
     wrist.set(0, .003, .133).applyQuaternion(rotation).add(hand.position);
-    elbow.set(.76 * half, -half - .22, -Math.max(.21, depth * .35)).applyMatrix4(camera.matrixWorld).sub(wrist);
+    if (hand === fingers) {
+      elbow.set(.22, -half - .16, -.215);
+    } else elbow.set(.76 * half, -half - .22, -Math.max(.21, depth * .35));
+    elbow.applyMatrix4(camera.matrixWorld).sub(wrist);
     sleeve.position.copy(wrist);
     sleeve.scale.z = elbow.length() / .5;
     sleeve.quaternion.setFromUnitVectors(zAxis, elbow.normalize());
@@ -204,11 +242,11 @@ export function povHands(scene: Scene, camera: PerspectiveCamera) {
     hide,
     /** Sews both gloves and links their shader, so the first reach for the wheel or a disk doesn't stall. */
     prepare(renderer: WebGLRenderer) {
-      index ??= glove(true);
+      fingers ??= diskGlove();
       fist ??= glove(false);
       sleeve ??= parka();
       renderer.initTexture(fabric());
-      return renderer.compileAsync(new Group().add(index, fist, sleeve), camera, scene);
+      return renderer.compileAsync(new Group().add(fingers, fist, sleeve), camera, scene);
     },
     wheel(wheel: Object3D, t: number, rotationFraction: number) {
       // Pull through a short arc, release and let the heavy rim spin home.
@@ -217,14 +255,19 @@ export function povHands(scene: Scene, camera: PerspectiveCamera) {
       grip.x -= .114 * Math.cos(angle);
       grip.y += .114 * Math.sin(angle);
       rotation.setFromAxisAngle(yAxis, Math.PI).multiply(twist.setFromAxisAngle(zAxis, angle - Math.PI / 2));
-      reach(false, ease(t / .25) * ease((.9 - t) / .3));
+      reach(fist ??= glove(false), ease(t / .25) * ease((.9 - t) / .3));
     },
     disk(disk: Object3D, out: Vector3, t: number) {
-      rotation.setFromUnitVectors(zAxis, out).multiply(twist.setFromAxisAngle(yAxis, .38))
-        .multiply(twist.setFromAxisAngle(xAxis, -.25));
-      disk.getWorldPosition(grip).addScaledVector(out, .068);
-      grip.add(local.set(.036, .002, .044).applyQuaternion(rotation));
-      reach(true, ease(t / .3) * ease((1 - t) / .31));
+      fingers ??= diskGlove();
+      const amount = ease(t / .26) * ease((1 - t) / .28);
+      const push = ease((t - .55) / .08) * ease((.87 - t) / .12);
+      fingers.morphTargetInfluences![0] = ease((t - .45) / .1) * ease((.94 - t) / .14) - push;
+      fingers.morphTargetInfluences![1] = push;
+      rotation.setFromUnitVectors(zAxis, out).multiply(twist.setFromAxisAngle(yAxis, .16 * (1 - amount)))
+        .multiply(twist.setFromAxisAngle(xAxis, -.16 - .075 * push + .18 * (1 - amount)));
+      disk.getWorldPosition(grip).addScaledVector(out, .0665 * disk.scale.y);
+      grip.add(local.set(.009, 0, .04).applyQuaternion(rotation));
+      reach(fingers, amount);
     },
   };
 }

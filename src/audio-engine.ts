@@ -695,6 +695,68 @@ export function playCue(cue: Cue, vol: number, rate: number, pan = 0) {
       nb(c, out, pinkBuf, 0.01, 0.09 * vol, 1120 * r, 3.2, 0.215);
       break;
     }
+    case "degauss": {
+      // Electromechanical relay thump + PTC-quenched 60/120 Hz CRT degaussing coil hum.
+      const r = rate * jitter(14);
+      const t0 = c.currentTime;
+      // 1) Relay snap + low cabinet thud
+      nb(c, out, whiteBuf, 0.008, 0.13 * vol, 2100 * r, 2.2, 0);
+      nb(c, out, brownBuf, 0.065, 0.24 * vol, 145 * r, 1.3, 0, 68 * r, 0.002);
+      td(c, out, 0.085, 118 * r, 46 * r, 0.24 * vol, "sine", 0, 260, 0.002);
+      // 2) Decaying AC degauss coil field (60 Hz + 120 Hz + 180 Hz) through a quenching low-pass
+      const d = 0.74;
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.value = 2.4;
+      lp.frequency.setValueAtTime(640 * r, t0 + 0.012);
+      lp.frequency.exponentialRampToValueAtTime(140 * r, t0 + d);
+
+      const humEnv = c.createGain();
+      humEnv.gain.setValueAtTime(0.0001, t0 + 0.01);
+      humEnv.gain.linearRampToValueAtTime(0.22 * vol, t0 + 0.032);
+      humEnv.gain.exponentialRampToValueAtTime(0.032 * vol, t0 + 0.34);
+      humEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+
+      const flutter = c.createGain();
+      flutter.gain.value = 0.88;
+      const lfo = c.createOscillator();
+      lfo.frequency.setValueAtTime(14, t0 + 0.01);
+      lfo.frequency.exponentialRampToValueAtTime(5.5, t0 + d);
+      const lfoDepth = c.createGain();
+      lfoDepth.gain.value = 0.14;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(flutter.gain);
+
+      const osc1 = c.createOscillator();
+      osc1.type = "sawtooth";
+      osc1.frequency.setValueAtTime(60 * r, t0 + 0.01);
+      const osc2 = c.createOscillator();
+      osc2.type = "triangle";
+      osc2.frequency.setValueAtTime(120 * r, t0 + 0.01);
+      const g2 = c.createGain();
+      g2.gain.value = 0.65;
+
+      osc1.connect(lp);
+      osc2.connect(g2);
+      g2.connect(lp);
+      lp.connect(flutter);
+      flutter.connect(humEnv);
+      humEnv.connect(out);
+
+      osc1.start(t0 + 0.01);
+      osc2.start(t0 + 0.01);
+      lfo.start(t0 + 0.01);
+      osc1.stop(t0 + d + 0.02);
+      osc2.stop(t0 + d + 0.02);
+      lfo.stop(t0 + d + 0.02);
+      osc1.onended = () => {
+        lfoDepth.disconnect();
+        humEnv.disconnect();
+      };
+      // 3) Subtle shadow-mask / yoke magnetic ring
+      td(c, out, 0.28, 372 * r, 348 * r, 0.032 * vol, "sine", 0.016, 1200, 0.008);
+      break;
+    }
   }
 }
 

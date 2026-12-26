@@ -3,6 +3,7 @@ import {
   BoxGeometry,
   CanvasTexture,
   CylinderGeometry,
+  DoubleSide,
   ExtrudeGeometry,
   Group,
   Mesh,
@@ -15,7 +16,7 @@ import {
 
 export type Volume = 1 | 2;
 export const mixTitle = (volume: Volume) => `Awesome Mix Vol. ${volume}`;
-export const BAY_Y = 0.006;
+export const BAY_Y = 0.0067; // on the rubber liner, above the enamel chassis
 const REEL_X = 0.021;
 const enamel = new MeshStandardMaterial({ color: "#356394", metalness: 0.42, roughness: 0.36 });
 const silver = new MeshStandardMaterial({ color: "#c0c3c2", metalness: 0.68, roughness: 0.4 });
@@ -43,7 +44,9 @@ function decal(parent: Group, w: number, d: number, x: number, y: number, z: num
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
-  const face = new Mesh(new PlaneGeometry(w, d), new MeshStandardMaterial({ map, roughness: 0.82 }));
+  const face = new Mesh(new PlaneGeometry(w, d), new MeshStandardMaterial({
+    map, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }));
   face.rotation.x = -Math.PI / 2;
   face.position.set(x, y, z);
   parent.add(face);
@@ -87,7 +90,7 @@ export function cassette(volume: Volume) {
   }
   tape.add(plate(shape, 0.009, rubber));
   for (const x of [-0.045, 0.045]) for (const z of [-0.026, 0.026]) pin(tape, silver, 0.0013, 0.0006, x, 0.0092, z);
-  decal(tape, 0.086, 0.019, 0, 0.00915, -0.019, (g) => {
+  decal(tape, 0.086, 0.019, 0, 0.0093, -0.019, (g) => {
     g.fillStyle = "#ede4c5";
     g.fillRect(0, 0, 768, 160);
     g.fillStyle = volume === 1 ? "#ad392e" : "#246c85";
@@ -99,7 +102,7 @@ export function cassette(volume: Volume) {
     g.fillText(mixTitle(volume).toUpperCase(), 12, 93, 718);
     g.restore();
   });
-  decal(tape, 0.077, 0.007, 0, 0.00915, 0.018, (g) => {
+  decal(tape, 0.077, 0.007, 0, 0.0093, 0.018, (g) => {
     g.fillStyle = "#d9cfae";
     g.fillRect(0, 0, 768, 160);
     g.fillStyle = "#342f2c";
@@ -111,14 +114,31 @@ export function cassette(volume: Volume) {
   return tape;
 }
 
+/** One continuous rim and one through-hole, with no overlapping corner faces. */
+function windowFrame(w: number, d: number, openingW: number, openingD: number, offset: number) {
+  const shape = new Shape();
+  shape.moveTo(-w / 2, 0);
+  shape.lineTo(w / 2, 0);
+  shape.lineTo(w / 2, -d);
+  shape.lineTo(-w / 2, -d);
+  shape.closePath();
+  const hole = new Path();
+  hole.moveTo(-openingW / 2, -offset);
+  hole.lineTo(-openingW / 2, -offset - openingD);
+  hole.lineTo(openingW / 2, -offset - openingD);
+  hole.lineTo(openingW / 2, -offset);
+  hole.closePath();
+  shape.holes.push(hole);
+  return shape;
+}
+
 export function walkman() {
   const deck = new Group();
-  box(deck, enamel, 0.132, 0.005, 0.085, 0, BAY_Y - 0.0025, 0);
-  box(deck, rubber, 0.106, 0.001, 0.068, 0, BAY_Y - 0.0005, 0);
+  box(deck, enamel, 0.132, 0.005, 0.085, 0, 0.0035, 0);
+  box(deck, rubber, 0.106, 0.0007, 0.068, 0, BAY_Y - 0.00035, 0);
   for (const x of [-REEL_X, REEL_X]) pin(deck, silver, 0.0034, 0.007, x, BAY_Y + 0.0035, 0);
   for (const z of [-0.039, 0.039]) box(deck, z > 0 ? silver : enamel, 0.132, 0.014, 0.007, 0, 0.013, z);
-  box(deck, enamel, 0.011, 0.014, 0.072, -0.06, 0.013, 0);
-  box(deck, enamel, 0.012, 0.014, 0.072, 0.06, 0.013, 0);
+  for (const x of [-0.06, 0.06]) box(deck, enamel, 0.012, 0.014, 0.071, x, 0.013, 0);
   // Paired headphone sockets and the orange talk-through key share the end panel.
   const hotline = new MeshStandardMaterial({ color: "#ec9026", roughness: 0.48 });
   box(deck, hotline, 0.009, 0.004, 0.014, -0.06, 0.021, -0.02);
@@ -126,24 +146,33 @@ export function walkman() {
     pin(deck, silver, 0.0041, 0.001, -0.06, 0.0205, z);
     pin(deck, rubber, 0.0026, 0.0006, -0.06, 0.021, z);
   }
+  // Play is its own part: it goes in and stays in while the tape runs (interact.ts).
+  const play = new Group();
+  play.name = "walkman-play";
+  deck.add(play);
   for (let i = 0; i < 4; i++) {
     const z = -0.025 + i * 0.015;
-    box(deck, rubber, 0.006, 0.007, 0.013, 0.065, 0.012, z);
-    box(deck, silver, 0.005, 0.006, 0.01, 0.068, 0.012, z);
+    // Even fully depressed, the silver key stays proud of the black surround.
+    box(deck, rubber, 0.0012, 0.007, 0.013, 0.0666, 0.012, z);
+    box(i === 1 ? play : deck, silver, 0.005, 0.006, 0.01, 0.068, 0.012, z);
   }
   const lid = new Group();
   lid.name = "walkman-lid";
-  lid.position.set(0, 0.02, -0.035);
-  // Solid enamel around a narrow window, wide enough to see both cassette hubs.
-  for (const x of [-0.0435, 0.0435]) box(lid, enamel, 0.019, 0.003, 0.07, x, 0.0015, 0.035);
-  box(lid, enamel, 0.068, 0.003, 0.016, 0, 0.0015, 0.008);
-  box(lid, enamel, 0.068, 0.003, 0.026, 0, 0.0015, 0.057);
-  box(lid, silver, 0.106, 0.0012, 0.013, 0, 0.0036, 0.0635);
-  const glass = new MeshStandardMaterial({ color: "#a9b7bf", transparent: true, opacity: 0.23, depthWrite: false, roughness: 0.17 });
-  box(lid, glass, 0.068, 0.001, 0.028, 0, 0.001, 0.030);
-  for (const z of [0.016, 0.044]) box(lid, silver, 0.069, 0.0006, 0.0012, 0, 0.0031, z);
-  for (const x of [-0.034, 0.034]) box(lid, silver, 0.0012, 0.0006, 0.028, x, 0.0031, 0.030);
-  decal(lid, 0.102, 0.012, 0, 0.0043, 0.0635, (g) => {
+  // Hinge on the upper edge: the underside swings clear of the rear rail.
+  lid.position.set(0, 0.0234, -0.035);
+  const door = plate(windowFrame(.106, .07, .068, .028, .016), .003, enamel);
+  door.position.y = -.003;
+  const trim = plate(windowFrame(.0692, .0292, .067, .027, .0011), .00055, silver);
+  trim.position.z = .0154;
+  const glass = new Mesh(new PlaneGeometry(.068, .028), new MeshStandardMaterial({
+    color: "#a9b7bf", side: DoubleSide, transparent: true, opacity: .23, depthWrite: false, roughness: .17,
+  }));
+  glass.material.forceSinglePass = true;
+  glass.rotation.x = -Math.PI / 2;
+  glass.position.set(0, -.0015, .030);
+  lid.add(door, trim, glass);
+  box(lid, silver, 0.106, 0.0012, 0.013, 0, 0.0006, 0.0635);
+  decal(lid, 0.102, 0.012, 0, 0.0015, 0.0635, (g) => {
     g.fillStyle = "#bcc0c4";
     g.fillRect(0, 0, 768, 160);
     g.fillStyle = "#243245";

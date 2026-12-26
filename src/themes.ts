@@ -21,21 +21,21 @@ export type Scheme = {
 
 export const THEMES: Scheme[] = [
   {
-    name: "github",
-    about: "white and green, like the profile readme",
+    name: "apple2",
+    about: "apple ][e p31 green phosphor crt (default)",
     font: "plex",
-    phosphor: false,
-    bg: "#0d1117",
-    fg: "#c9d1d9",
-    dim: "#6e7681",
-    bright: "#f0f6fc",
-    accent: "#7ee787",
-    err: "#ff7b72",
-    ansi: ["#484f58", "#ff7b72", "#7ee787", "#d29922", "#58a6ff", "#bc8cff", "#39c5cf", "#b1bac4"],
+    phosphor: true,
+    bg: "#040f08",
+    fg: "#56f28d",
+    dim: "#2d834b",
+    bright: "#dcffe8",
+    accent: "#c8ff6e",
+    err: "#ff7e66",
+    ansi: ["#0f2d1a", "#ff7e66", "#56f28d", "#e4ff7a", "#3ad17c", "#9effb8", "#74f7c2", "#dcffe8"],
   },
   {
     name: "phosphor",
-    about: "p1 green crt",
+    about: "p1 green pixel crt",
     font: "pixel",
     phosphor: true,
     bg: "#031a0b",
@@ -58,6 +58,19 @@ export const THEMES: Scheme[] = [
     accent: "#fff1c9",
     err: "#ff6a3d",
     ansi: ["#3d2800", "#ff6a3d", "#ffb000", "#ffd166", "#a86c00", "#ffc94d", "#ffe3a6", "#fff1c9"],
+  },
+  {
+    name: "github",
+    about: "white and green, like the profile readme",
+    font: "plex",
+    phosphor: false,
+    bg: "#0d1117",
+    fg: "#c9d1d9",
+    dim: "#6e7681",
+    bright: "#f0f6fc",
+    accent: "#7ee787",
+    err: "#ff7b72",
+    ansi: ["#484f58", "#ff7b72", "#7ee787", "#d29922", "#58a6ff", "#bc8cff", "#39c5cf", "#b1bac4"],
   },
   {
     name: "homebrew",
@@ -172,6 +185,13 @@ function apply() {
   const t = current;
   const font = { ...FONTS[t.font] };
   if (window.matchMedia("(max-width: 560px)").matches) font.size = t.font === "pixel" ? "18px" : "13px";
+  const glow = !crt
+    ? "none"
+    : t.phosphor
+      ? t.font === "pixel"
+        ? `0 0 1.5px ${rgba(t.fg, 0.65)}, 0 0 10px ${rgba(t.fg, 0.38)}, 0 0 22px ${rgba(t.fg, 0.16)}`
+        : `0 0 1px ${rgba(t.fg, 0.44)}, 0 0 8px ${rgba(t.fg, 0.3)}, 0 0 20px ${rgba(t.fg, 0.13)}`
+      : `0 0 6px ${rgba(t.fg, 0.24)}`;
   const vars: Record<string, string> = {
     "--bg": t.bg,
     "--fg": t.fg,
@@ -182,9 +202,12 @@ function apply() {
     "--font": font.family,
     "--size": font.size,
     "--leading": font.leading,
-    "--glow": !crt ? "none" : t.phosphor ? `0 0 2px ${rgba(t.fg, 0.85)}, 0 0 9px ${rgba(t.fg, 0.4)}` : `0 0 5px ${rgba(t.fg, 0.22)}`,
+    "--glow": glow,
+    "--crt-bloom": t.phosphor ? rgba(t.fg, 0.095) : rgba(t.accent, 0.04),
+    "--crt-edge": rgba(t.fg, t.phosphor ? 0.28 : 0.16),
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.theme = t.name;
   root.dataset.crt = crt ? "on" : "off";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.bg);
   listeners.forEach((fn) => fn());

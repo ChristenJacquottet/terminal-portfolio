@@ -1,6 +1,5 @@
 // Small helpers shared by the story features (globe, cameras, slate, breadboard, glasses, clock,
 // coin). Not a feature itself (no default export), so features/index.ts skips it.
-import type { Scene, WebGLRenderer } from "three";
 
 export const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -17,7 +16,7 @@ export function deskCanvas(): HTMLCanvasElement | null {
 // Where the pointer last was over the desk, so a label can be refreshed after a click changes it.
 let lastPointer: { x: number; y: number } | null = null;
 let tracking = false;
-function track() {
+export function trackPointer() {
   if (tracking) return;
   const canvas = deskCanvas();
   if (!canvas) return;
@@ -30,28 +29,8 @@ function track() {
 
 /** Re-asks the hover chip what's under the pointer (a click changed what it should say). */
 export function refreshChip() {
-  track();
+  trackPointer();
   const canvas = deskCanvas();
   if (!canvas || !lastPointer) return;
   canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: lastPointer.x, clientY: lastPointer.y, pointerType: "mouse", bubbles: true }));
-}
-
-/**
- * The renderer, caught on the scene's next draw (features get the scene, not the renderer). Used
- * to take a photo: one extra render into an offscreen target.
- */
-let caught: WebGLRenderer | null = null;
-export function rendererOf(scene: Scene, request: () => void): Promise<WebGLRenderer> {
-  track();
-  if (caught) return Promise.resolve(caught);
-  return new Promise((resolve) => {
-    const before = scene.onBeforeRender;
-    scene.onBeforeRender = function (renderer, ...rest) {
-      caught = renderer;
-      scene.onBeforeRender = before;
-      before.call(this, renderer, ...rest);
-      resolve(renderer);
-    };
-    request();
-  });
 }

@@ -14,6 +14,10 @@ export interface TermApi {
   open(url: string): void;
   /** Leave the screen and look at the desk (loads the 3D scene). */
   stepBack(): void;
+  /** Trigger the CRT degauss coil animation and audio cue. */
+  degauss(): void;
+  /** Open the interactive split-pane Projects TUI (optionally filtered). */
+  openProjects(filter?: string): void;
 }
 
 export interface Ctx {
@@ -141,7 +145,7 @@ export const COMMANDS: Record<string, Command> = {
         [],
         ...visible.map(([name, c]): Line => [run(name, name, "accent"), s(" ".repeat(width - name.length)), s(c.desc)]),
         [],
-        [s("try: ", "dim"), run("ls -l ~/shipped"), s(" · ", "dim"), run("grep voice"), s(" · ", "dim"), run("theme amber"), s(" · ", "dim"), run("exit")],
+        [s("try: ", "dim"), run("projects"), s(" · ", "dim"), run("degauss"), s(" · ", "dim"), run("theme amber"), s(" · ", "dim"), run("exit")],
         ...(secret ? ([[], [s(`${secret} more command${secret === 1 ? " isn't" : "s aren't"} listed. the desk has a few secrets too.`, "dim")]] as Line[]) : []),
       ];
     },
@@ -247,18 +251,43 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   projects: {
-    desc: "the whole portfolio, by folder",
-    run: () => {
-      const home = lookup(HOME) as DirNode;
-      const out: Line[] = [];
-      for (const { dir, label } of [...FOLDERS, { dir: "archive", label: "older work, kept for the story" }]) {
-        const d = home.children.get(dir);
-        if (!d || d.kind !== "dir") continue;
-        if (out.length) out.push([]);
-        out.push([run(`~/${dir}/`, `ls -l ~/${dir}`, "bright"), s(`  ${label}`, "dim")]);
-        out.push(...list(d, `${HOME}/${dir}`, { long: true, byTime: false }));
+    desc: "interactive project browser (-l for plain text)",
+    usage: "projects [-l | shipped | 2026 | tools | <search>]",
+    run: (args, ctx) => {
+      const f = flags(args);
+      const ops = operands(args);
+      if (f.has("l") || args.includes("--list") || ops[0] === "list") {
+        const home = lookup(HOME) as DirNode;
+        const out: Line[] = [];
+        for (const { dir, label } of [...FOLDERS, { dir: "archive", label: "older work, kept for the story" }]) {
+          const d = home.children.get(dir);
+          if (!d || d.kind !== "dir") continue;
+          if (out.length) out.push([]);
+          out.push([run(`~/${dir}/`, `ls -l ~/${dir}`, "bright"), s(`  ${label}`, "dim")]);
+          out.push(...list(d, `${HOME}/${dir}`, { long: true, byTime: false }));
+        }
+        return out;
       }
-      return out;
+      ctx.term.openProjects(ops.join(" "));
+      return [[s("projects: interactive browser open · ", "dim"), run("projects -l"), s(" for plain text list", "dim")]];
+    },
+  },
+
+  browse: {
+    desc: "open split-pane project browser",
+    usage: "browse [shipped | 2026 | tools | <search>]",
+    run: (args, ctx) => {
+      ctx.term.openProjects(operands(args).join(" "));
+      return [[s("browse: interactive browser open · ", "dim"), s("Esc to return", "dim")]];
+    },
+  },
+
+  work: {
+    desc: "browse shipped client work",
+    usage: "work [filter]",
+    run: (args, ctx) => {
+      ctx.term.openProjects(operands(args).join(" ") || "shipped");
+      return [[s("work: shipped portfolio open · ", "dim"), s("Esc to return", "dim")]];
     },
   },
 
@@ -299,7 +328,7 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   theme: {
-    desc: "colour scheme (github, phosphor, amber, homebrew, pro, solarized, dracula, dos)",
+    desc: "colour scheme (apple2, phosphor, amber, github, homebrew, pro, solarized, dracula, dos)",
     usage: "theme [name | next]",
     run: (args) => {
       const name = operands(args)[0];
@@ -329,6 +358,14 @@ export const COMMANDS: Record<string, Command> = {
       const arg = operands(args)[0];
       const on = arg === "on" ? true : arg === "off" ? false : !crtOn();
       setCrt(on);
+    },
+  },
+
+  degauss: {
+    desc: "degauss the crt coil",
+    run: (_, ctx) => {
+      ctx.term.degauss();
+      return [[s("degauss: ", "accent"), s("magnetic coil pulsed · aperture mask cleared", "dim")]];
     },
   },
 

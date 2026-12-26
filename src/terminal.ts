@@ -4,11 +4,17 @@ import { HOST, USER } from "./content";
 import { HOME, display, lookup, resolve } from "./fs";
 import { isBlock, run, s, type Line, type Span } from "./output";
 import { execute } from "./shell";
-import { THEMES, store } from "./themes";
+import { THEMES, crtOn, currentTheme, nextTheme, onDisplayChange, setTheme, store } from "./themes";
+import type { TuiHandle } from "./tui";
 
 const ART_CHAR = 0.602; // Menlo advance width, in em
 const ART_LINE = 1.2;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const CMD_TOP = ["projects", "help", "exit", "theme", "degauss", "ask", "tour", "cat", "ls", "cd"];
+const ASK_HINTS = ["voice AI", "web AR", "Super Bowl", "background at LERMA/", "contact"];
+const PLAY_CARTS = ["snake", "blocks", "pong"];
+const PROJECT_FILTERS = ["shipped", "2026", "tools", "-l"];
 
 export class Terminal {
   cwd = HOME;
@@ -18,6 +24,12 @@ export class Terminal {
   private busy = false;
   private started = performance.now();
   private reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private screen: HTMLElement | null;
+  private ghostSuffix = "";
+  private degaussTimer: number | null = null;
+  private tui: TuiHandle | null = null;
+  private tuiLoading = false;
+  private projectsBtn: HTMLButtonElement | null = null;
   /** Set while booting: any key or click finishes the animation at once. */
   skip = false;
 
@@ -30,12 +42,15 @@ export class Terminal {
     private input: HTMLInputElement,
     private onStepBack: () => void,
   ) {
+    this.screen = this.term.parentElement;
     try {
       this.hist = JSON.parse(store.get("cjsh.history") ?? "[]");
       if (!Array.isArray(this.hist)) this.hist = [];
     } catch {
       this.hist = [];
     }
+    this.mountStatusBar();
+    this.playWarmup();
     this.bind();
     this.renderPrompt();
     new ResizeObserver(() => this.fitArt()).observe(this.term);
@@ -43,7 +58,200 @@ export class Terminal {
 
   /** Wipes the scrollback (the power strip reboots the machine). */
   clear() {
+    this.closeTui();
     this.output.replaceChildren();
+  }
+
+  /** 0.4 s Cathode-Ray Power-On Warm-Up on initial boot (skipped under prefers-reduced-motion). */
+  private playWarmup() {
+    if (this.reduced || !this.screen || document.getElementById("desk")?.hidden === false) return;
+    const beam = document.createElement("div");
+    beam.className = "crt-beam";
+    beam.setAttribute("aria-hidden", "true");
+    this.screen.classList.add("crt-boot");
+    this.screen.append(beam);
+    window.setTimeout(() => {
+      this.screen?.classList.remove("crt-boot");
+      beam.remove();
+    }, 430);
+  }
+
+  /** 0.7 s CRT degauss warp + chromatic fringe + synthesized relay/coil audio. */
+  degauss() {
+    audio.play("degauss", { volume: 1 });
+    if (this.reduced || !this.screen || this.term.closest("#desk")) return;
+    if (this.degaussTimer !== null) window.clearTimeout(this.degaussTimer);
+    this.screen.classList.remove("crt-degauss");
+    this.screen.querySelector(".crt-degauss-aura")?.remove();
+    void this.screen.offsetWidth;
+    const aura = document.createElement("div");
+    aura.className = "crt-degauss-aura";
+    aura.setAttribute("aria-hidden", "true");
+    this.screen.append(aura);
+    this.screen.classList.add("crt-degauss");
+    this.degaussTimer = window.setTimeout(() => {
+      this.screen?.classList.remove("crt-degauss");
+      aura.remove();
+      this.degaussTimer = null;
+    }, 720);
+  }
+
+  private stepBackSafe() {
+    this.closeTui();
+    this.onStepBack();
+  }
+
+  private closeTui() {
+    if (this.tui) {
+      const h = this.tui;
+      this.tui = null;
+      h.close();
+    }
+    if (this.projectsBtn) {
+      this.projectsBtn.classList.remove("active");
+      this.projectsBtn.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  /** Opens (or re-filters) the lazy-loaded DOS-Navigator split-pane Projects TUI. */
+  openProjects(filter?: string) {
+    if (!this.screen || this.term.closest("#desk")) return;
+    if (this.tui) {
+      this.tui.applyFilter(filter);
+      return;
+    }
+    if (this.tuiLoading) return;
+    this.tuiLoading = true;
+    this.input.blur();
+    void import("./tui")
+      .then(({ mountProjectsTui }) => {
+        this.tuiLoading = false;
+        if (!this.screen || this.term.closest("#desk")) return;
+        this.tui = mountProjectsTui(
+          {
+            host: this.screen,
+            openUrl: (url) => this.api.open(url),
+            catInShell: (path) => {
+              this.submit(`cat ${path}`);
+              if (!window.matchMedia("(pointer: coarse)").matches) this.focus();
+            },
+            loadIn3D: (command) => {
+              this.submit(command);
+              this.stepBackSafe();
+            },
+            onClose: () => {
+              this.tui = null;
+              if (this.projectsBtn) {
+                this.projectsBtn.classList.remove("active");
+                this.projectsBtn.setAttribute("aria-pressed", "false");
+              }
+              this.renderMirror();
+              if (!window.matchMedia("(pointer: coarse)").matches && !this.term.closest("#desk")) this.focus();
+            },
+          },
+          filter,
+        );
+        if (this.projectsBtn) {
+          this.projectsBtn.classList.add("active");
+          this.projectsBtn.setAttribute("aria-pressed", "true");
+        }
+      })
+      .catch(() => {
+        this.tuiLoading = false;
+        this.print([[s("projects: couldn't open interactive browser. try ", "err"), run("projects -l")]]);
+      });
+  }
+
+  /** Persistent 1980s Apple II inverse-video status bar at the bottom of `#screen` (hidden automatically inside `#desk`). */
+  private mountStatusBar() {
+    if (!this.screen) return;
+    const bar = document.createElement("footer");
+    bar.className = "crt-bar";
+    bar.id = "crt-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Apple II terminal controls");
+    bar.innerHTML =
+      `<div class="crt-brand"><span class="crt-inv">APPLE ][e</span><span class="crt-sys">RELAY-23</span></div>` +
+      `<span class="crt-sep" aria-hidden="true">│</span>` +
+      `<div class="crt-chips"></div>` +
+      `<span class="crt-sep" aria-hidden="true">│</span>` +
+      `<div class="crt-toggles"></div>`;
+    const chips = bar.querySelector(".crt-chips")!;
+    const toggles = bar.querySelector(".crt-toggles")!;
+
+    const runShortcut = (cmd: string) => {
+      this.closeTui();
+      if (this.busy) {
+        this.skip = true;
+        window.setTimeout(() => this.submit(cmd), 30);
+      } else this.submit(cmd);
+    };
+
+    const btn = (parent: Element, cls: string, html: string, onClick: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.innerHTML = html;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        b.blur();
+        onClick();
+      });
+      parent.append(b);
+      return b;
+    };
+
+    this.projectsBtn = btn(chips, "crt-chip crt-chip-projects", `<span class="crt-k">[F1]</span><span class="crt-lbl">PROJECTS</span>`, () => {
+      audio.play("click", { volume: 0.7 });
+      if (this.tui) this.closeTui();
+      else {
+        this.skip = true;
+        this.openProjects();
+      }
+    });
+    this.projectsBtn.setAttribute("aria-pressed", "false");
+    btn(chips, "crt-chip", `<span class="crt-k">[F2]</span><span class="crt-lbl">ASK</span>`, () => {
+      audio.play("click", { volume: 0.7 });
+      runShortcut("ask");
+    });
+    btn(chips, "crt-chip", `<span class="crt-k">[F3]</span><span class="crt-lbl">TOUR</span>`, () => {
+      audio.play("click", { volume: 0.7 });
+      runShortcut("tour");
+    });
+    btn(chips, "crt-chip crt-chip-exit", `<span class="crt-k">[ESC]</span><span class="crt-lbl">STEP BACK</span>`, () => {
+      audio.play("click", { volume: 0.7 });
+      runShortcut("exit");
+    });
+
+    const themeBtn = btn(toggles, "crt-toggle crt-toggle-theme", "", () => {
+      audio.play("switch", { volume: 0.65 });
+      setTheme(nextTheme());
+    });
+    themeBtn.title = "Cycle CRT phosphor theme";
+    const syncTheme = () => {
+      const name = currentTheme().toUpperCase();
+      themeBtn.innerHTML = `<span class="crt-k">CRT</span><span class="crt-lbl">:${name}</span>`;
+      themeBtn.setAttribute("aria-label", `Theme ${currentTheme()}. Click to cycle theme`);
+    };
+    syncTheme();
+    onDisplayChange(syncTheme);
+
+    const soundBtn = btn(toggles, "crt-toggle crt-toggle-sound", "", () => {
+      const next = !audio.muted;
+      audio.setMuted(next);
+      if (!next) audio.play("switch", { volume: 0.65 });
+    });
+    const syncSound = (isMuted: boolean) => {
+      soundBtn.dataset.muted = String(isMuted);
+      soundBtn.setAttribute("aria-pressed", String(!isMuted));
+      soundBtn.setAttribute("aria-label", isMuted ? "Unmute sound" : "Mute sound");
+      soundBtn.innerHTML = `<span class="crt-k">SFX</span><span class="crt-lbl">:${isMuted ? "OFF" : "ON"}</span>`;
+    };
+    syncSound(audio.muted);
+    audio.onChange(syncSound);
+
+    bar.addEventListener("click", (e) => e.stopPropagation());
+    this.screen.append(bar);
   }
 
   private get api(): TermApi {
@@ -56,7 +264,9 @@ export class Terminal {
         const t = Math.floor((performance.now() - this.started) / 1000);
         return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")} (this visit)`;
       },
-      stepBack: () => this.onStepBack(),
+      stepBack: () => this.stepBackSafe(),
+      degauss: () => this.degauss(),
+      openProjects: (filter?: string) => this.openProjects(filter),
       open: (url) => {
         if (url.startsWith("mailto:")) window.location.href = url;
         else window.open(url, "_blank", "noopener,noreferrer");
@@ -211,11 +421,15 @@ export class Terminal {
   print(lines: Line[], stream = false) {
     const frag = document.createDocumentFragment();
     for (const line of lines) {
-      // The boot MOTD offers exit as its last command. Give it a dedicated
-      // touch target before the prompt, also when the power strip reboots.
+      // The boot MOTD offers exit as its last command. Give it an era-accurate
+      // bracketed ASCII selection row before the prompt, also when rebooted.
       if (this.promptLine.hidden && !isBlock(line) && line.at(-2)?.run === "exit") {
         frag.append(this.line([...line.slice(0, -2), run("ask"), s(" Relay 23.", "dim")]));
-        const route = this.line([run("exit  ↗  explore the 3D snowcat", "exit"), run("▶ tour  20s", "tour")]);
+        const route = this.line([
+          run("[ EXIT ] step back into cabin", "exit"),
+          s("  /  ", "dim"),
+          run("[ TOUR ] 20s cabin pass", "tour"),
+        ]);
         route.className = "snowcat";
         frag.append(route);
       } else frag.append(this.line(line));
@@ -262,15 +476,114 @@ export class Terminal {
     this.renderMirror();
   }
 
+  /** Shared command/argument/path candidates for both inline ghost hints and Tab completion. */
+  private matchCandidates(command: string | null, last: string, forGhost: boolean): string[] {
+    if (!command) {
+      const list = Object.entries(COMMANDS)
+        .filter(([name, c]) => !c.hidden && name.startsWith(last))
+        .map(([name]) => name);
+      if (forGhost) {
+        list.sort((a, b) => {
+          const ia = CMD_TOP.indexOf(a);
+          const ib = CMD_TOP.indexOf(b);
+          return ia !== ib ? (ia < 0 ? 1 : ib < 0 ? -1 : ia - ib) : a.localeCompare(b);
+        });
+      }
+      return list;
+    }
+    if (command === "theme") {
+      const pool = !last && forGhost ? [nextTheme()] : [...THEMES.map((t) => t.name), "next"];
+      return pool.filter((n) => n.startsWith(last));
+    }
+    if (command === "crt") return (crtOn() ? ["off", "on"] : ["on", "off"]).filter((n) => n.startsWith(last));
+    if (command === "sound") return (audio.muted ? ["on", "off"] : ["off", "on"]).filter((n) => n.startsWith(last));
+    if (command === "man") return Object.keys(COMMANDS).filter((n) => !COMMANDS[n].hidden && n.startsWith(last));
+    if (command === "play") return PLAY_CARTS.filter((n) => n.startsWith(last));
+    if (command === "projects" || command === "browse" || command === "work") {
+      return last ? PROJECT_FILTERS.filter((n) => n.startsWith(last)) : [];
+    }
+
+    const slash = last.lastIndexOf("/");
+    const dirPart = slash >= 0 ? last.slice(0, slash + 1) : "";
+    const base = last.slice(slash + 1);
+    const node = lookup(resolve(this.cwd, dirPart || "."));
+    const out: string[] = [];
+    if (node?.kind === "dir") {
+      const items = [...node.children.values()].filter((n) => (!n.name.startsWith(".") || base.startsWith(".")) && n.name.startsWith(base));
+      if (forGhost) {
+        const dirsFirst = command === "cd" || command === "ls" || command === "tree";
+        items.sort((a, b) =>
+          (dirsFirst ? Number(b.kind === "dir") - Number(a.kind === "dir") : Number(b.kind === "file") - Number(a.kind === "file")) ||
+          a.name.localeCompare(b.name),
+        );
+      }
+      for (const n of items) {
+        if (command === "cd" && n.kind !== "dir") continue;
+        out.push(`${dirPart}${n.name}${n.kind === "dir" ? "/" : ""}`);
+      }
+    }
+    if (command === "open" && !dirPart) out.push(...OPEN_TARGETS.filter((k) => k.startsWith(base)));
+    return out;
+  }
+
+  /** Fish/Zsh-style inline ghost autocomplete suffix for the current prompt value. */
+  private computeGhost(value: string): string {
+    if (!value || this.busy || this.tui) return "";
+    if (value.length >= 2) {
+      for (let i = this.hist.length - 1; i >= 0; i--) {
+        if (this.hist[i].length > value.length && this.hist[i].startsWith(value)) return this.hist[i].slice(value.length);
+      }
+    }
+    const words = value.split(/\s+/);
+    const command = words.length > 1 ? words[0] : null;
+    const last = words[words.length - 1];
+    if (command === "ask") {
+      const arg = value.slice(3).replace(/^\s+/, "");
+      const hit = arg ? ASK_HINTS.find((q) => q.toLowerCase().startsWith(arg.toLowerCase()) && q.length > arg.length) : undefined;
+      return hit ? hit.slice(arg.length) : "";
+    }
+    if (command && !last && !["theme", "crt", "sound", "cat", "cd", "open"].includes(command)) return "";
+    const hit = this.matchCandidates(command, last, true).find((c) => c.length > last.length);
+    return hit ? hit.slice(last.length) : "";
+  }
+
+  private acceptGhost(): boolean {
+    if (!this.ghostSuffix) return false;
+    this.input.value += this.ghostSuffix;
+    this.input.setSelectionRange(this.input.value.length, this.input.value.length);
+    this.renderMirror();
+    return true;
+  }
+
   private renderMirror() {
     const value = this.input.value;
     const at = this.input.selectionStart ?? value.length;
     const chars = [...value];
+    const atEnd = at === chars.length && (this.input.selectionEnd ?? value.length) === chars.length;
+    this.ghostSuffix = atEnd ? this.computeGhost(value) : "";
+
     const before = chars.slice(0, at).join("");
-    const under = chars[at] ?? " ";
-    const after = chars.slice(at + 1).join("");
     const cursor = document.createElement("span");
     cursor.className = "cursor";
+
+    if (atEnd && this.ghostSuffix) {
+      const gChars = [...this.ghostSuffix];
+      cursor.classList.add("has-ghost");
+      cursor.textContent = gChars[0];
+      const ghostRest = gChars.slice(1).join("");
+      if (ghostRest) {
+        const ghost = document.createElement("span");
+        ghost.className = "ghost";
+        ghost.textContent = ghostRest;
+        this.mirror.replaceChildren(document.createTextNode(before), cursor, ghost);
+      } else {
+        this.mirror.replaceChildren(document.createTextNode(before), cursor);
+      }
+      return;
+    }
+
+    const under = chars[at] ?? " ";
+    const after = chars.slice(at + 1).join("");
     cursor.textContent = under;
     this.mirror.replaceChildren(document.createTextNode(before), cursor, document.createTextNode(after));
   }
@@ -280,6 +593,7 @@ export class Terminal {
   }
 
   focus() {
+    if (this.tui) return;
     if (document.activeElement !== this.input) this.input.focus({ preventScroll: true });
   }
 
@@ -289,6 +603,7 @@ export class Terminal {
     const cmd = raw.trim();
     this.print([[...this.promptSpans(), { t: raw }]]);
     this.input.value = "";
+    this.ghostSuffix = "";
     this.hIndex = -1;
     if (cmd) {
       if (this.hist[this.hist.length - 1] !== cmd) this.hist.push(cmd);
@@ -330,31 +645,7 @@ export class Terminal {
     const words = value.split(/\s+/);
     const last = words[words.length - 1];
     const command = words.length > 1 ? words[0] : null;
-
-    let options: string[];
-    if (!command) {
-      options = Object.entries(COMMANDS)
-        .filter(([name, c]) => !c.hidden && name.startsWith(last))
-        .map(([name]) => `${name} `);
-    } else if (command === "theme") {
-      options = [...THEMES.map((t) => t.name), "next"].filter((n) => n.startsWith(last)).map((n) => `${n} `);
-    } else if (command === "sound" || command === "crt") {
-      options = ["on", "off"].filter((n) => n.startsWith(last)).map((n) => `${n} `);
-    } else if (command === "man") {
-      options = Object.keys(COMMANDS).filter((n) => !COMMANDS[n].hidden && n.startsWith(last)).map((n) => `${n} `);
-    } else {
-      const slash = last.lastIndexOf("/");
-      const dirPart = slash >= 0 ? last.slice(0, slash + 1) : "";
-      const base = last.slice(slash + 1);
-      const node = lookup(resolve(this.cwd, dirPart || "."));
-      options =
-        node?.kind === "dir"
-          ? [...node.children.values()]
-              .filter((n) => n.name.startsWith(base))
-              .map((n) => `${dirPart}${n.name}${n.kind === "dir" ? "/" : " "}`)
-          : [];
-      if (command === "open" && !dirPart) options.push(...OPEN_TARGETS.filter((k) => k.startsWith(base)).map((k) => `${k} `));
-    }
+    const options = this.matchCandidates(command, last, false).map((o) => (o.endsWith("/") ? o : `${o} `));
 
     if (!options.length) return;
     const head = words.slice(0, -1).join(" ") + (words.length > 1 ? " " : "");
@@ -388,17 +679,7 @@ export class Terminal {
         return k === "c" || k === "l" || k === "u" ? "key" : null;
       }
       if (e.key.length === 1) return "key";
-      if (
-        e.key === "Backspace" ||
-        e.key === "Delete" ||
-        e.key === "Tab" ||
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight" ||
-        e.key === "Home" ||
-        e.key === "End"
-      ) {
+      if (["Backspace", "Delete", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
         return "key";
       }
       return null;
@@ -408,13 +689,13 @@ export class Terminal {
       const cue = promptKeyCue(e);
       if (!cue) return;
       const now = performance.now();
-      const minGap = e.repeat ? 78 : 22;
-      if (now - lastKeyAt < minGap) return;
+      if (now - lastKeyAt < (e.repeat ? 78 : 22)) return;
       lastKeyAt = now;
       audio.play(cue, e.repeat ? { volume: 0.65 } : undefined);
     };
 
     input.addEventListener("keydown", (e) => {
+      if (this.tui) return;
       if (this.busy) {
         this.skip = true;
         e.preventDefault();
@@ -426,7 +707,18 @@ export class Terminal {
         this.submit(input.value);
       } else if (e.key === "Tab") {
         e.preventDefault();
-        this.complete();
+        if (!this.acceptGhost()) this.complete();
+      } else if (
+        e.key === "ArrowRight" &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        this.ghostSuffix &&
+        (input.selectionStart ?? 0) === input.value.length &&
+        (input.selectionEnd ?? 0) === input.value.length
+      ) {
+        e.preventDefault();
+        this.acceptGhost();
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
         if (!this.hist.length) return;
@@ -461,6 +753,7 @@ export class Terminal {
     input.addEventListener("blur", () => this.promptLine.classList.remove("focused"));
 
     this.term.addEventListener("click", (e) => {
+      if (this.tui) return;
       const target = e.target as HTMLElement;
       const button = target.closest<HTMLElement>("button.run");
       if (button?.dataset.run) {
@@ -479,9 +772,40 @@ export class Terminal {
     });
 
     document.addEventListener("keydown", (e) => {
-      if (this.input.closest("[inert]")) return;
-      if (e.key === "Escape" && !e.repeat && !e.isComposing && !this.busy && !this.promptLine.hidden &&
-          !this.term.closest("#desk") && !document.querySelector("dialog[open]")) {
+      if (e.defaultPrevented || this.input.closest("[inert]")) return;
+      const seated = !this.term.closest("#desk") && !document.querySelector("dialog[open]");
+      if (seated && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === "F1") {
+          e.preventDefault();
+          audio.play("click", { volume: 0.7 });
+          if (this.tui) this.closeTui();
+          else {
+            this.skip = true;
+            this.openProjects();
+          }
+          return;
+        }
+        if (e.key === "F2" || e.key === "F3") {
+          e.preventDefault();
+          audio.play("click", { volume: 0.7 });
+          const cmd = e.key === "F2" ? "ask" : "tour";
+          this.closeTui();
+          if (this.busy) {
+            this.skip = true;
+            window.setTimeout(() => this.submit(cmd), 30);
+          } else this.submit(cmd);
+          return;
+        }
+      }
+      if (this.tui) return;
+      if (
+        e.key === "Escape" &&
+        !e.repeat &&
+        !e.isComposing &&
+        !this.busy &&
+        !this.promptLine.hidden &&
+        seated
+      ) {
         e.preventDefault();
         this.submit("exit");
         return;
