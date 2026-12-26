@@ -28,6 +28,7 @@ import {
   Vector3,
   type Camera,
   type Intersection,
+  type MeshBasicMaterial,
   type MeshStandardMaterial,
   type Object3D,
   type PerspectiveCamera,
@@ -974,6 +975,29 @@ export function createInteractions(o: {
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) await new Promise((r) => setTimeout(r, 130));
   }
 
+  let seeking = 0;
+  /** The drive reading: its IN USE light stutters as the head steps from track to track. */
+  function seek(drive: Drive, disk: Object3D, ms: number) {
+    const run = ++seeking;
+    const lamp = drive.led.material as MeshBasicMaterial;
+    const halo = (drive.led.children[0] as Mesh).material as MeshBasicMaterial;
+    drive.led.visible = true;
+    sfx("diskRead", disk);
+    let again = false;
+    return o.animate(ms, (t) => {
+      if (run !== seeking) return;
+      const at = t * ms;
+      if (!again && at > 470) {
+        again = true;
+        sfx("diskRead", disk, 0.8);
+      }
+      // two bursts of steps, a breath between them
+      const dip = at % 470 < 330 && at % 62 < 26 && t < 1;
+      lamp.color.set(dip ? "#5e1410" : "#ff3b2a");
+      halo.opacity = dip ? 0.18 : 1;
+    });
+  }
+
   /** Into the drive; then sit down and open it, unless the terminal asked (`stay`: it's already open). */
   async function load(disk: Object3D, command: string, stay = false) {
     if (busy) return;
@@ -997,21 +1021,48 @@ export function createInteractions(o: {
         await flyTo(disk, { position: outside, quaternion: drive.quaternion, scale: lifted.scale }, 750, 0.06);
         await slide(disk, drive, 1, 0);
         inDrive = disk;
-        drive.led.visible = true;
-        sfx("diskRead", disk);
-        await o.animate(300, () => {});
+      }
+      if (o.drive) {
+        const read = seek(o.drive, disk, 1180);
+        await (stay ? read : o.animate(420, () => {}));
       }
       if (!stay) await o.sitDownAndRun(command);
     } finally {
+      seeking++;
       if (o.drive) o.drive.led.visible = false;
       busy = false;
     }
   }
 
   // ── the Walkman ───────────────────────────────────────────────────────────────────
-  const player = createMixPlayer(o.host, () => {
-    if (loadedTape) void changeTape(loadedTape);
+  const player = createMixPlayer(o.host, {
+    stop: () => {
+      if (loadedTape) void changeTape(loadedTape);
+    },
+    next: () => {
+      const tape = o.desk()?.props.get(loadedTape?.userData.volume === 1 ? "mix-2" : "mix-1");
+      if (tape) void changeTape(tape);
+    },
   });
+  /** The play key, a couple of millimetres into the end of the deck: it stays there until the tape's out. */
+  const pressPlay = (deck: Object3D, down: boolean) => {
+    const key = deck.getObjectByName("walkman-play");
+    if (!key) return Promise.resolve();
+    const from = key.position.x, to = down ? -0.0028 : 0;
+    return o.animate(down ? 90 : 130, (t) => { key.position.x = from + (to - from) * (down ? t * t : settle(t)); });
+  };
+  /** A small body on oak: whatever snaps shut in it rocks it. */
+  const knock = async (deck: Object3D, amount: number) => {
+    const { x, z } = deck.rotation, { y } = deck.position;
+    await o.animate(300, (t) => {
+      deck.rotation.x = x + amount * wobble(t, 3.2, 6);
+      deck.rotation.z = z - amount * 0.6 * wobble(t, 2.6, 6);
+      deck.position.y = y + amount * 0.05 * Math.abs(wobble(t, 1.6, 6));
+    });
+    deck.rotation.x = x;
+    deck.rotation.z = z;
+    deck.position.y = y;
+  };
   let tapeHome: { parent: Object3D; position: Vector3; quaternion: Quaternion; scale: Vector3 } | null = null;
   async function changeTape(selected: Object3D) {
     const desk = o.desk();
@@ -1025,8 +1076,14 @@ export function createInteractions(o: {
       if (ejectOnly) player.stop();
       else player.load(selected.userData.volume as Volume);
       const open = -1.78;
+      if (loadedTape) {
+        sfx("tapeButton", deck, 0.6);
+        await pressPlay(deck, false);
+      }
       sfx(loadedTape ? "tapeEject" : "lidOpen", deck, 0.74);
-      await o.animate(240, (t) => { lid.rotation.x = open * ease(t); });
+      // Sprung: it flies past its stop and shivers back to it.
+      await o.animate(340, (t) => { lid.rotation.x = open * settle(t); });
+      lid.rotation.x = open;
       const seat = {position: deck.localToWorld(new Vector3(0, BAY_Y, 0)), quaternion: deck.getWorldQuaternion(new Quaternion()), scale: deck.getWorldScale(new Vector3())};
       const above = { ...seat, position: deck.localToWorld(new Vector3(0, BAY_Y + 0.035, 0)) };
       if (loadedTape && tapeHome) {
@@ -1047,16 +1104,19 @@ export function createInteractions(o: {
         tapeHome = {parent: selected.parent!, position: selected.position.clone(), quaternion: selected.quaternion.clone(), scale: selected.scale.clone()};
         await flyTo(selected, above, 460, 0.037);
         sfx("tapeInsert", deck, 0.82);
-        await flyTo(selected, seat, 270, 0);
+        await flyTo(selected, seat, 190, 0);
         deck.add(selected);
         selected.position.set(0, BAY_Y, 0);
         selected.quaternion.identity();
         selected.scale.setScalar(1);
         loadedTape = selected;
+        await knock(deck, 0.012);
       }
-      await o.animate(250, (t) => { lid.rotation.x = open * (1 - ease(t)); });
+      await o.animate(210, (t) => { lid.rotation.x = open * (1 - t * t); }); // pushed over, then it falls
       sfx("lidClose", deck, 0.38);
+      await knock(deck, 0.02);
       if (loadedTape) {
+        await pressPlay(deck, true);
         sfx("tapeButton", deck, 0.72);
         sfx("tapeMotor", deck, 0.52);
         if (!o.muted()) await new Promise(resolve => window.setTimeout(resolve, 230));

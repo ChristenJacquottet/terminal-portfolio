@@ -126,10 +126,14 @@ export function walkman() {
     pin(deck, silver, 0.0041, 0.001, -0.06, 0.0205, z);
     pin(deck, rubber, 0.0026, 0.0006, -0.06, 0.021, z);
   }
+  // Play is its own part: it goes in and stays in while the tape runs (interact.ts).
+  const play = new Group();
+  play.name = "walkman-play";
+  deck.add(play);
   for (let i = 0; i < 4; i++) {
     const z = -0.025 + i * 0.015;
     box(deck, rubber, 0.006, 0.007, 0.013, 0.065, 0.012, z);
-    box(deck, silver, 0.005, 0.006, 0.01, 0.068, 0.012, z);
+    box(i === 1 ? play : deck, silver, 0.005, 0.006, 0.01, 0.068, 0.012, z);
   }
   const lid = new Group();
   lid.name = "walkman-lid";

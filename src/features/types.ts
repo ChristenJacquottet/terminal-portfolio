@@ -119,6 +119,11 @@ export type DeskApi = {
   holdCaption: (text: string | null, expected?: string) => void;
   /** The interactive object visible at the center of the view. */
   lookingAt: () => Object3D | null;
+  /**
+   * A photograph of the view, the terminal on the glass included, at least `longest` pixels on its
+   * long side where the device can: one extra frame, drawn when asked for and at no other time.
+   */
+  snapshot: (longest: number) => HTMLCanvasElement;
   /** The heartbeat (about 1 Hz while the desk is in view): add a function to run on it. */
   pulses: Set<() => void>;
   sound: {

@@ -1,31 +1,26 @@
 // The cameras really take a picture. Click the 35mm camera or the Kiev: the shutter, the flash,
-// and the view you're looking at is rendered once into an offscreen target. A polaroid of it
+// and the view you're looking at is drawn once more to keep (DeskApi.snapshot). A polaroid of it
 // prints out, slides onto the desk (or the shelf, by the Kiev) and develops from grey to full
-// colour over a few seconds, a little warm and faded. Three at most: the oldest goes. Click one to
-// see it full size.
+// colour over a few seconds, while the same photo slides up as a postcard to save (postcard.ts).
+// Three at most: the oldest goes. Click one to see its postcard again.
 import {
   Box3,
   BoxGeometry,
   CanvasTexture,
-  DataUtils,
   Group,
-  HalfFloatType,
-  LinearFilter,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
   PointLight,
   SRGBColorSpace,
   Vector3,
-  WebGLRenderTarget,
-  type Camera,
   type Object3D,
-  type PerspectiveCamera,
-  type Scene,
-  type WebGLRenderer,
 } from "three";
 import type { DeskApi, Feature } from "./types";
-import { easeInOut, easeOut, refreshChip, rendererOf, wobble } from "./story-kit";
+import { developFilm, loadFaces, postcardOpen, printPostcard, showPostcard } from "./postcard";
+import { easeInOut, easeOut, refreshChip, trackPointer, wobble } from "./story-kit";
+
+export { postcardOpen as photoOpen };
 
 // A polaroid, scaled to the desk: white card, the picture near its top, the wide strip below.
 const CARD_W = 0.078;
@@ -39,12 +34,14 @@ const SHOT_H = Math.round((SHOT_W * PIC_H) / PIC_W);
 const KEEP = 3;
 const DEVELOP_MS = 4200;
 
-type Print = { root: Group; photo: HTMLCanvasElement; taken: Date; develop: { value: number }; material: MeshStandardMaterial; slot: number };
+/** Which frame of the roll it is, and its postcard's address once that's printed. */
+type Print = { root: Group; exposure: number; card: Promise<string>; develop: { value: number }; material: MeshStandardMaterial; slot: number };
 const prints: Print[] = [];
+let exposures = 0;
 let desk: DeskApi | null = null;
 let flash: PointLight | null = null;
 
-const card = new MeshStandardMaterial({ color: "#f2eee4", roughness: 0.88 });
+const cardStock = new MeshStandardMaterial({ color: "#f2eee4", roughness: 0.88 });
 const cardGeo = new BoxGeometry(CARD_W, 0.0007, CARD_H);
 const picGeo = new PlaneGeometry(PIC_W, PIC_H).rotateX(-Math.PI / 2);
 
@@ -71,82 +68,16 @@ function developing(map: CanvasTexture) {
   return { material: m, develop };
 }
 
-// three's ACES filmic curve (what the renderer does on screen), applied to the linear render.
-const acesIn = [0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777];
-const acesOut = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];
-const rrt = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-const toSrgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
-
-/** Renders the view once, offscreen, and develops it into a warm, slightly faded print. */
-function takePicture(renderer: WebGLRenderer, scene: Scene, camera: Camera, exposure: number): HTMLCanvasElement {
-  const cam = camera as PerspectiveCamera;
-  // The render at the screen's aspect, then cropped to the picture's.
-  const h = SHOT_H + 40;
-  const w = Math.max(SHOT_W, Math.round(h * (cam.aspect || 1.6)));
-  const target = new WebGLRenderTarget(w, h, { type: HalfFloatType, magFilter: LinearFilter, minFilter: LinearFilter });
-  const before = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  renderer.clear();
-  renderer.render(scene, cam);
-  renderer.setRenderTarget(before);
-  const raw = new Uint16Array(w * h * 4);
-  let ok = true;
-  try {
-    renderer.readRenderTargetPixels(target, 0, 0, w, h, raw);
-  } catch {
-    ok = false;
-  }
-  target.dispose();
+/** The print's own small picture, out of the middle of the photo. */
+function thumbnail(photo: HTMLCanvasElement): HTMLCanvasElement {
   const out = document.createElement("canvas");
   out.width = SHOT_W;
   out.height = SHOT_H;
+  const k = Math.max(SHOT_W / photo.width, SHOT_H / photo.height);
+  const w = photo.width * k, h = photo.height * k;
   const g = out.getContext("2d")!;
-  const img = g.createImageData(SHOT_W, SHOT_H);
-  const x0 = Math.floor((w - SHOT_W) / 2);
-  const y0 = Math.floor((h - SHOT_H) / 2);
-  const k = exposure / 0.6;
-  const d = img.data;
-  for (let y = 0; y < SHOT_H; y++) {
-    const row = h - 1 - (y0 + y); // GL rows run bottom up
-    for (let x = 0; x < SHOT_W; x++) {
-      const i = (row * w + x0 + x) * 4;
-      let r = ok ? DataUtils.fromHalfFloat(raw[i]) * k : 0;
-      let gg = ok ? DataUtils.fromHalfFloat(raw[i + 1]) * k : 0;
-      let b = ok ? DataUtils.fromHalfFloat(raw[i + 2]) * k : 0;
-      const a = ok ? DataUtils.fromHalfFloat(raw[i + 3]) : 1;
-      // where the canvas is see-through (the screen's glass), the terminal's dark shows instead
-      r = r * a + 0.02 * (1 - a);
-      gg = gg * a + 0.03 * (1 - a);
-      b = b * a + 0.035 * (1 - a);
-      const ir = acesIn[0] * r + acesIn[1] * gg + acesIn[2] * b;
-      const ig = acesIn[3] * r + acesIn[4] * gg + acesIn[5] * b;
-      const ib = acesIn[6] * r + acesIn[7] * gg + acesIn[8] * b;
-      const fr = rrt(ir);
-      const fg = rrt(ig);
-      const fb = rrt(ib);
-      let R = toSrgb(Math.min(1, Math.max(0, acesOut[0] * fr + acesOut[1] * fg + acesOut[2] * fb)));
-      let G = toSrgb(Math.min(1, Math.max(0, acesOut[3] * fr + acesOut[4] * fg + acesOut[5] * fb)));
-      let B = toSrgb(Math.min(1, Math.max(0, acesOut[6] * fr + acesOut[7] * fg + acesOut[8] * fb)));
-      // instant film: blacks lifted, highlights softened, a warm cast, a little less colour
-      const L = 0.299 * R + 0.587 * G + 0.114 * B;
-      R = L + (R - L) * 0.86;
-      G = L + (G - L) * 0.86;
-      B = L + (B - L) * 0.86;
-      R = 0.07 + R * 0.88 * 1.05;
-      G = 0.06 + G * 0.88 * 1.0;
-      B = 0.05 + B * 0.88 * 0.86;
-      // and darker towards the corners
-      const dx = x / SHOT_W - 0.5;
-      const dy = y / SHOT_H - 0.5;
-      const v = 1 - 0.38 * (dx * dx + dy * dy) * 1.6;
-      const j = (y * SHOT_W + x) * 4;
-      d[j] = Math.min(255, R * v * 255);
-      d[j + 1] = Math.min(255, G * v * 255);
-      d[j + 2] = Math.min(255, B * v * 255);
-      d[j + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(photo, (SHOT_W - w) / 2, (SHOT_H - h) / 2, w, h);
   return out;
 }
 
@@ -179,13 +110,16 @@ function restOf(camera: Object3D, n: number): { position: Vector3; turn: number 
 }
 
 function printOf(photo: HTMLCanvasElement): Print {
-  const tex = new CanvasTexture(photo);
+  const exposure = ++exposures;
+  const card = loadFaces().then(() => printPostcard(photo, exposure)).then((png) => URL.createObjectURL(png));
+  card.catch(() => {}); // reported when it's asked for
+  const tex = new CanvasTexture(thumbnail(photo));
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 4;
   const { material, develop } = developing(tex);
   const root = new Group();
   root.name = "polaroid";
-  const paper = new Mesh(cardGeo, card);
+  const paper = new Mesh(cardGeo, cardStock);
   paper.position.y = 0.00035;
   const pic = new Mesh(picGeo, material);
   pic.position.set(0, 0.0008, -CARD_H / 2 + PIC_TOP + PIC_H / 2);
@@ -194,19 +128,17 @@ function printOf(photo: HTMLCanvasElement): Print {
     (o as Mesh).castShadow = true;
     (o as Mesh).receiveShadow = true;
   });
-  root.userData.hotspot = { kind: "polaroid", label: "Polaroid", hint: "view photo" };
-  return { root, photo, taken: new Date(), develop, material, slot: 0 };
+  root.userData.hotspot = { kind: "polaroid", label: "Polaroid", hint: "view postcard" };
+  return { root, exposure, card, develop, material, slot: 0 };
 }
 
-async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?: number) => void, animate: DeskApi["animate"], camera: Camera, leave: () => void) {
+async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?: number) => void, animate: DeskApi["animate"], leave: () => void) {
   const d = desk;
   if (!d) return;
   leave(); // no rim light in the picture
   sfx("shutter", object);
-  const renderer = await rendererOf(d.scene, d.request);
-  const exposure = renderer.toneMappingExposure;
   // the picture is the moment the shutter opens, before the flash lights the room
-  const photo = takePicture(renderer, d.scene, camera, exposure);
+  const photo = developFilm(d.snapshot(1600));
   object.updateMatrixWorld();
   if (flash) {
     flash.position.copy(object.getWorldPosition(new Vector3())).add(new Vector3(0, 0.08, 0.06));
@@ -225,6 +157,7 @@ async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?
       old.root.removeFromParent();
       old.material.map?.dispose();
       old.material.dispose();
+      void old.card.then(URL.revokeObjectURL, () => {});
     });
   }
   // The first free place by this camera.
@@ -252,6 +185,7 @@ async function shoot(object: Object3D, sfx: (cue: string, at?: Object3D, volume?
     print.root.scale.setScalar(((0.2 + 0.8 * e) / holderScale));
     print.root.rotation.z = 0.25 * (1 - e);
   });
+  void view(print); // it comes up to you as the print drops to the desk
   // from a shelf it drops, fluttering side to side like paper does
   const drop = Math.max(0, (out.y - end.y) * holderScale);
   const flutter = Math.min(1, drop / 0.3);
@@ -282,82 +216,13 @@ async function develop(print: Print, animate: DeskApi["animate"]) {
   desk?.request();
 }
 
-// ── full size: a DOM overlay over the desk ───────────────────────────────────────────────────
-let overlay: HTMLElement | null = null;
-function style() {
-  if (document.getElementById("story-photo-style")) return;
-  const s = document.createElement("style");
-  s.id = "story-photo-style";
-  s.textContent = `
-.story-photo{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(6,5,4,.74);opacity:0;transition:opacity .25s ease;cursor:zoom-out;padding:24px}
-.story-photo.open{opacity:1}
-.story-photo figure{margin:0;background:#f4f0e6;padding:clamp(10px,2.2vw,22px) clamp(10px,2.2vw,22px) clamp(44px,7vw,74px);border-radius:2px;box-shadow:0 22px 60px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.35);transform:rotate(-1.4deg) scale(.94);transition:transform .35s cubic-bezier(.2,.9,.3,1.15);cursor:default;max-width:min(92vw,980px);position:relative}
-.story-photo.open figure{transform:rotate(-1.4deg) scale(1)}
-.story-photo img{display:block;width:min(86vw,936px,calc(70vh * ${(PIC_W / PIC_H).toFixed(3)}));height:auto;background:#555}
-.story-photo figcaption{position:absolute;left:0;right:0;bottom:clamp(12px,2.2vw,24px);text-align:center;font:500 clamp(13px,1.6vw,17px)/1.2 "IBM Plex Mono",ui-monospace,monospace;color:#3b352c;letter-spacing:.02em}
-.story-photo button,.story-photo a{position:absolute;top:-14px;font:12px/1 "IBM Plex Mono",ui-monospace,monospace;color:#fff;background:rgba(8,8,10,.86);border:1px solid rgba(255,232,194,.5);border-radius:14px;padding:7px 11px;cursor:pointer;text-decoration:none}
-.story-photo button{right:-14px}
-.story-photo a{right:92px}
-.story-photo button:hover,.story-photo a:hover,.story-photo button:focus-visible,.story-photo a:focus-visible{background:#000;outline:none;border-color:#ffe8c2}
-`;
-  document.head.append(s);
-}
-
-export function photoOpen() {
-  return overlay !== null;
-}
-
-function close() {
-  const o = overlay;
-  if (!o) return;
-  overlay = null;
-  o.classList.remove("open");
-  window.setTimeout(() => o.remove(), 260);
-  window.removeEventListener("keydown", onKey, true);
-}
-function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape" && overlay) {
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    close();
+/** Holds the print's postcard up to look at (postcard.ts). */
+async function view(print: Print) {
+  try {
+    showPostcard(await print.card, print.exposure);
+  } catch (err) {
+    console.warn("Postcard unavailable", err);
   }
-}
-
-function open(print: Print) {
-  if (overlay) close();
-  style();
-  const o = document.createElement("div");
-  o.className = "story-photo";
-  o.setAttribute("role", "dialog");
-  o.setAttribute("aria-label", "the polaroid, full size");
-  const fig = document.createElement("figure");
-  const img = document.createElement("img");
-  const url = print.photo.toDataURL("image/jpeg", 0.92);
-  img.src = url;
-  img.alt = "a polaroid of the desk, as you were looking at it";
-  const cap = document.createElement("figcaption");
-  cap.textContent = print.taken.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const x = document.createElement("button");
-  x.type = "button";
-  x.textContent = "close ×";
-  x.setAttribute("aria-label", "close");
-  const save = document.createElement("a");
-  save.href = url;
-  save.download = `desk-polaroid-${print.taken.toISOString().slice(0, 16).replace(/[:T]/g, "-")}.jpg`;
-  save.textContent = "save";
-  fig.append(img, cap, save, x);
-  o.append(fig);
-  o.addEventListener("click", (e) => {
-    if (e.target === o || e.target === x) close();
-  });
-  fig.addEventListener("click", (e) => {
-    if (e.target !== x && e.target !== save) e.stopPropagation();
-  });
-  document.body.append(o);
-  overlay = o;
-  window.addEventListener("keydown", onKey, true);
-  requestAnimationFrame(() => o.classList.add("open"));
-  x.focus({ preventScroll: true });
 }
 
 const cameras: Feature = {
@@ -370,7 +235,7 @@ const cameras: Feature = {
     if (spot.kind === "polaroid") {
       const p = prints.find((x) => x.root === object);
       if (!p) return null;
-      return ["Polaroid", p.develop.value < 0.98 ? "developing · view" : "view photo"];
+      return ["Polaroid", p.develop.value < 0.98 ? "developing · view" : "view postcard"];
     }
     if (spot.kind === "photo") {
       const n = prints.length;
@@ -385,11 +250,11 @@ const cameras: Feature = {
       const l = o as PointLight;
       if (!flash && l.isPointLight && l.distance === 1.2 && l.color.getHexString() === "f4f6ff") flash = l;
     });
-    void rendererOf(d.scene, () => {});
+    trackPointer();
   },
   actions: {
-    async photo({ object, sfx, once, animate, camera, leave }) {
-      await once(object, () => shoot(object, sfx, animate, camera, leave));
+    async photo({ object, sfx, once, animate, leave }) {
+      await once(object, () => shoot(object, sfx, animate, leave));
       refreshChip();
     },
     polaroid({ object, sfx, leave }) {
@@ -397,7 +262,7 @@ const cameras: Feature = {
       if (!p) return;
       leave();
       sfx("cardFlick", object, 0.4);
-      open(p);
+      void view(p);
     },
   },
 };

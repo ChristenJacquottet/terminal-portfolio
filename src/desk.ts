@@ -85,6 +85,9 @@ import { features } from "./features";
 import { cabinTour } from "./features/cabin-tour";
 import { povHands } from "./features/pov-hands";
 import { takeTour, tourControls } from "./features/tour-request";
+import { tapKey, typeKeys } from "./features/apple-keys";
+import { paintPage } from "./features/postcard";
+import "./features/desk-magic.css";
 import type { DeskApi, PvmScreen } from "./features/types";
 import { createRoomProbe, loadDeskReflections, postSupported, settleMaterials } from "./post";
 
@@ -176,6 +179,9 @@ function loadDusk(priority: "auto" | "low" = "auto") {
   });
 }
 
+/** `?view=prairie`: the first step back goes on through the hatch (the rest of the links: deep-links.ts). */
+let toPrairie = new URLSearchParams(location.search).get("view") === "prairie";
+
 let warmJob: Promise<void> | null = null;
 
 /** Quietly warms THREE.Cache, decodes textures, and pre-parses GLBs at low priority once the terminal is idle. */
@@ -247,6 +253,7 @@ const PROTECTED_SUBNODES = new Set([
   "walkman-lid",
   "headphone-plug",
   "headphone-lead",
+  "walkman-play", // mixtapes.ts: the key that stays down while a tape plays
   "joystick-stick", // games-arcade.ts: the stick leans with the arrow keys
 ]);
 
@@ -644,6 +651,7 @@ export async function createDesk(opts: {
   };
 }): Promise<Desk> {
   const { host, screenEl } = opts;
+  if (toPrairie) void import("./crawler-exterior").then(m => m.prefetchExterior()).catch(() => {});
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const isPhone = compactTouch();
   const benchURL = packedModel(BENCH_URL);
@@ -940,6 +948,8 @@ export async function createDesk(opts: {
   let seated = true;
   let transitioning = false;
   let monitorFocused = false;
+  /** Leaned back in the chair with your hands on the keys: the terminal takes them from there too. */
+  let typing = false;
   // Tall screens need more height to hold the Apple II and its drives.
   const deskFov = () => camera.aspect < 1 ? 80 : 60;
   // Keep the near corners of the folded paper inside the horizontal field on a phone.
@@ -991,7 +1001,7 @@ export async function createDesk(opts: {
     screenEl.style.transform = `translateY(${(vh - textHeight) * .5 * k}px)`;
   }
   new ResizeObserver(() => {
-    if (monitorFocused && !transitioning) { fitTube(); request(); }
+    if ((monitorFocused || typing) && !transitioning) { fitTube(); request(); }
   }).observe(term.querySelector(".output")!);
 
   /** Camera distance at which the tube fills a fraction of the limiting dimension. */
@@ -1473,6 +1483,39 @@ export async function createDesk(opts: {
     lightChanged();
     request();
   }
+  /**
+   * The view as the visitor sees it, copied in the same task that draws it: the drawing buffer is
+   * gone by the next one, and keeping it (`preserveDrawingBuffer`) would cost every other frame.
+   */
+  function snapshot(longest: number) {
+    const live = renderer.domElement, ratio = renderer.getPixelRatio();
+    const finer = applyPixelRatio(Math.max(ratio, Math.min(longest / Math.max(vw, vh), isPhone ? 2.25 : 3)));
+    const photo = document.createElement("canvas");
+    photo.width = live.width;
+    photo.height = live.height;
+    const g = photo.getContext("2d")!;
+    const lit = css.domElement.style.visibility !== "hidden";
+    g.fillStyle = lit ? getComputedStyle(css.domElement).backgroundColor : "#000";
+    g.fillRect(0, 0, photo.width, photo.height);
+    renderer.render(scene, camera);
+    const toEye = fanPosition.subVectors(camera.position, screen.center);
+    if (lit && toEye.dot(screen.normal) > 0 && toEye.length() < 4) {
+      terminalScene.updateMatrixWorld();
+      const at = new Vector3();
+      paintPage(g, holder, (x, y) => {
+        at.set(x - vw / 2, vh / 2 - y, 0).applyMatrix4(screenObject.matrixWorld).project(camera);
+        return [(at.x + 1) / 2 * photo.width, (1 - at.y) / 2 * photo.height];
+      });
+    }
+    g.drawImage(live, 0, 0);
+    // A finer frame resized the canvas, which blanks it. Put the view back before anyone sees that.
+    if (finer) {
+      applyPixelRatio(ratio);
+      renderer.render(scene, camera);
+    }
+    request();
+    return photo;
+  }
   relight();
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",request);
   document.addEventListener("visibilitychange", () => {
@@ -1852,6 +1895,19 @@ export async function createDesk(opts: {
     if (e.key === "Escape" && !outside?.active && framedNow && !seated && !transitioning) void unframe();
   });
 
+  // A letter typed at the desk wakes the prompt, ahead of the terminal's own listener, which then
+  // takes the focus and the key. On foot the same keys walk.
+  window.addEventListener("keydown", (e) => {
+    if (seated || transitioning || walking || framedNow || atMess || atSill || tourLabel || editing || restoreStrip || outside?.active) return;
+    if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (!typing) {
+      typing = true;
+      updateHint();
+    }
+    // The terminal leaves a focused button its keys, but a letter means nothing to the last one clicked.
+    if ((e.target as Element).closest?.("button")) document.getElementById("input")?.focus({ preventScroll: true });
+  }, true);
+
   const fly = (destination: CameraPose | (() => CameraPose), ms: number, glassTo = glass.uniforms.uStrength.value as number, curve = ease, fov: number | (() => number) = FOV, alongAisle = false) =>
     new Promise<void>((done) => {
       const glassFrom = glass.uniforms.uStrength.value as number;
@@ -2212,6 +2268,22 @@ export async function createDesk(opts: {
     }
   }
 
+  /** From the desk straight to the open hatch, the way the tour leaves it, and out. */
+  function arriveOutside() {
+    renderer.render(scene, camera); // the drawing buffer has to be fresh to copy
+    veil.hold(renderer.domElement);
+    poseChair(1);
+    room.hatch.unlock(1);
+    room.hatch.swing(1);
+    void quarters.load("service").catch(err => console.warn("Service bay unavailable", err));
+    atSill = framedNow = true;
+    stand(HATCH.threshold(true));
+    setFov(walkFov());
+    relight();
+    void veil.lower(420);
+    return openExterior();
+  }
+
   async function comeAboard(fromSill = false) {
     const hatch = HATCH.stand();
     const into = HATCH.threshold(false);
@@ -2258,7 +2330,8 @@ export async function createDesk(opts: {
   }
   let hudState = "";
   function updateHint() {
-    screenEl.inert = !!restoreStrip || (!seated && !monitorFocused);
+    typing &&= !transitioning && !walking && !framedNow && !restoreStrip;
+    screenEl.inert = !!restoreStrip || (!seated && !monitorFocused && !typing);
     walk.pad.hidden = !walking;
     const onFoot = moving ? moving === "walk" : walking; // on the way there counts
     const upClose = framedNow && !moving;
@@ -2294,7 +2367,7 @@ export async function createDesk(opts: {
     } else {
       help = coarsePointer
         ? [["drag to look"], ["pinch to lean", true], ["tap the Apple II to zoom in"]]
-        : [["touch anything", true], ["the floppies are my work", true], ["click the Apple II to zoom in"]];
+        : [["touch anything", true], ["the floppies are my work", true], ["type, or click the Apple II to zoom in"]];
       controls = [tourButton, modes];
     }
     if (notice) help = [[notice]];
@@ -2414,6 +2487,7 @@ export async function createDesk(opts: {
     if (atMess && target && target.spot.kind !== "cabin") return;
     if (target?.object === root) {
       if (restoreStrip) return;
+      tapKey(target.hit);
       void (monitorFocused ? api.sitDown() : focusMonitor());
     } else if (target && walking && target.object.name === "chair") {
       touch.leave();
@@ -2510,6 +2584,20 @@ export async function createDesk(opts: {
     const led = new Mesh(new CircleGeometry(0.0025, 16), new MeshBasicMaterial({ color: "#ff3b2a", toneMapped: false }));
     led.position.set(b.min.x + (b.max.x - b.min.x) * .206, b.min.y + (b.max.y - b.min.y) * .65, b.max.z + .0008);
     led.lookAt(led.position.clone().add(out));
+    // Its light on the drive's black face. Hidden with the lamp, so neither is drawn while it's off.
+    const glare = document.createElement("canvas");
+    glare.width = glare.height = 64;
+    const g = glare.getContext("2d")!;
+    const fall = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fall.addColorStop(0, "rgba(255,70,45,.85)");
+    fall.addColorStop(0.3, "rgba(255,45,25,.26)");
+    fall.addColorStop(1, "rgba(255,40,20,0)");
+    g.fillStyle = fall;
+    g.fillRect(0, 0, 64, 64);
+    const halo = new Mesh(new PlaneGeometry(0.03, 0.03), new MeshBasicMaterial({ map: new CanvasTexture(glare), transparent: true, depthWrite: false, toneMapped: false }));
+    halo.position.z = 0.0004;
+    halo.raycast = () => {};
+    led.add(halo);
     led.visible = false;
     scene.add(led);
     return { slot, out, quaternion, led };
@@ -2554,9 +2642,15 @@ export async function createDesk(opts: {
     setMuted: (m) => opts.sound?.setMuted(m),
     sitDownAndRun: async (command) => {
       if (restoreStrip) return;
-      await focusMonitor();
+      const flight = focusMonitor();
+      // A landscape close-up crops the keyboard out, so there the keys go down on the way in.
+      const early = camera.aspect >= 1;
+      if (early) typeKeys(command, 480);
+      await flight;
       if (command === "ask" && monitorFocused) await api.sitDown();
-      if (!restoreStrip) opts.run(command);
+      if (restoreStrip) return;
+      if (!early) typeKeys(command, command.length * 18);
+      opts.run(command);
     },
   });
 
@@ -2578,7 +2672,11 @@ export async function createDesk(opts: {
         if (tour) startTour(tour);
         return;
       }
-      if (!seated || transitioning) return;
+      if (transitioning) return;
+      if (!seated) {
+        if (tour) startTour(tour); // typed from the chair
+        return;
+      }
       await ready;
       if (!seated || transitioning) return;
       setTransitioning(true);
@@ -2609,7 +2707,8 @@ export async function createDesk(opts: {
       if (!reduced()) void touch.warm(6000); // the coffee's still warm
       (window.requestIdleCallback ?? window.setTimeout)(() => void loadFittings());
       if (tour) startTour(tour);
-
+      else if (toPrairie) void arriveOutside();
+      toPrairie = false;
     },
 
     async sitDown() {
@@ -2910,6 +3009,7 @@ export async function createDesk(opts: {
         : null,
       terminal: { run: opts.run, reboot: opts.reboot ?? (async () => {}) },
       sitDown: focusMonitor,
+      snapshot,
       pvm: () => (props.get("crt")?.userData.pvm as PvmScreen | undefined) ?? null,
       activate: (object, o) => touch.activate(object, o),
       frame: frameOn,

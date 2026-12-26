@@ -37,36 +37,55 @@ function loadAPI() {
   }));
 }
 
-export function createMixPlayer(host: HTMLElement, eject: () => void) {
+const icon = (path: string) => `<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
+
+/** The pill under the sound switch (features/desk-magic.css): what's playing, the other tape, and stop. */
+export function createMixPlayer(host: HTMLElement, deck: { stop: () => void; next: () => void }) {
   const panel = document.createElement("section");
-  panel.className = "mix-player";
+  panel.className = "mix-player tape-pill";
   panel.setAttribute("aria-label", "Walkman");
   panel.hidden = true;
   const mount = document.createElement("div");
   mount.id = "walkman-playback";
   const controls = document.createElement("div");
   controls.className = "mix-toolbar";
+  const key = (label: string, html: string, press: () => void) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tape-key";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.innerHTML = html;
+    button.onclick = press;
+    return button;
+  };
   const disclosure = document.createElement("button");
   disclosure.type = "button";
+  disclosure.className = "tape-now";
+  disclosure.title = "Show the Spotify player";
   disclosure.setAttribute("aria-controls", mount.id);
+  disclosure.innerHTML = `<i class="tape-reels" aria-hidden="true"></i><span></span><b></b>`;
+  const [stateText, titleText] = [disclosure.querySelector("span")!, disclosure.querySelector("b")!];
+  /** What the deck is doing, and with which tape: "NOW PLAYING · Awesome Mix Vol. 1". */
+  function show(state: "playing" | "changing" | "muted" | "waiting") {
+    panel.dataset.state = state;
+    stateText.textContent = { playing: "Now playing", changing: "Next tape", muted: "Sound off", waiting: "Press play" }[state] + " · ";
+    titleText.textContent = current ? mixTitle(current) : "";
+    next.disabled = stop.disabled = state === "changing";
+  }
   function expand(open: boolean) {
     mount.hidden = !open;
     disclosure.setAttribute("aria-expanded", String(open));
   }
   disclosure.onclick = () => expand(mount.hidden);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = "Eject tape";
-  button.onclick = eject;
-  const manual = document.createElement("button");
-  manual.type = "button";
-  manual.textContent = "Open to play";
-  manual.hidden = true;
-  manual.onclick = () => {
+  const manual = key("Open the player to start it", icon("M2.5 1v10L11 6z"), () => {
     expand(true);
     mount.querySelector("iframe")?.focus();
-  };
-  controls.append(disclosure, manual, button);
+  });
+  manual.hidden = true;
+  const next = key("Next tape", icon("M1 1.5v9L7.5 6zM8.5 1.5h2v9h-2z"), deck.next);
+  const stop = key("Stop and eject", icon("M2 2h8v8H2z"), deck.stop);
+  controls.append(disclosure, manual, next, stop);
   panel.append(controls, mount);
   host.append(panel);
   let current: Volume | null = null;
@@ -114,6 +133,7 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
           if (generation !== token) return;
           clearTimeout(startTimer);
           manual.hidden = true;
+          if (panel.dataset.state === "waiting") show("playing");
         });
         c.addListener("ready", () => {
           if (generation !== token) return;
@@ -135,14 +155,21 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
     if (audio.muted || !current || panel.hidden) return;
     wantsStart = true;
     clearTimeout(startTimer);
-    startTimer = window.setTimeout(() => { manual.hidden = false; }, 4500);
+    startTimer = window.setTimeout(() => {
+      manual.hidden = false;
+      show("waiting"); // the browser or Spotify wants a press of its own
+    }, 4500);
     startPlayback();
   }
   audio.onChange((muted) => {
     if (muted) {
       clear();
-      if (current) mount.textContent = "Sound is muted.";
+      if (current) {
+        mount.textContent = "Sound is muted.";
+        show("muted");
+      }
     } else if (current) {
+      show("playing");
       void prepare(current);
       playSeatedTape();
     }
@@ -153,8 +180,7 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
   return {
     load(volume: Volume) {
       current = volume;
-      panel.hidden = true;
-      disclosure.textContent = mixTitle(volume);
+      show("changing"); // already up when one tape follows another
       expand(false);
       if (audio.muted) {
         mount.textContent = "Sound is muted.";
@@ -168,6 +194,7 @@ export function createMixPlayer(host: HTMLElement, eject: () => void) {
     seated() {
       if (!current) return;
       panel.hidden = false;
+      show(audio.muted ? "muted" : "playing");
       playSeatedTape();
     },
     stop() {
