@@ -408,8 +408,27 @@ export function loadFaces() {
 let shown: HTMLDialogElement | null = null;
 export const postcardOpen = () => shown !== null;
 
-/** Slides the card up over the desk, to save or put away. */
-export function showPostcard(url: string, exposure: number) {
+type PrintPose = Record<"center" | "left" | "right" | "top" | "bottom", { x: number; y: number }>;
+
+/** Match the two axes of the print on the desk, allowing for object-fit.
+ * One reversible transform brings that small, tilted rectangle to the eye. */
+function liftCard(card: HTMLElement, img: HTMLImageElement, pose: PrintPose) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = card.getBoundingClientRect();
+  const fit = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const w = img.naturalWidth * fit, h = img.naturalHeight * fit;
+  const { center, left, right, top, bottom } = pose;
+  const from = new DOMMatrix([
+    (right.x - left.x) / w, (right.y - left.y) / w,
+    (bottom.x - top.x) / h, (bottom.y - top.y) / h,
+    center.x - box.left - box.width / 2, center.y - box.top - box.height / 2,
+  ]);
+  return card.animate([{ transform: from.toString() }, { transform: "rotate(-1.1deg)" }], {
+    duration: 560, easing: "cubic-bezier(.26,.08,.22,1)", fill: "both",
+  });
+}
+
+export async function showPostcard(url: string, exposure: number, pose: () => PrintPose, onLift: (lifted: boolean) => void) {
   if (shown) return;
   const dialog = (shown = document.createElement("dialog"));
   dialog.className = "postcard";
@@ -422,14 +441,34 @@ export function showPostcard(url: string, exposure: number) {
       <button type="button" class="hud-btn">Close</button>
     </div>`;
   const card = dialog.querySelector<HTMLElement>("figure")!;
-  dialog.querySelector("img")!.src = url;
+  const img = dialog.querySelector("img")!;
+  img.src = url;
   dialog.querySelector("a")!.href = url;
+  try {
+    await img.decode();
+  } catch (err) {
+    shown = null;
+    throw err;
+  }
+  document.body.append(dialog);
+  dialog.showModal();
+  const lift = liftCard(card, img, pose());
+  onLift(true);
   let leaving = false;
   const dismiss = async () => {
     if (leaving) return;
     leaving = true;
     dialog.classList.add("leaving");
-    await Promise.allSettled(dialog.getAnimations({ subtree: true }).map((a) => a.finished));
+    if (lift?.currentTime) {
+      // Reverse from the current pose even if Escape interrupts the pickup.
+      for (const motion of dialog.getAnimations({ subtree: true })) {
+        if (motion === lift || (motion instanceof CSSAnimation && motion.animationName === "postcard-dim")) {
+          motion.updatePlaybackRate(-1.35);
+          motion.play();
+        }
+      }
+      await lift.finished.catch(() => {});
+    }
     dialog.close();
   };
   dialog.querySelector("button")!.onclick = () => void dismiss();
@@ -439,6 +478,7 @@ export function showPostcard(url: string, exposure: number) {
   });
   // However it closes: the browser may insist on a second Escape.
   dialog.addEventListener("close", () => {
+    onLift(false);
     shown = null;
     dialog.remove();
   });
@@ -448,10 +488,8 @@ export function showPostcard(url: string, exposure: number) {
   dialog.addEventListener("keydown", (e) => e.stopPropagation()); // the terminal and the desk listen too
   // It tips towards the pointer, like something held.
   dialog.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || leaving || lift?.playState !== "finished") return;
     card.style.setProperty("--tip-x", `${(0.5 - e.clientY / innerHeight) * 7}deg`);
     card.style.setProperty("--tip-y", `${(e.clientX / innerWidth - 0.5) * 9}deg`);
   });
-  document.body.append(dialog);
-  dialog.showModal();
 }
