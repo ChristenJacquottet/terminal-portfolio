@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right), min(2vw, 24px)) 10px max(12px, env(safe-area-inset-left), min(2vw, 24px));
+  padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right), min(2.6vw, 34px)) 10px max(22px, env(safe-area-inset-left), min(2.6vw, 34px));
   background: var(--bg);
   color: var(--fg);
   font-family: var(--hud-mono);
@@ -576,7 +576,7 @@ button.tui-fhint:hover {
 @media (max-width: 760px) {
   #desk[hidden] ~ #screen .tui-shell {
     gap: 6px;
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
   }
 
   .tui-head {

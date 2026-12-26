@@ -1,4 +1,4 @@
-import { audio, soundIcon, type Cue } from "./audio";
+import { audio, type Cue } from "./audio";
 import { COMMANDS, OPEN_TARGETS, type Ctx, type TermApi } from "./commands";
 import { HOST, USER } from "./content";
 import { HOME, display, lookup, resolve } from "./fs";
@@ -162,7 +162,7 @@ export class Terminal {
       });
   }
 
-  /** Persistent Apple II hardware status bar at the bottom of `#screen` (hidden automatically inside `#desk`). */
+  /** Persistent 1980s Apple II inverse-video status bar at the bottom of `#screen` (hidden automatically inside `#desk`). */
   private mountStatusBar() {
     if (!this.screen) return;
     const bar = document.createElement("footer");
@@ -170,8 +170,14 @@ export class Terminal {
     bar.id = "crt-bar";
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Apple II terminal controls");
-    bar.innerHTML = `<div class="crt-brand"><i class="crt-led" aria-hidden="true"></i><span>RELAY-23 // APPLE ][e</span></div><div class="crt-chips"></div><div class="crt-toggles"></div>`;
-    const [chips, toggles] = [bar.children[1], bar.children[2]];
+    bar.innerHTML =
+      `<div class="crt-brand"><span class="crt-inv">APPLE ][e</span><span class="crt-sys">RELAY-23</span></div>` +
+      `<span class="crt-sep" aria-hidden="true">│</span>` +
+      `<div class="crt-chips"></div>` +
+      `<span class="crt-sep" aria-hidden="true">│</span>` +
+      `<div class="crt-toggles"></div>`;
+    const chips = bar.querySelector(".crt-chips")!;
+    const toggles = bar.querySelector(".crt-toggles")!;
 
     const runShortcut = (cmd: string) => {
       this.closeTui();
@@ -188,15 +194,15 @@ export class Terminal {
       b.innerHTML = html;
       b.addEventListener("click", (e) => {
         e.stopPropagation();
+        b.blur();
         onClick();
       });
       parent.append(b);
       return b;
     };
 
-    this.projectsBtn = btn(chips, "crt-chip crt-chip-projects", "PROJECTS", () => {
+    this.projectsBtn = btn(chips, "crt-chip crt-chip-projects", `<span class="crt-k">[F1]</span><span class="crt-lbl">PROJECTS</span>`, () => {
       audio.play("click", { volume: 0.7 });
-      this.projectsBtn?.blur();
       if (this.tui) this.closeTui();
       else {
         this.skip = true;
@@ -204,15 +210,15 @@ export class Terminal {
       }
     });
     this.projectsBtn.setAttribute("aria-pressed", "false");
-    btn(chips, "crt-chip", "ASK AI", () => {
+    btn(chips, "crt-chip", `<span class="crt-k">[F2]</span><span class="crt-lbl">ASK</span>`, () => {
       audio.play("click", { volume: 0.7 });
       runShortcut("ask");
     });
-    btn(chips, "crt-chip", "TOUR 20s", () => {
+    btn(chips, "crt-chip", `<span class="crt-k">[F3]</span><span class="crt-lbl">TOUR</span>`, () => {
       audio.play("click", { volume: 0.7 });
       runShortcut("tour");
     });
-    btn(chips, "crt-chip crt-chip-exit", "EXIT TO 3D <kbd>[Esc]</kbd>", () => {
+    btn(chips, "crt-chip crt-chip-exit", `<span class="crt-k">[ESC]</span><span class="crt-lbl">STEP BACK</span>`, () => {
       audio.play("click", { volume: 0.7 });
       runShortcut("exit");
     });
@@ -223,7 +229,8 @@ export class Terminal {
     });
     themeBtn.title = "Cycle CRT phosphor theme";
     const syncTheme = () => {
-      themeBtn.textContent = `CRT:${currentTheme().toUpperCase()}`;
+      const name = currentTheme().toUpperCase();
+      themeBtn.innerHTML = `<span class="crt-k">CRT</span><span class="crt-lbl">:${name}</span>`;
       themeBtn.setAttribute("aria-label", `Theme ${currentTheme()}. Click to cycle theme`);
     };
     syncTheme();
@@ -238,7 +245,7 @@ export class Terminal {
       soundBtn.dataset.muted = String(isMuted);
       soundBtn.setAttribute("aria-pressed", String(!isMuted));
       soundBtn.setAttribute("aria-label", isMuted ? "Unmute sound" : "Mute sound");
-      soundBtn.innerHTML = `${soundIcon(isMuted)}<span>${isMuted ? "OFF" : "ON"}</span>`;
+      soundBtn.innerHTML = `<span class="crt-k">SFX</span><span class="crt-lbl">:${isMuted ? "OFF" : "ON"}</span>`;
     };
     syncSound(audio.muted);
     audio.onChange(syncSound);
@@ -414,11 +421,15 @@ export class Terminal {
   print(lines: Line[], stream = false) {
     const frag = document.createDocumentFragment();
     for (const line of lines) {
-      // The boot MOTD offers exit as its last command. Give it a dedicated
-      // touch target before the prompt, also when the power strip reboots.
+      // The boot MOTD offers exit as its last command. Give it an era-accurate
+      // bracketed ASCII selection row before the prompt, also when rebooted.
       if (this.promptLine.hidden && !isBlock(line) && line.at(-2)?.run === "exit") {
         frag.append(this.line([...line.slice(0, -2), run("ask"), s(" Relay 23.", "dim")]));
-        const route = this.line([run("exit  ↗  explore the 3D snowcat", "exit"), run("▶ tour  20s", "tour")]);
+        const route = this.line([
+          run("[ EXIT ] step back into cabin", "exit"),
+          s("  /  ", "dim"),
+          run("[ TOUR ] 20s cabin pass", "tour"),
+        ]);
         route.className = "snowcat";
         frag.append(route);
       } else frag.append(this.line(line));
@@ -761,16 +772,39 @@ export class Terminal {
     });
 
     document.addEventListener("keydown", (e) => {
-      if (this.tui || e.defaultPrevented) return;
-      if (this.input.closest("[inert]")) return;
+      if (e.defaultPrevented || this.input.closest("[inert]")) return;
+      const seated = !this.term.closest("#desk") && !document.querySelector("dialog[open]");
+      if (seated && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === "F1") {
+          e.preventDefault();
+          audio.play("click", { volume: 0.7 });
+          if (this.tui) this.closeTui();
+          else {
+            this.skip = true;
+            this.openProjects();
+          }
+          return;
+        }
+        if (e.key === "F2" || e.key === "F3") {
+          e.preventDefault();
+          audio.play("click", { volume: 0.7 });
+          const cmd = e.key === "F2" ? "ask" : "tour";
+          this.closeTui();
+          if (this.busy) {
+            this.skip = true;
+            window.setTimeout(() => this.submit(cmd), 30);
+          } else this.submit(cmd);
+          return;
+        }
+      }
+      if (this.tui) return;
       if (
         e.key === "Escape" &&
         !e.repeat &&
         !e.isComposing &&
         !this.busy &&
         !this.promptLine.hidden &&
-        !this.term.closest("#desk") &&
-        !document.querySelector("dialog[open]")
+        seated
       ) {
         e.preventDefault();
         this.submit("exit");

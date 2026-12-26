@@ -1,17 +1,17 @@
 /* Colours, font and glow are CSS variables set from the active scheme in themes.ts. */
 :root {
-  --bg: #06120a;
+  --bg: #040f08;
   --fg: #56f28d;
-  --dim: #2b7e49;
+  --dim: #2d834b;
   --bright: #dcffe8;
   --accent: #c8ff6e;
   --err: #ff7e66;
   --font: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --size: 15px;
   --leading: 1.4;
-  --glow: 0 0 1px rgba(86, 242, 141, 0.34), 0 0 7px rgba(86, 242, 141, 0.22);
-  --crt-bloom: rgba(86, 242, 141, 0.055);
-  --crt-edge: rgba(86, 242, 141, 0.18);
+  --glow: 0 0 1px rgba(86, 242, 141, 0.44), 0 0 8px rgba(86, 242, 141, 0.3), 0 0 20px rgba(86, 242, 141, 0.13);
+  --crt-bloom: rgba(86, 242, 141, 0.095);
+  --crt-edge: rgba(86, 242, 141, 0.28);
   --crt-bar-h: 38px;
 }
 
@@ -51,19 +51,29 @@ body {
   transform-origin: 0 0;
 }
 
-/* The screen moves into a CSS3D tube on exit. Draw native-size glass, vignette, and scanlines only while seated. */
+/* The screen moves into a CSS3D tube on exit. Draw native-size curved CRT aperture, optical glass reflections, vignette, and scanlines only while seated. */
+[data-crt="on"] #desk[hidden] ~ #screen {
+  border-radius: 22px / 18px;
+}
+
 [data-crt="on"] #desk[hidden] ~ #screen::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 30;
+  border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 88% 20% at 50% -5%, rgb(255 255 255 / 4.8%) 0%, transparent 72%),
-    radial-gradient(ellipse 86% 84% at 50% 47%, transparent 58%, rgb(0 0 0 / 32%) 86%, rgb(0 0 0 / 66%) 100%);
+    radial-gradient(ellipse 76% 15% at 48% -2%, rgb(255 255 255 / 7.5%) 0%, rgb(255 255 255 / 2.2%) 48%, transparent 76%),
+    linear-gradient(124deg, rgb(255 255 255 / 2.6%) 0%, transparent 24%, transparent 79%, rgb(255 255 255 / 1.8%) 100%),
+    radial-gradient(ellipse 84% 80% at 50% 47%, transparent 52%, rgb(0 0 0 / 28%) 80%, rgb(0 0 0 / 66%) 94%, rgb(0 0 0 / 90%) 100%);
   box-shadow:
-    inset 0 0 0 1px var(--crt-edge),
-    inset 0 0 38px rgb(0 0 0 / 50%);
+    inset 0 0 0 2px rgb(0 0 0 / 88%),
+    inset 0 0 0 3px var(--crt-edge),
+    inset 2px 0 0 rgb(255 70 110 / 7%),
+    inset -2px 0 0 rgb(0 220 255 / 7%),
+    inset 0 0 24px 4px rgb(0 0 0 / 74%),
+    inset 0 0 76px 12px rgb(0 0 0 / 48%);
 }
 
 [data-crt="on"] #desk[hidden] ~ #screen::after {
@@ -71,10 +81,12 @@ body {
   position: absolute;
   inset: 0;
   z-index: 31;
+  border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 74% 66% at 50% 44%, var(--crt-bloom) 0%, transparent 76%),
-    repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 15%) 2px 3px);
+    radial-gradient(ellipse 68% 62% at 50% 44%, var(--crt-bloom) 0%, transparent 74%),
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 23%) 2px 3px),
+    repeating-linear-gradient(to right, rgb(255 255 255 / 1.6%) 0 1px, transparent 1px 3px);
 }
 
 .term {
@@ -92,6 +104,11 @@ body {
 
 #desk[hidden] ~ #screen .term {
   padding-bottom: calc(var(--crt-bar-h) + max(20px, env(safe-area-inset-bottom)));
+}
+
+[data-crt="on"] #desk[hidden] ~ #screen .term {
+  padding-top: max(18px, env(safe-area-inset-top));
+  padding-inline: max(18px, env(safe-area-inset-left), min(2.6vw, 34px));
 }
 
 /* 0.4 s Cathode-Ray Power-On Warm-Up on initial boot (only while seated). */
@@ -261,38 +278,46 @@ body {
 .snowcat {
   display: flex;
   flex-wrap: wrap;
-  gap: .45em .65em;
-  margin: .85em 0;
-  font-size: .92em;
+  align-items: center;
+  gap: .35em .25em;
+  margin: .75em 0;
+  font-size: .95em;
 }
 
 .term .snowcat .run {
-  min-height: 2.45em;
-  padding: .4em .8em;
-  border: 1px solid color-mix(in srgb, currentColor 46%, transparent);
+  min-height: 2.15em;
+  padding: .24em .65em;
+  border: 1px solid color-mix(in srgb, currentColor 54%, transparent);
+  border-radius: 0;
+  background: transparent;
   text-decoration: none;
   white-space: pre;
 }
 
 .term .snowcat .run:first-child {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-}
-
-.term .snowcat .run:first-child::after {
-  content: "  [Esc]";
-  opacity: .76;
+  border-color: var(--accent);
 }
 
 .term .snowcat .run:is(:focus-visible, :active, :hover) {
   color: var(--bg);
   background: var(--accent);
+  border-color: var(--accent);
+  text-shadow: none;
 }
 
 @media (pointer: coarse), (max-width: 560px) {
-  .term .snowcat .run:first-child::after { content: none; }
-  .term .snowcat .run { min-height: 44px; padding-inline: .55em; }
-  .snowcat { font-size: min(.92em, 3.38vw); }
+  .snowcat {
+    gap: .45em .5em;
+    font-size: min(.92em, 3.45vw);
+  }
+  .snowcat .c-dim {
+    display: none;
+  }
+  .term .snowcat .run {
+    min-height: 40px;
+    padding: .35em .6em;
+  }
 }
 
 .c-dim {
@@ -416,7 +441,7 @@ body {
   }
 }
 
-/* ── Persistent Apple II hardware status bar (shown ONLY while seated, hidden inside #desk) ── */
+/* ── Persistent 1980s Apple II inverse-video status bar (shown ONLY while seated, hidden inside #desk) ── */
 .crt-bar {
   display: none;
 }
@@ -426,19 +451,20 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 32;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 6px 10px;
   min-height: var(--crt-bar-h);
-  padding: 5px max(12px, env(safe-area-inset-right), min(2vw, 24px)) max(5px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left), min(2vw, 24px));
-  font: 500 11px / 1.2 var(--hud-mono);
-  letter-spacing: 0.055em;
+  padding: 6px max(24px, env(safe-area-inset-right), min(2.8vw, 36px)) max(9px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left), min(2.8vw, 36px));
+  font: 500 11px / 1.15 var(--hud-mono);
+  letter-spacing: 0.04em;
   color: var(--fg);
-  background: color-mix(in srgb, var(--bg) 76%, #000);
-  border-top: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
-  box-shadow: 0 -10px 26px -12px rgb(0 0 0 / 85%);
+  background: color-mix(in srgb, var(--bg) 88%, #000);
+  border-top: 1px solid var(--fg);
+  box-shadow: inset 0 2px 0 var(--bg), inset 0 3px 0 color-mix(in srgb, var(--fg) 42%, transparent);
+  text-shadow: var(--glow);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -446,28 +472,41 @@ body {
 .crt-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   white-space: nowrap;
-  color: var(--bright);
-  letter-spacing: 0.09em;
-  font-size: 10.5px;
 }
 
-.crt-led {
+.crt-inv {
+  padding: 2px 6px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--bg);
+  background: var(--fg);
+  text-shadow: none;
+}
+
+.crt-sys {
+  color: var(--bright);
+  letter-spacing: 0.08em;
+}
+
+.crt-sep {
   flex: none;
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%), 0 0 8px var(--accent);
+  color: var(--dim);
+  line-height: 1;
 }
 
 .crt-chips,
 .crt-toggles {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+}
+
+.crt-chips {
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 12px;
 }
 
 .crt-chip,
@@ -475,62 +514,86 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 26px;
-  padding: 3px 9px;
-  font: 500 10.5px / 1 var(--hud-mono);
-  letter-spacing: 0.065em;
+  gap: 4px;
+  min-height: 22px;
+  padding: 1px 4px 1px 1px;
+  font: 500 11px / 1 var(--hud-mono);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  background: transparent;
+  border: 0;
   border-radius: 0;
   cursor: pointer;
+  text-shadow: inherit;
 }
 
-.crt-chip kbd {
-  font: inherit;
-  opacity: 0.72;
+.crt-k {
+  padding: 2px 4px;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--fg);
+  text-shadow: none;
 }
 
-.crt-chip-projects {
+.crt-lbl {
+  padding-right: 2px;
+}
+
+.crt-chip-projects .crt-lbl {
   color: var(--bright);
-  border-color: color-mix(in srgb, var(--fg) 52%, transparent);
-  background: color-mix(in srgb, var(--fg) 11%, transparent);
 }
 
 .crt-chip-projects.active,
 .crt-chip-projects[aria-pressed="true"] {
   color: var(--bg);
   background: var(--fg);
-  border-color: var(--fg);
   font-weight: 600;
   text-shadow: none;
 }
 
-.crt-chip-exit {
+.crt-chip-projects.active .crt-lbl,
+.crt-chip-projects[aria-pressed="true"] .crt-lbl {
+  color: var(--bg);
+}
+
+.crt-chip-projects.active .crt-k,
+.crt-chip-projects[aria-pressed="true"] .crt-k {
+  color: var(--fg);
+  background: var(--bg);
+}
+
+.crt-chip-exit .crt-k {
+  background: var(--accent);
+}
+
+.crt-chip-exit .crt-lbl {
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 56%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .crt-toggle {
-  color: color-mix(in srgb, var(--fg) 84%, var(--dim));
-  background: transparent;
+  gap: 0;
+  padding: 0;
 }
 
-.crt-toggle-sound svg {
-  color: var(--accent);
+.crt-toggle .crt-k {
+  padding: 2px 4px;
+  color: var(--bg);
+  background: color-mix(in srgb, var(--fg) 84%, var(--dim));
 }
 
-.crt-toggle-sound[data-muted="true"] {
+.crt-toggle .crt-lbl {
+  padding: 2px 4px 2px 2px;
+  color: var(--fg);
+}
+
+.crt-toggle-sound[data-muted="true"] .crt-k {
+  background: var(--dim);
+}
+
+.crt-toggle-sound[data-muted="true"] .crt-lbl {
   color: var(--dim);
-}
-
-.crt-toggle-sound[data-muted="true"] svg {
-  color: inherit;
-  opacity: 0.8;
 }
 
 @media (hover: hover) {
@@ -540,11 +603,20 @@ body {
   .crt-toggle:hover {
     color: var(--bg);
     background: var(--accent);
-    border-color: var(--accent);
     text-shadow: none;
   }
-  .crt-toggle:hover svg {
+  .crt-chip:hover .crt-lbl,
+  .crt-chip-projects:hover .crt-lbl,
+  .crt-chip-projects.active:hover .crt-lbl,
+  .crt-toggle:hover .crt-lbl {
     color: var(--bg);
+  }
+  .crt-chip:hover .crt-k,
+  .crt-chip-projects:hover .crt-k,
+  .crt-chip-projects.active:hover .crt-k,
+  .crt-toggle:hover .crt-k {
+    color: var(--accent);
+    background: var(--bg);
   }
 }
 
@@ -558,7 +630,12 @@ body {
 .crt-toggle:active {
   color: var(--bg);
   background: var(--fg);
-  border-color: var(--fg);
+  text-shadow: none;
+}
+
+.crt-chip:active .crt-lbl,
+.crt-toggle:active .crt-lbl {
+  color: var(--bg);
 }
 
 /* ASCII art: font size is set in JS so the art fits its box. */
@@ -1279,18 +1356,31 @@ body {
 /* Narrow: the help becomes a bare line over the rail, and the rail one row of readout and switch. */
 @media (max-width: 760px) {
   :root {
-    --crt-bar-h: 74px;
+    --crt-bar-h: 76px;
+  }
+
+  [data-crt="on"] #desk[hidden] ~ #screen {
+    border-radius: 14px / 12px;
+  }
+
+  [data-crt="on"] #desk[hidden] ~ #screen .term {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-inline: max(14px, env(safe-area-inset-left));
   }
 
   #desk[hidden] ~ #screen .crt-bar {
     flex-wrap: wrap;
-    gap: 5px 8px;
-    padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 6px 8px;
+    padding: 7px max(14px, env(safe-area-inset-right)) max(11px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+
+  .crt-sep {
+    display: none;
   }
 
   .crt-brand {
     font-size: 10px;
-    letter-spacing: 0.06em;
+    gap: 5px;
   }
 
   .crt-chips {
@@ -1298,27 +1388,40 @@ body {
     flex: 1 0 100%;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
+    gap: 0;
+    border-top: 1px solid color-mix(in srgb, var(--fg) 38%, transparent);
+    padding-top: 5px;
   }
 
   .crt-chip {
-    min-height: 32px;
-    padding: 3px 4px;
-    font-size: 9.5px;
-    letter-spacing: 0.03em;
+    min-height: 28px;
+    padding: 2px 2px;
+    gap: 2px;
+    font-size: 9px;
+    letter-spacing: 0.01em;
+    border-right: 1px solid color-mix(in srgb, var(--fg) 26%, transparent);
   }
 
-  .crt-chip kbd {
-    display: none;
+  .crt-chip:last-child {
+    border-right: 0;
+  }
+
+  .crt-chip .crt-k {
+    padding: 2px 3px;
+  }
+
+  .crt-chip-exit .crt-lbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .crt-toggles {
     margin-left: auto;
+    gap: 6px;
   }
 
   .crt-toggle {
-    min-height: 26px;
-    padding: 2px 7px;
+    min-height: 22px;
     font-size: 9.5px;
   }
 

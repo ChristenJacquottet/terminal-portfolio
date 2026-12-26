@@ -25,9 +25,9 @@ export const THEMES: Scheme[] = [
     about: "apple ][e p31 green phosphor crt (default)",
     font: "plex",
     phosphor: true,
-    bg: "#06120a",
+    bg: "#040f08",
     fg: "#56f28d",
-    dim: "#2b7e49",
+    dim: "#2d834b",
     bright: "#dcffe8",
     accent: "#c8ff6e",
     err: "#ff7e66",
@@ -189,9 +189,9 @@ function apply() {
     ? "none"
     : t.phosphor
       ? t.font === "pixel"
-        ? `0 0 1.5px ${rgba(t.fg, 0.55)}, 0 0 9px ${rgba(t.fg, 0.3)}`
-        : `0 0 1px ${rgba(t.fg, 0.34)}, 0 0 7px ${rgba(t.fg, 0.22)}`
-      : `0 0 5px ${rgba(t.fg, 0.18)}`;
+        ? `0 0 1.5px ${rgba(t.fg, 0.65)}, 0 0 10px ${rgba(t.fg, 0.38)}, 0 0 22px ${rgba(t.fg, 0.16)}`
+        : `0 0 1px ${rgba(t.fg, 0.44)}, 0 0 8px ${rgba(t.fg, 0.3)}, 0 0 20px ${rgba(t.fg, 0.13)}`
+      : `0 0 6px ${rgba(t.fg, 0.24)}`;
   const vars: Record<string, string> = {
     "--bg": t.bg,
     "--fg": t.fg,
@@ -203,8 +203,8 @@ function apply() {
     "--size": font.size,
     "--leading": font.leading,
     "--glow": glow,
-    "--crt-bloom": t.phosphor ? rgba(t.fg, 0.055) : rgba(t.accent, 0.025),
-    "--crt-edge": rgba(t.fg, t.phosphor ? 0.18 : 0.12),
+    "--crt-bloom": t.phosphor ? rgba(t.fg, 0.095) : rgba(t.accent, 0.04),
+    "--crt-edge": rgba(t.fg, t.phosphor ? 0.28 : 0.16),
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.theme = t.name;
