@@ -21,7 +21,7 @@ export const STACK = "realtime AI · WebXR · 3D Gaussian splats";
 
 // Terminal editions of personal builds. Keep these outside the generated feed so
 // a site sync preserves them. Only public demos get direct links.
-const portfolio = `${site.url}/work/`;
+const portfolio = `${site.url}/projects`;
 function build(slug: string, title: string, summary: string, detail: string, demo?: string): Project {
   return {
     slug, title, summary: `${summary}\n${detail}`, category: "project", year: "2026",
@@ -54,7 +54,7 @@ const builds = [
   build("chartpatch", "Chartpatch",
     "React charts for AI chat and dashboards. The model picks a chart type. The server supplies every number.",
     "Adapters for the Vercel AI SDK and assistant-ui bind chart specifications to source rows for Recharts.",
-    "https://chartpatch.vercel.app"),
+    "https://chartpatch.dev"),
   build("ripecheck", "RipeCheck",
     "An avocado camera experiment that keeps every pixel in the browser. It withholds ripeness predictions until a model passes tests on real fruit.",
     "A Web Worker runs ONNX inference after cropping and quality checks. The demo labels synthetic results as simulated."),
@@ -64,8 +64,8 @@ const builds = [
     "https://ai-bartender.vercel.app"),
 ];
 
-// The live portfolio still serves /work. Until its /projects routes launch,
-// use the original case studies, films and credits where available.
+// Use direct case studies, films and credits where available, falling back
+// to the /projects index on the live portfolio.
 const adweek = "https://www.adweek.com/brand-marketing/adweeks-team-visionary-awards-recognize-collective-excellence/";
 const shipped: Partial<Record<string, [detail: string, linkLabel: string, url: string]>> = {
   "invite-lerma": [
@@ -96,7 +96,7 @@ export const projects: Project[] = [
       featured: Boolean(detail),
       summary: detail ? `${p.summary}\n${detail}` : p.summary,
       linkLabel: linkLabel ?? (original ? "read the case study" : "view portfolio"),
-      url: url ?? (original ? `${portfolio}${p.slug}/` : portfolio),
+      url: url ?? (original ? `${portfolio}/${p.slug}` : portfolio),
     };
   }),
 ];
